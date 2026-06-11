@@ -1,0 +1,38 @@
+{
+  "quiz": [
+    {
+      "id": 1,
+      "question": "Tính chất vật lí nào sau đây là của khí oxi?",
+      "options": [
+        "A. Tan nhiều trong nước",
+        "B. Nhẹ hơn không khí",
+        "C. Ít tan trong nước, nặng hơn không khí",
+        "D. Có màu vàng lục"
+      ],
+      "type": "multiple_choice"
+    },
+    {
+      "id": 2,
+      "question": "Lưu huỳnh cháy trong khí oxi tạo thành sản phẩm là",
+      "options": ["A. SO₂", "B. SO₃", "C. H₂S", "D. Lưu huỳnh không cháy được"],
+      "type": "multiple_choice"
+    },
+    {
+      "id": 3,
+      "question": "Sắt cháy trong khí oxi tạo thành",
+      "options": ["A. FeO", "B. Fe₂O₃", "C. Fe₃O₄", "D. Fe(OH)₃"],
+      "type": "multiple_choice"
+    },
+    {
+      "id": 4,
+      "question": "Lưu huỳnh cháy trong khí oxi với ngọn lửa màu gì?",
+      "options": ["A. Đỏ", "B. Xanh", "C. Vàng", "D. Trắng chói"],
+      "type": "multiple_choice"
+    }
+  ],
+  "answer_key": [
+    {"id": 1, "answer": "C", "explanation": "Oxi ít tan trong nước và nặng hơn không khí."},
+    {"id": 2, "answer": "A", "explanation": "S + O₂ → SO₂ (khí sunfurơ)."},
+    {"id": 3, "answer": "C", "explanation": "3Fe + 2O₂ → Fe₃O₄ (oxit sắt từ)."}
+  ]
+}

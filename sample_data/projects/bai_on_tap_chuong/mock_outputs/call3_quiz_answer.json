@@ -1,0 +1,46 @@
+{
+  "quiz": [
+    {
+      "id": 1,
+      "question": "Chất nào sau đây là oxit bazơ?",
+      "options": ["A. CO₂", "B. CaO", "C. HCl", "D. NaCl"],
+      "type": "multiple_choice"
+    },
+    {
+      "id": 2,
+      "question": "Dung dịch nào sau đây làm quỳ tím hóa xanh?",
+      "options": ["A. HCl", "B. NaCl", "C. NaOH", "D. H₂SO₄"],
+      "type": "multiple_choice"
+    },
+    {
+      "id": 3,
+      "question": "Nung CaCO₃ ở nhiệt độ cao thu được sản phẩm là",
+      "options": ["A. CaO và CO₂", "B. Ca và CO₂", "C. Ca(OH)₂ và CO₂", "D. CaO và H₂O"],
+      "type": "multiple_choice"
+    },
+    {
+      "id": 4,
+      "question": "Phản ứng nào sau đây là phản ứng trung hòa?",
+      "options": [
+        "A. CaO + H₂O → Ca(OH)₂",
+        "B. H₂SO₄ + 2NaOH → Na₂SO₄ + 2H₂O",
+        "C. CaCO₃ → CaO + CO₂↑",
+        "D. SO₃ + H₂O → H₂SO₄"
+      ],
+      "type": "multiple_choice"
+    },
+    {
+      "id": 5,
+      "question": "Nhiệt phân hoàn toàn Fe(OH)₃ thu được chất rắn là",
+      "options": ["A. Fe", "B. FeO", "C. Fe₂O₃", "D. Fe₃O₄"],
+      "type": "multiple_choice"
+    }
+  ],
+  "answer_key": [
+    {"id": 1, "answer": "B", "explanation": "CaO là oxit của kim loại, tác dụng với axit tạo muối và nước nên là oxit bazơ; CO₂ là oxit axit."},
+    {"id": 2, "answer": "C", "explanation": "Dung dịch bazơ (kiềm) làm quỳ tím hóa xanh; HCl và H₂SO₄ làm quỳ hóa đỏ, NaCl không làm đổi màu."},
+    {"id": 3, "answer": "A", "explanation": "CaCO₃ → CaO + CO₂↑ khi nung ở nhiệt độ cao."},
+    {"id": 4, "answer": "B", "explanation": "Phản ứng trung hòa là phản ứng giữa axit và bazơ tạo thành muối và nước."},
+    {"id": 5, "answer": "C", "explanation": "2Fe(OH)₃ → Fe₂O₃ + 3H₂O; chất rắn thu được là Fe₂O₃."}
+  ]
+}

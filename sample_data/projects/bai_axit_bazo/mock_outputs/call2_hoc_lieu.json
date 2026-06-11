@@ -1,0 +1,24 @@
+{
+  "worksheet": [
+    {
+      "section": "Phiếu tường trình thí nghiệm",
+      "instructions": "Với mỗi thí nghiệm, ghi cách tiến hành ngắn gọn, hiện tượng quan sát được, giải thích và phương trình hóa học (nếu có)",
+      "items": [
+        "Thí nghiệm 1: Dung dịch HCl và dung dịch NaOH với quỳ tím",
+        "Thí nghiệm 2: Nhỏ từ từ HCl vào dung dịch NaOH có phenolphtalein",
+        "Thí nghiệm 3: Nhỏ dung dịch NaOH vào dung dịch CuSO₄"
+      ]
+    },
+    {
+      "section": "Câu hỏi củng cố",
+      "instructions": "Trả lời ngắn gọn vào phiếu",
+      "items": [
+        "Vì sao màu hồng của phenolphtalein mất đi khi nhỏ đủ HCl?",
+        "Kết tủa xanh lơ trong thí nghiệm 3 là chất nào?",
+        "Nêu 2 quy tắc an toàn quan trọng nhất khi làm việc với axit và kiềm"
+      ]
+    }
+  ],
+  "slide_outline": [],
+  "homework": "Hoàn thiện phiếu tường trình; làm bài tập nhận biết ba dung dịch HCl, NaOH, nước cất bằng quỳ tím và bài tính thể tích dung dịch HCl 1M cần dùng để trung hòa 100 ml dung dịch NaOH 1M."
+}

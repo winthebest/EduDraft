@@ -1,0 +1,47 @@
+{
+  "lesson_overview": "Bài học giới thiệu tính chất vật lí và một số tính chất hóa học cơ bản của khí oxi qua các thí nghiệm được mô tả bằng hình vẽ.",
+  "objectives": [
+    "Nêu được tính chất vật lí của khí oxi",
+    "Viết được phương trình hóa học của oxi tác dụng với lưu huỳnh và với sắt"
+  ],
+  "key_concepts": ["Tính chất vật lí của oxi", "Oxi tác dụng với phi kim", "Oxi tác dụng với kim loại"],
+  "chemical_equations": [
+    "S + O₂ → SO₂",
+    "3Fe + 2O₂ → Fe₃O₄"
+  ],
+  "procedure": [
+    {
+      "phase": "Warm-up",
+      "duration_minutes": 5,
+      "teacher_activity": "Đặt câu hỏi: vì sao bệnh nhân khó thở phải thở bình oxi?",
+      "student_activity": "Trả lời theo hiểu biết, nêu vai trò của oxi với sự sống"
+    },
+    {
+      "phase": "Hình thành kiến thức",
+      "duration_minutes": 12,
+      "teacher_activity": "Trình bày tính chất vật lí của oxi và mô tả thí nghiệm đốt lưu huỳnh, đốt sắt trong khí oxi qua hình vẽ",
+      "student_activity": "Ghi tính chất vật lí, mô tả hiện tượng theo hình, viết phương trình hóa học"
+    },
+    {
+      "phase": "Luyện tập",
+      "duration_minutes": 10,
+      "teacher_activity": "Giao bài tập hoàn thành phương trình và nêu hiện tượng phản ứng",
+      "student_activity": "Làm bài cá nhân, chữa bài trên bảng"
+    },
+    {
+      "phase": "Vận dụng",
+      "duration_minutes": 6,
+      "teacher_activity": "Yêu cầu học sinh nêu ứng dụng của oxi trong đời sống",
+      "student_activity": "Kể các ứng dụng: hô hấp, đốt nhiên liệu, hàn cắt kim loại"
+    },
+    {
+      "phase": "Tổng kết",
+      "duration_minutes": 5,
+      "teacher_activity": "Chốt kiến thức trọng tâm, giao bài về nhà",
+      "student_activity": "Ghi nhớ nội dung chính, nhận nhiệm vụ về nhà"
+    }
+  ],
+  "materials": [],
+  "safety_notes": [],
+  "differentiation": {}
+}

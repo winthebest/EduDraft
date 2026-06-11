@@ -1,0 +1,22 @@
+{
+  "title": "Thực hành: Tính chất hóa học của axit và bazơ",
+  "subject": "chemistry",
+  "grade_level": 9,
+  "duration_minutes": 45,
+  "unit_topic": "Các loại hợp chất vô cơ",
+  "lesson_type": "thuc_hanh",
+  "student_level": "mixed",
+  "objectives": [
+    "Tiến hành được thí nghiệm đổi màu quỳ tím với dung dịch axit và dung dịch bazơ",
+    "Quan sát và giải thích được hiện tượng của phản ứng trung hòa",
+    "Rèn kĩ năng thao tác thí nghiệm an toàn với axit và kiềm loãng"
+  ],
+  "key_concepts": ["Axit", "Bazơ", "Chất chỉ thị màu", "Phản ứng trung hòa"],
+  "classroom_context": {
+    "class_size": 36,
+    "equipment": ["ống nghiệm", "giá ống nghiệm", "ống nhỏ giọt", "kính bảo hộ", "găng tay"],
+    "chemicals_available": ["HCl loãng", "NaOH loãng", "dung dịch CuSO₄", "quỳ tím", "phenolphtalein"],
+    "safety_constraints": "Chỉ dùng dung dịch loãng, không dùng axit và kiềm đặc"
+  },
+  "output_options": ["lesson_plan", "worksheet", "quick_quiz", "answer_key"]
+}
