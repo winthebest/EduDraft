@@ -1,0 +1,46 @@
+{
+  "quiz": [
+    {
+      "id": 1,
+      "question": "Số mol của 11,2 lít khí CO₂ ở đktc là",
+      "options": ["A. 0,25 mol", "B. 0,5 mol", "C. 1 mol", "D. 2 mol"],
+      "type": "multiple_choice"
+    },
+    {
+      "id": 2,
+      "question": "Khối lượng của 0,5 mol H₂O là",
+      "options": ["A. 9 gam", "B. 18 gam", "C. 4,5 gam", "D. 36 gam"],
+      "type": "multiple_choice"
+    },
+    {
+      "id": 3,
+      "question": "Khối lượng mol của CaCO₃ là",
+      "options": ["A. 100 g/mol", "B. 56 g/mol", "C. 44 g/mol", "D. 84 g/mol"],
+      "type": "multiple_choice"
+    },
+    {
+      "id": 4,
+      "question": "Đốt cháy hoàn toàn 0,2 mol cacbon (C + O₂ → CO₂) cần thể tích khí oxi ở đktc là",
+      "options": ["A. 2,24 lít", "B. 4,48 lít", "C. 6,72 lít", "D. 22,4 lít"],
+      "type": "multiple_choice"
+    },
+    {
+      "id": 5,
+      "question": "Bước đầu tiên khi giải bài toán tính theo phương trình hóa học là",
+      "options": [
+        "A. Đổi dữ kiện ra số mol",
+        "B. Viết và cân bằng phương trình hóa học",
+        "C. Tính khối lượng mol",
+        "D. Lập tỉ lệ khối lượng"
+      ],
+      "type": "multiple_choice"
+    }
+  ],
+  "answer_key": [
+    {"id": 1, "answer": "B", "explanation": "n = V/22,4 = 11,2/22,4 = 0,5 mol."},
+    {"id": 2, "answer": "A", "explanation": "M của H₂O = 18 g/mol nên m = 0,5 × 18 = 9 gam."},
+    {"id": 3, "answer": "A", "explanation": "M của CaCO₃ = 40 + 12 + 16 × 3 = 100 g/mol."},
+    {"id": 4, "answer": "B", "explanation": "Tỉ lệ mol C : O₂ = 1 : 1 nên n(O₂) = 0,2 mol; V = 0,2 × 22,4 = 4,48 lít."},
+    {"id": 5, "answer": "B", "explanation": "Phải viết và cân bằng phương trình trước thì tỉ lệ mol theo hệ số mới đúng."}
+  ]
+}

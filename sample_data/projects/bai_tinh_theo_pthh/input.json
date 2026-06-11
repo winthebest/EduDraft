@@ -1,0 +1,22 @@
+{
+  "title": "Tính theo phương trình hóa học - Luyện tập",
+  "subject": "chemistry",
+  "grade_level": 8,
+  "duration_minutes": 45,
+  "unit_topic": "Mol và tính toán hóa học",
+  "lesson_type": "luyen_tap",
+  "student_level": "mixed",
+  "objectives": [
+    "Tính được số mol, khối lượng chất tham gia và sản phẩm theo phương trình hóa học",
+    "Tính được thể tích chất khí ở điều kiện tiêu chuẩn",
+    "Rèn kĩ năng trình bày lời giải theo bốn bước"
+  ],
+  "key_concepts": ["Mol", "Khối lượng mol", "Thể tích mol chất khí", "Tỉ lệ mol"],
+  "classroom_context": {
+    "class_size": 42,
+    "equipment": ["máy chiếu", "bảng phụ"],
+    "chemicals_available": [],
+    "safety_constraints": "Tiết luyện tập trên lớp, không làm thí nghiệm"
+  },
+  "output_options": ["lesson_plan", "worksheet", "quick_quiz", "answer_key"]
+}

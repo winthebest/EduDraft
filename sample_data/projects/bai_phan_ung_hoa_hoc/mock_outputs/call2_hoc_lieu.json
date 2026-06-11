@@ -1,0 +1,27 @@
+{
+  "worksheet": [
+    {
+      "section": "Bảng phân loại hiện tượng",
+      "instructions": "Đánh dấu X vào cột Vật lí hoặc Hóa học cho từng hiện tượng và ghi dấu hiệu nhận biết (nếu có)",
+      "items": ["Nước đá tan chảy", "Sắt bị gỉ", "Cồn bay hơi", "Đốt cháy than", "Sữa để lâu bị chua"]
+    },
+    {
+      "section": "Hoàn thành phương trình chữ",
+      "instructions": "Điền tên chất còn thiếu vào chỗ trống",
+      "items": [
+        "đá vôi + axit clohiđric → canxi clorua + ... + nước",
+        "lưu huỳnh + khí oxi → ...",
+        "... + khí oxi → khí cacbonic"
+      ]
+    }
+  ],
+  "slide_outline": [
+    {"slide": 1, "title": "Mở bài: Biến đổi nào tạo ra chất mới?", "content": "Video nước đá tan chảy và đốt cháy tờ giấy; câu hỏi dẫn dắt vào bài"},
+    {"slide": 2, "title": "Khái niệm phản ứng hóa học", "content": "Định nghĩa; chất tham gia, sản phẩm; cách viết và đọc phương trình chữ"},
+    {"slide": 3, "title": "Thí nghiệm: đá vôi tác dụng với HCl", "content": "Các bước tiến hành; hiện tượng sủi bọt khí; CaCO₃ + 2HCl → CaCl₂ + CO₂↑ + H₂O"},
+    {"slide": 4, "title": "Dấu hiệu nhận biết phản ứng", "content": "Đổi màu, xuất hiện kết tủa, sủi bọt khí, tỏa nhiệt và phát sáng"},
+    {"slide": 5, "title": "Hiện tượng vật lí và hiện tượng hóa học", "content": "So sánh nước đá tan và nến cháy; bảng phân biệt hai loại hiện tượng"},
+    {"slide": 6, "title": "Luyện tập và dặn dò", "content": "Bài tập phân loại hiện tượng; nhiệm vụ về nhà"}
+  ],
+  "homework": "Hoàn thành bảng phân loại hiện tượng trong phiếu học tập; tìm 2 ví dụ phản ứng hóa học trong nhà bếp, ghi rõ dấu hiệu nhận biết và viết phương trình chữ nếu có thể."
+}

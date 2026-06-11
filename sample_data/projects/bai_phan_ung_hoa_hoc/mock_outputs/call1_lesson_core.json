@@ -1,0 +1,63 @@
+{
+  "lesson_overview": "Bài học giúp học sinh hình thành khái niệm phản ứng hóa học, nhận biết các dấu hiệu có phản ứng xảy ra qua thí nghiệm đá vôi tác dụng với axit clohiđric, từ đó phân biệt hiện tượng vật lí với hiện tượng hóa học.",
+  "objectives": [
+    "Nêu được khái niệm phản ứng hóa học, chất tham gia và sản phẩm",
+    "Nhận biết được các dấu hiệu có phản ứng hóa học xảy ra",
+    "Phân biệt được hiện tượng vật lí và hiện tượng hóa học qua ví dụ thực tế",
+    "Viết và đọc được phương trình chữ của phản ứng đơn giản"
+  ],
+  "key_concepts": ["Chất tham gia", "Sản phẩm", "Phương trình chữ", "Dấu hiệu nhận biết phản ứng"],
+  "chemical_equations": [
+    "CaCO₃ + 2HCl → CaCl₂ + CO₂↑ + H₂O",
+    "S + O₂ → SO₂"
+  ],
+  "procedure": [
+    {
+      "phase": "Warm-up",
+      "duration_minutes": 5,
+      "teacher_activity": "Chiếu video nước đá tan chảy và đốt cháy tờ giấy, đặt câu hỏi: biến đổi nào tạo ra chất mới?",
+      "student_activity": "Quan sát, thảo luận nhanh theo cặp và nêu dự đoán"
+    },
+    {
+      "phase": "Hình thành kiến thức",
+      "duration_minutes": 15,
+      "teacher_activity": "Làm thí nghiệm đá vôi tác dụng với dung dịch HCl loãng; hướng dẫn học sinh rút ra khái niệm phản ứng hóa học, chất tham gia, sản phẩm và các dấu hiệu nhận biết",
+      "student_activity": "Quan sát hiện tượng sủi bọt khí, ghi nhận xét vào vở, phát biểu khái niệm và đọc phương trình chữ"
+    },
+    {
+      "phase": "Luyện tập",
+      "duration_minutes": 12,
+      "teacher_activity": "Phát phiếu học tập bảng phân loại hiện tượng vật lí/hóa học, tổ chức chữa bài theo nhóm",
+      "student_activity": "Hoàn thành phiếu theo cặp, đại diện nhóm trình bày và giải thích dấu hiệu nhận biết"
+    },
+    {
+      "phase": "Vận dụng",
+      "duration_minutes": 8,
+      "teacher_activity": "Chiếu hình ảnh nến cháy và viên sủi thả vào nước, yêu cầu chỉ ra giai đoạn nào là vật lí, giai đoạn nào là hóa học",
+      "student_activity": "Phân tích tình huống, viết phương trình chữ cho phản ứng đốt lưu huỳnh trong khí oxi"
+    },
+    {
+      "phase": "Tổng kết + giao bài",
+      "duration_minutes": 5,
+      "teacher_activity": "Chốt kiến thức trọng tâm bằng sơ đồ, giao bài tập về nhà",
+      "student_activity": "Ghi nhớ nội dung chính, ghi nhiệm vụ về nhà"
+    }
+  ],
+  "materials": [
+    "Dung dịch HCl loãng",
+    "Mẩu đá vôi (CaCO₃)",
+    "Ống nghiệm, giá ống nghiệm, ống nhỏ giọt",
+    "Kính bảo hộ",
+    "Máy chiếu"
+  ],
+  "safety_notes": [
+    "Đeo kính bảo hộ khi làm thí nghiệm với axit",
+    "Dùng dung dịch HCl loãng; không để axit dây vào da, nếu dây phải rửa ngay bằng nhiều nước sạch",
+    "Học sinh quan sát thí nghiệm theo nhóm, không tự ý nếm hoặc ngửi hóa chất"
+  ],
+  "differentiation": {
+    "basic": "Phân loại hiện tượng theo bảng ví dụ cho sẵn, có gợi ý dấu hiệu nhận biết",
+    "standard": "Tự nêu ví dụ hiện tượng vật lí, hóa học và chỉ ra dấu hiệu nhận biết",
+    "advanced": "Giải thích vì sao một biến đổi là hóa học dựa trên chất mới tạo thành; dự đoán hiện tượng cho thí nghiệm chưa tiến hành"
+  }
+}

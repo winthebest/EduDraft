@@ -1,0 +1,23 @@
+{
+  "worksheet": [
+    {
+      "section": "Ôn công thức chuyển đổi",
+      "instructions": "Điền số thích hợp vào chỗ trống",
+      "items": [
+        "Số mol của 4,4 gam CO₂ là ... mol",
+        "Thể tích của 0,25 mol O₂ ở đktc là ... lít",
+        "Khối lượng của 0,2 mol CaCO₃ là ... gam"
+      ]
+    },
+    {
+      "section": "Giải bài theo bốn bước",
+      "instructions": "Trình bày đầy đủ bốn bước: viết và cân bằng phương trình, đổi dữ kiện ra số mol, lập tỉ lệ mol, đổi về khối lượng hoặc thể tích",
+      "items": [
+        "Đốt cháy hoàn toàn 6,4 gam lưu huỳnh trong khí oxi, tính thể tích khí oxi cần dùng ở đktc",
+        "Cho 13 gam kẽm tác dụng hết với dung dịch HCl, tính thể tích khí hiđro thoát ra ở đktc"
+      ]
+    }
+  ],
+  "slide_outline": [],
+  "homework": "Làm bài 4 và bài 5 trong phiếu bài tập (đốt photpho, sắt tác dụng với lưu huỳnh); học thuộc sơ đồ bốn bước tính theo phương trình hóa học."
+}

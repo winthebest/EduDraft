@@ -1,0 +1,54 @@
+{
+  "lesson_overview": "Tiết luyện tập giúp học sinh thành thạo quy trình bốn bước tính theo phương trình hóa học: viết và cân bằng phương trình, đổi dữ kiện ra số mol, lập tỉ lệ mol theo hệ số và đổi kết quả về khối lượng hoặc thể tích khí.",
+  "objectives": [
+    "Tính được số mol, khối lượng chất tham gia và sản phẩm theo phương trình hóa học",
+    "Tính được thể tích chất khí ở điều kiện tiêu chuẩn",
+    "Trình bày lời giải đúng quy trình bốn bước, tránh các lỗi thường gặp"
+  ],
+  "key_concepts": ["Mol", "Khối lượng mol", "Thể tích mol chất khí", "Tỉ lệ mol theo hệ số"],
+  "chemical_equations": [
+    "S + O₂ → SO₂",
+    "Zn + 2HCl → ZnCl₂ + H₂↑",
+    "CaCO₃ → CaO + CO₂↑",
+    "4P + 5O₂ → 2P₂O₅"
+  ],
+  "procedure": [
+    {
+      "phase": "Khởi động",
+      "duration_minutes": 5,
+      "teacher_activity": "Tổ chức trò chơi hỏi nhanh các công thức chuyển đổi n = m/M và V = n × 22,4",
+      "student_activity": "Trả lời nhanh, tự chấm chéo theo cặp"
+    },
+    {
+      "phase": "Hệ thống các bước tính",
+      "duration_minutes": 8,
+      "teacher_activity": "Chiếu sơ đồ bốn bước tính theo phương trình hóa học, phân tích ví dụ đốt lưu huỳnh trong khí oxi",
+      "student_activity": "Theo dõi, ghi sơ đồ bốn bước vào vở, nêu thắc mắc"
+    },
+    {
+      "phase": "Luyện tập cơ bản",
+      "duration_minutes": 15,
+      "teacher_activity": "Giao bài 1-2 (đốt lưu huỳnh, kẽm tác dụng với HCl), gọi học sinh lên bảng và chữa từng bước",
+      "student_activity": "Giải bài theo bốn bước, đối chiếu kết quả với bạn cùng bàn"
+    },
+    {
+      "phase": "Luyện tập nâng cao",
+      "duration_minutes": 12,
+      "teacher_activity": "Giao bài nung đá vôi và đốt photpho có tỉ lệ hệ số khác 1:1, gợi ý cách lập tỉ lệ mol",
+      "student_activity": "Làm bài theo nhóm, trình bày cách lập tỉ lệ mol trước lớp"
+    },
+    {
+      "phase": "Tổng kết + giao bài",
+      "duration_minutes": 5,
+      "teacher_activity": "Chốt các lỗi thường gặp (quên cân bằng phương trình, nhầm tỉ lệ khối lượng với tỉ lệ mol), giao bài về nhà",
+      "student_activity": "Ghi nhớ các lỗi cần tránh, nhận nhiệm vụ về nhà"
+    }
+  ],
+  "materials": ["Máy chiếu", "Bảng phụ", "Phiếu bài tập", "Máy tính bỏ túi"],
+  "safety_notes": [],
+  "differentiation": {
+    "basic": "Giải bài 1-2 theo khung lời giải bốn bước cho sẵn, tỉ lệ mol 1:1",
+    "standard": "Tự giải bài 1-3 đủ bốn bước, đối chiếu đáp án theo cặp",
+    "advanced": "Giải bài 4-5 với tỉ lệ hệ số khác 1:1 và tự đặt một đề bài tương tự rồi giải"
+  }
+}

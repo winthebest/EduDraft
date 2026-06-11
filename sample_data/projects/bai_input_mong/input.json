@@ -1,0 +1,18 @@
+{
+  "title": "Bài về oxi",
+  "subject": "chemistry",
+  "grade_level": 8,
+  "duration_minutes": 45,
+  "unit_topic": "Oxi",
+  "lesson_type": "ly_thuyet",
+  "student_level": "basic",
+  "objectives": ["Học sinh nắm được kiến thức cơ bản về oxi"],
+  "key_concepts": [],
+  "classroom_context": {
+    "class_size": 40,
+    "equipment": [],
+    "chemicals_available": [],
+    "safety_constraints": ""
+  },
+  "output_options": ["lesson_plan", "quick_quiz", "answer_key"]
+}
