@@ -1,0 +1,96 @@
+"""CRUD helpers mỏng trên ORM — tách query khỏi route."""
+from __future__ import annotations
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from src.models.db_models import Document, Draft, LessonProject, User
+
+
+# ---- users ----
+def get_user_by_email(db: Session, email: str) -> User | None:
+    return db.scalar(select(User).where(User.email == email))
+
+
+def get_user_by_token(db: Session, token: str) -> User | None:
+    if not token:
+        return None
+    return db.scalar(select(User).where(User.demo_token == token))
+
+
+# ---- projects ----
+def list_projects(db: Session, owner_id: int) -> list[LessonProject]:
+    return list(
+        db.scalars(
+            select(LessonProject)
+            .where(LessonProject.owner_id == owner_id)
+            .order_by(LessonProject.updated_at.desc())
+        )
+    )
+
+
+def get_project(db: Session, project_id: int, owner_id: int) -> LessonProject | None:
+    return db.scalar(
+        select(LessonProject).where(
+            LessonProject.id == project_id, LessonProject.owner_id == owner_id
+        )
+    )
+
+
+def create_project(db: Session, owner_id: int, data: dict) -> LessonProject:
+    project = LessonProject(owner_id=owner_id, **data)
+    db.add(project)
+    db.commit()
+    db.refresh(project)
+    return project
+
+
+def update_project(db: Session, project: LessonProject, data: dict) -> LessonProject:
+    for key, value in data.items():
+        setattr(project, key, value)
+    db.commit()
+    db.refresh(project)
+    return project
+
+
+# ---- documents ----
+def add_document(
+    db: Session, project_id: int, owner_id: int, filename: str, content: str
+) -> Document:
+    doc = Document(
+        project_id=project_id, owner_id=owner_id, filename=filename, content=content
+    )
+    db.add(doc)
+    db.commit()
+    db.refresh(doc)
+    return doc
+
+
+def list_documents(db: Session, project_id: int) -> list[Document]:
+    return list(
+        db.scalars(select(Document).where(Document.project_id == project_id))
+    )
+
+
+# ---- drafts ----
+def get_draft(db: Session, project_id: int) -> Draft | None:
+    return db.scalar(select(Draft).where(Draft.project_id == project_id))
+
+
+def upsert_draft(
+    db: Session,
+    project_id: int,
+    content_json: dict,
+    checklist_json: list,
+    source_chunks_json: list,
+) -> Draft:
+    draft = get_draft(db, project_id)
+    if draft is None:
+        draft = Draft(project_id=project_id)
+        db.add(draft)
+    draft.content_json = content_json
+    draft.checklist_json = checklist_json
+    draft.source_chunks_json = source_chunks_json
+    db.commit()
+    db.refresh(draft)
+    return draft

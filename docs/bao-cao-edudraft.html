@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>EduDraft AI — Báo cáo Frontend &amp; Backend</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --primary: #0d9488;
+        --primary-d: #0f766e;
+        --cta: #f97316;
+        --ink: #0f2e2a;
+        --ink-soft: #134e4a;
+        --muted: #5b6f6b;
+        --line: #d7e7e2;
+        --surface: #ffffff;
+        --pass: #15803d; --pass-bg: #dcfce7;
+        --warn: #b45309; --warn-bg: #fef3c7;
+        --fail: #b91c1c; --fail-bg: #fee2e2;
+        --radius: 16px;
+        --shadow: 0 10px 30px rgba(15, 46, 42, 0.08);
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: "Plus Jakarta Sans", system-ui, "Segoe UI", sans-serif;
+        color: var(--ink);
+        line-height: 1.65;
+        background:
+          radial-gradient(1100px 500px at 100% -10%, #ccfbf1 0%, transparent 55%),
+          radial-gradient(900px 500px at -10% 0%, #e0f2fe 0%, transparent 50%), #f0fdfa;
+        background-attachment: fixed;
+      }
+      .wrap { max-width: 980px; margin: 0 auto; padding: 0 1.2rem 4rem; }
+
+      /* Hero */
+      .hero {
+        margin-top: 2rem; padding: 2.4rem 2rem; border-radius: 22px; color: #fff;
+        background: linear-gradient(135deg, #0d9488 0%, #0f766e 60%, #115e59 100%);
+        box-shadow: var(--shadow); position: relative; overflow: hidden;
+      }
+      .hero::after {
+        content: ""; position: absolute; right: -60px; top: -60px; width: 260px; height: 260px;
+        background: radial-gradient(circle, rgba(249,115,22,0.45), transparent 70%);
+      }
+      .hero .eyebrow { text-transform: uppercase; letter-spacing: 0.12em; font-size: 0.8rem; opacity: 0.85; font-weight: 700; }
+      .hero h1 { margin: 0.3rem 0 0.6rem; font-size: clamp(1.7rem, 1.2rem + 2vw, 2.6rem); font-weight: 800; letter-spacing: -0.02em; }
+      .hero p { margin: 0; max-width: 640px; opacity: 0.95; }
+      .pills { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.2rem; }
+      .pill { background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.28); padding: 0.3rem 0.8rem; border-radius: 30px; font-size: 0.82rem; font-weight: 600; }
+
+      /* Sections */
+      section { margin-top: 2.2rem; }
+      .sec-head { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 0.9rem; }
+      .sec-num { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--primary); color: #fff; font-weight: 800; flex: none; }
+      h2 { font-size: 1.35rem; margin: 0; font-weight: 800; letter-spacing: -0.01em; }
+      h3 { font-size: 1.02rem; margin: 0 0 0.4rem; color: var(--primary-d); }
+
+      .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.3rem 1.4rem; box-shadow: 0 1px 3px rgba(15,46,42,0.05); }
+      .card + .card { margin-top: 0.9rem; }
+      .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem; }
+
+      table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+      th, td { text-align: left; padding: 0.6rem 0.7rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+      th { background: #ecfdf7; color: var(--ink-soft); font-weight: 700; }
+      tr:last-child td { border-bottom: none; }
+      code { background: #ecfdf7; padding: 0.1rem 0.35rem; border-radius: 5px; font-size: 0.86em; color: var(--primary-d); }
+      pre { background: #07332f; color: #d6fff7; padding: 1rem 1.1rem; border-radius: 12px; overflow: auto; font-size: 0.85rem; line-height: 1.55; }
+      pre code { background: none; color: inherit; padding: 0; }
+
+      .why { margin-top: 0.5rem; padding-left: 0.9rem; border-left: 3px solid var(--cta); }
+      .why b { color: var(--cta); }
+      .benefit { margin-top: 0.4rem; padding-left: 0.9rem; border-left: 3px solid var(--primary); }
+      .benefit b { color: var(--primary-d); }
+
+      .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; font-weight: 600; font-size: 0.86rem; }
+      .node { background: var(--primary-fade, #ccfbf1); color: var(--primary-d); border: 1px solid #99f6e4; padding: 0.35rem 0.7rem; border-radius: 8px; }
+      .node.gate { background: var(--warn-bg); color: var(--warn); border-color: #fde68a; }
+      .node.loop { background: var(--fail-bg); color: var(--fail); border-color: #fecaca; }
+      .arrow { color: var(--muted); }
+
+      .tag { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 0.12rem 0.5rem; border-radius: 20px; }
+      .t-pass { background: var(--pass-bg); color: var(--pass); }
+      .t-warn { background: var(--warn-bg); color: var(--warn); }
+      .t-fail { background: var(--fail-bg); color: var(--fail); }
+
+      ul.clean { margin: 0.3rem 0 0; padding-left: 1.1rem; }
+      ul.clean li { margin: 0.15rem 0; }
+      .muted { color: var(--muted); }
+      footer { margin-top: 3rem; text-align: center; color: var(--muted); font-size: 0.85rem; }
+
+      /* Khối so sánh phương án */
+      .decision { margin-top: 0.9rem; }
+      .decision h3 { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+      .cmp tr.chosen { background: #ecfdf7; }
+      .cmp tr.chosen td:first-child { font-weight: 700; color: var(--primary-d); }
+      .t-chosen { background: var(--primary); color: #fff; }
+      .fit { margin-top: 0.6rem; padding: 0.6rem 0.85rem; background: #f0fdfa; border: 1px dashed var(--line); border-radius: 10px; font-size: 0.9rem; }
+      .fit b { color: var(--primary-d); }
+      .ok { color: var(--pass); font-weight: 700; }
+      .no { color: var(--fail); font-weight: 700; }
+
+      /* Mermaid diagrams */
+      .diagram-title { font-weight: 700; color: var(--primary-d); margin: 0.2rem 0 0.5rem; display: flex; align-items: center; gap: 0.4rem; }
+      .mermaid { background: #f8fffd; border: 1px solid var(--line); border-radius: 12px; padding: 1rem; overflow-x: auto; text-align: center; margin-bottom: 1rem; }
+      .legend { font-size: 0.86rem; color: var(--muted); margin: 0.2rem 0 0; }
+
+      @media (max-width: 680px) { .grid2 { grid-template-columns: 1fr; } }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <!-- HERO -->
+      <header class="hero">
+        <div class="eyebrow">Báo cáo kỹ thuật · Frontend &amp; Backend</div>
+        <h1>EduDraft AI</h1>
+        <p>
+          Trợ lý sinh nháp giáo án Hóa học THCS theo dạng <b>workflow có kiểm soát</b>:
+          nhập bài học → AI sinh draft theo schema → checklist chất lượng → sửa → export DOCX.
+        </p>
+        <div class="pills">
+          <span class="pill">FastAPI</span>
+          <span class="pill">LangGraph</span>
+          <span class="pill">PostgreSQL · SQLAlchemy</span>
+          <span class="pill">React + Vite</span>
+          <span class="pill">python-docx</span>
+          <span class="pill">15 tests ✓</span>
+        </div>
+      </header>
+
+      <!-- 1. Kiến trúc -->
+      <section>
+        <div class="sec-head"><span class="sec-num">1</span><h2>Kiến trúc 3 tầng</h2></div>
+        <div class="card">
+          <table>
+            <tr><th>Tầng</th><th>Công nghệ</th><th>Trách nhiệm</th></tr>
+            <tr><td>Frontend</td><td>React + Vite</td><td>5 màn hình, gọi REST, không chứa business logic</td></tr>
+            <tr><td>Backend</td><td>FastAPI</td><td>Auth, CRUD, gọi Agent, checklist, export DOCX</td></tr>
+            <tr><td>AI Agent</td><td>LangGraph</td><td>Sinh draft theo schema, nhánh + vòng lặp tự kiểm</td></tr>
+            <tr><td>Dữ liệu</td><td>PostgreSQL (ORM)</td><td>users · lesson_projects · documents · drafts</td></tr>
+          </table>
+          <p class="why"><b>Tại sao:</b> tách trách nhiệm rõ ràng theo chuẩn chapter-03 — mỗi tầng một việc.</p>
+          <p class="benefit"><b>Lợi ích:</b> dễ phát triển song song, dễ test, dễ thay thế từng tầng mà không ảnh hưởng phần còn lại.</p>
+        </div>
+
+        <div class="card">
+          <p class="diagram-title">Sơ đồ components &amp; quan hệ</p>
+          <pre class="mermaid">
+graph TB
+  subgraph FE["Frontend - React + Vite (:5173)"]
+    Pages["Pages: Login / Dashboard / Lesson Form / Editor"]
+    AuthCtx["auth.jsx - token context"]
+    ApiC["api.js - REST client"]
+  end
+  subgraph BE["Backend - FastAPI (:8000)"]
+    Routes["Routes: auth + lesson (12 endpoints)"]
+    Deps["Deps: get_db / get_current_user"]
+    subgraph SVC["Services"]
+      Gen["generator - 3 nhom call"]
+      Retr["retrieval - RAG-lite keyword"]
+      Chk["checklist - rule-based"]
+      Docx["export_docx + chem"]
+      LLMc["llm - OpenAI-compatible"]
+      Sec["security - hash + token"]
+    end
+  end
+  subgraph AG["AI Agent - LangGraph"]
+    Graph["generator_graph - nodes + nhanh + loop"]
+  end
+  subgraph DB["PostgreSQL - SQLAlchemy ORM"]
+    Users[(users)]
+    Projects[(lesson_projects)]
+    Docs[(documents)]
+    Drafts[(drafts)]
+  end
+  LLM["OpenAI-compatible LLM (+ mock fallback)"]
+
+  Pages --> ApiC
+  AuthCtx --> ApiC
+  ApiC -->|"REST /api/v1 + Bearer"| Routes
+  Routes --> Deps
+  Routes --> Graph
+  Routes --> Chk
+  Routes --> Docx
+  Deps --> Sec
+  Graph --> Retr
+  Graph --> Gen
+  Graph --> Chk
+  Gen --> LLMc
+  LLMc -.->|"khi co key that"| LLM
+  Deps --> Users
+  Routes --> Projects
+  Routes --> Docs
+  Retr --> Docs
+  Routes --> Drafts
+  Graph --> Drafts
+          </pre>
+          <p class="legend">Frontend chỉ giao tiếp Backend qua REST + Bearer token. Backend là nơi duy nhất chạm DB và gọi Agent; chỉ <code>llm</code> gọi ra ngoài, lỗi thì rơi về mock fallback.</p>
+
+          <p class="diagram-title">Data flow — luồng generate → export</p>
+          <pre class="mermaid">
+sequenceDiagram
+  actor T as Giao vien
+  participant FE as Frontend
+  participant API as FastAPI
+  participant G as LangGraph
+  participant R as retrieval
+  participant L as LLM (+ mock)
+  participant DB as PostgreSQL
+
+  T->>FE: Nhap bai hoc + tai lieu
+  FE->>API: POST /projects (Bearer)
+  API->>DB: INSERT lesson_project
+  FE->>API: POST /projects/{id}/documents
+  API->>DB: INSERT document
+  T->>FE: Bam "Sinh nhap"
+  FE->>API: POST /projects/{id}/generate
+  API->>G: run_generator(context, documents)
+  G->>R: chunk + keyword retrieve
+  R-->>G: top-k source chunks
+  loop 3 nhom: core / hoc lieu / quiz
+    G->>L: prompt ep JSON
+    alt LLM ok
+      L-->>G: JSON
+    else thieu key / loi
+      L-->>G: mock fallback (warn)
+    end
+  end
+  G->>G: merge + checklist (regenerate toi da 2)
+  G-->>API: draft + checklist + sources
+  API->>DB: UPSERT draft
+  API-->>FE: GenerateResponse
+  FE-->>T: Editor + Quality checklist
+  T->>FE: Sua + Export
+  FE->>API: GET /export.docx
+  API->>DB: load draft
+  API-->>FE: file DOCX (subscript)
+  FE-->>T: Tai file .docx
+          </pre>
+          <p class="legend">Sơ đồ Agent flow (nhánh retrieval + safety gate + checklist loop) xem ở mục 3 và file <code>docs/architecture-diagram-edudraft.md</code>.</p>
+        </div>
+      </section>
+
+      <!-- 2. Backend -->
+      <section>
+        <div class="sec-head"><span class="sec-num">2</span><h2>Backend (FastAPI)</h2></div>
+
+        <div class="card">
+          <h3>Lớp dữ liệu — SQLAlchemy ORM + PostgreSQL</h3>
+          <p class="muted">4 model ORM, engine + seed tài khoản demo, repository mỏng tách query khỏi route.</p>
+          <p class="why"><b>Tại sao:</b> ORM cho model rõ, query an toàn kiểu; Postgres chạy bằng một lệnh Docker, sẵn cho nhiều người dùng.</p>
+          <p class="benefit"><b>Lợi ích:</b> schema tập trung; route gọn; đổi DB không phải sửa nghiệp vụ.</p>
+        </div>
+
+        <div class="card">
+          <h3>Hợp đồng API — Pydantic schemas (12 endpoint)</h3>
+          <p class="muted">Toàn bộ request/response định nghĩa sẵn; <code>LessonDraft</code> khớp đúng schema mục 10.</p>
+          <p class="why"><b>Tại sao:</b> 12 endpoint là hợp đồng cố định giữa FE &amp; BE, chốt từ Day 1.</p>
+          <p class="benefit"><b>Lợi ích:</b> FE/BE không lệch nhau; validate input tự động; Swagger sinh sẵn tại <code>/docs</code>.</p>
+        </div>
+
+        <div class="card">
+          <h3>Services</h3>
+          <table>
+            <tr><th>Service</th><th>Vai trò</th><th>Lợi ích</th></tr>
+            <tr><td><code>llm.py</code></td><td>Gọi LLM OpenAI-compatible, ép JSON, retry</td><td>Tách hạ tầng LLM; lỗi thì fallback</td></tr>
+            <tr><td><code>generator.py</code></td><td>3 nhóm call, fallback mock từng nhóm</td><td>JSON ngắn → ổn định, retry rẻ</td></tr>
+            <tr><td><code>retrieval.py</code></td><td>RAG-lite chunk + keyword</td><td>Grounding không cần vector DB</td></tr>
+            <tr><td><code>checklist.py</code></td><td>13 tiêu chí + tự tính 45 phút</td><td>Kết quả xác định, kiểm soát an toàn</td></tr>
+            <tr><td><code>export_docx.py</code> + <code>chem.py</code></td><td>Xuất DOCX, hạ chỉ số công thức</td><td>Đúng chuẩn môn Hóa (H₂SO₄)</td></tr>
+          </table>
+        </div>
+      </section>
+
+      <!-- 3. AI workflow -->
+      <section>
+        <div class="sec-head"><span class="sec-num">3</span><h2>AI Agent — LangGraph có nhánh &amp; vòng lặp</h2></div>
+        <div class="card">
+          <div class="flow">
+            <span class="node">validate</span><span class="arrow">→</span>
+            <span class="node">retrieve?</span><span class="arrow">→</span>
+            <span class="node">core</span><span class="arrow">→</span>
+            <span class="node gate">safety gate</span><span class="arrow">→</span>
+            <span class="node">học liệu</span><span class="arrow">→</span>
+            <span class="node">quiz</span><span class="arrow">→</span>
+            <span class="node">merge</span><span class="arrow">→</span>
+            <span class="node">checklist</span><span class="arrow">→</span>
+            <span class="node loop">regenerate ↺ (≤2)</span>
+          </div>
+          <p class="why" style="margin-top:1rem"><b>Tại sao không dùng chain tuyến tính:</b> chapter-03 nêu rõ LangGraph chỉ xứng đáng khi có nhánh + loop. Ta thêm 3 điểm: nhánh retrieval có điều kiện, <b>safety gate</b> (bài thí nghiệm thiếu safety → quay lại core), <b>vòng lặp checklist</b> (còn fail sửa được → regenerate đúng nhóm module).</p>
+          <p class="benefit"><b>Lợi ích:</b> output tự nâng chất lượng, an toàn được ép buộc, và việc dùng LangGraph được biện minh đúng tiêu chí chấm.</p>
+        </div>
+      </section>
+
+      <!-- 4. Frontend -->
+      <section>
+        <div class="sec-head"><span class="sec-num">4</span><h2>Frontend (React + Vite)</h2></div>
+        <div class="card">
+          <p class="muted">SPA 5 màn: Login · Dashboard · Lesson Form · Editor · Export (trong Editor). Client REST có token, context auth, router + guard.</p>
+          <div class="grid2">
+            <div>
+              <h3>Tại sao</h3>
+              <ul class="clean">
+                <li>React + Vite: component tái sử dụng, HMR nhanh, build nhẹ.</li>
+                <li>Vite proxy <code>/api</code>: dev không cần cấu hình CORS.</li>
+              </ul>
+            </div>
+            <div>
+              <h3>Lợi ích</h3>
+              <ul class="clean">
+                <li>UI tách backend, dễ polish &amp; deploy tách domain.</li>
+                <li>Editor sửa từng module; checklist hiển thị <span class="tag t-pass">pass</span> <span class="tag t-warn">warn</span> <span class="tag t-fail">fail</span> + gợi ý.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. UI/UX -->
+      <section>
+        <div class="sec-head"><span class="sec-num">5</span><h2>Nâng cấp UI/UX (Design System)</h2></div>
+        <div class="card">
+          <table>
+            <tr><th>Hạng mục</th><th>Lựa chọn</th><th>Tại sao</th><th>Lợi ích</th></tr>
+            <tr><td>Phong cách</td><td>Micro-interactions</td><td>Hợp công cụ năng suất</td><td>Phản hồi mượt, tức thì</td></tr>
+            <tr><td>Màu</td><td>Teal #0D9488 + cam CTA #F97316</td><td>Tin cậy + nổi bật hành động</td><td>Phân cấp rõ, contrast ≥ 4.5:1</td></tr>
+            <tr><td>Font</td><td>Plus Jakarta Sans</td><td>Sạch, hiện đại, B2B</td><td>Dễ đọc, chuyên nghiệp</td></tr>
+            <tr><td>Icon</td><td>SVG Lucide-style</td><td>Emoji không đồng nhất</td><td>Nét sắc, đồng bộ theo màu</td></tr>
+          </table>
+          <p class="benefit"><b>Accessibility &amp; responsive:</b> focus ring rõ, touch target ≥ 44px, <code>aria-label</code> cho nút icon, label gắn <code>htmlFor</code>, tôn trọng <code>prefers-reduced-motion</code>, 3 breakpoint, skeleton loading thay màn trống.</p>
+        </div>
+      </section>
+
+      <!-- 6. Hạ tầng -->
+      <section>
+        <div class="sec-head"><span class="sec-num">6</span><h2>Hạ tầng &amp; cấu hình</h2></div>
+        <div class="card">
+          <table>
+            <tr><th>Việc</th><th>Đã làm</th><th>Tại sao / lợi ích</th></tr>
+            <tr><td>PostgreSQL</td><td>Service <code>db</code> trong docker-compose, healthcheck, volume</td><td>Chạy 1 lệnh là có DB; container backend tự nối host <code>db</code></td></tr>
+            <tr><td>Wire LLM</td><td><code>langchain-openai</code>, <code>DEFAULT_MODEL=gpt-4o-mini</code></td><td>Khớp key OpenAI; ra output thật khi có key hợp lệ</td></tr>
+            <tr><td>Ưu tiên <code>.env</code></td><td><code>load_dotenv(override=True)</code> (bỏ qua khi test)</td><td>Key trong .env thắng biến môi trường OS cũ/sai</td></tr>
+            <tr><td>Mock fallback</td><td>Mỗi nhóm call tự fallback khi lỗi</td><td>Luôn demo được dù chưa có key, tiết kiệm chi phí</td></tr>
+          </table>
+        </div>
+      </section>
+
+      <!-- 7. Phân tích lựa chọn & so sánh -->
+      <section>
+        <div class="sec-head"><span class="sec-num">7</span><h2>Phân tích lựa chọn công nghệ — so sánh phương án</h2></div>
+        <p class="muted" style="margin-top:-0.4rem">
+          Mỗi quyết định dưới đây nêu rõ <b>lý do chọn</b>, <b>mức độ phù hợp với hệ thống</b>,
+          và <b>so sánh ưu/nhược với các phương án khác</b>. Dòng tô xanh là phương án đã chọn.
+        </p>
+
+        <!-- D1 -->
+        <div class="card decision">
+          <h3>① Dạng sản phẩm <span class="tag t-chosen">Workflow có kiểm soát</span></h3>
+          <table class="cmp">
+            <tr><th>Phương án</th><th>Ưu điểm</th><th>Nhược điểm</th></tr>
+            <tr><td>Chatbot streaming (mẫu chapter-03)</td><td>Quen thuộc, hỏi–đáp tự do linh hoạt</td><td>Output tự do khó kiểm soát cấu trúc &amp; an toàn, khó export, bề mặt hallucination lớn</td></tr>
+            <tr class="chosen"><td>Workflow form → generate → editor → checklist → export</td><td>Output theo schema, kiểm tra được, dễ render/sửa từng phần, dễ export DOCX</td><td>Kém linh hoạt hỏi–đáp tự do</td></tr>
+          </table>
+          <p class="fit"><b>Phù hợp:</b> giáo viên cần bản nháp <b>có cấu trúc và an toàn</b> để sửa tiếp, không cần trò chuyện tự do → workflow khớp đúng nhu cầu và yêu cầu kiểm soát chất lượng/đáp án.</p>
+        </div>
+
+        <!-- D2 -->
+        <div class="card decision">
+          <h3>② Điều phối AI <span class="tag t-chosen">LangGraph 3 call + nhánh + loop</span></h3>
+          <table class="cmp">
+            <tr><th>Phương án</th><th>Ưu điểm</th><th>Nhược điểm</th></tr>
+            <tr><td>1 call LLM trả toàn bộ JSON</td><td>Đơn giản nhất</td><td>JSON dài dễ bị cắt cụt; lỗi phải làm lại tất cả → retry tốn</td></tr>
+            <tr><td>Chain tuyến tính 3 call</td><td>JSON mỗi call ngắn hơn</td><td>Không nhánh/loop → không tận dụng LangGraph, không tự sửa</td></tr>
+            <tr class="chosen"><td>LangGraph: 3 node + retrieval điều kiện + safety gate + checklist loop</td><td>JSON ngắn → ổn định, retry rẻ; tự nâng chất lượng; ép an toàn</td><td>Nhiều code orchestration, latency cao hơn (giới hạn 2 lần regenerate)</td></tr>
+          </table>
+          <p class="fit"><b>Phù hợp:</b> cần <b>retry rẻ từng phần</b> + <b>ép safety_notes</b> cho bài thí nghiệm + chương trình yêu cầu LangGraph; nhánh/loop làm việc dùng LangGraph được biện minh đúng tiêu chí chapter-03 (thay vì chain).</p>
+        </div>
+
+        <!-- D3 -->
+        <div class="card decision">
+          <h3>③ Grounding tài liệu <span class="tag t-chosen">RAG-lite keyword</span></h3>
+          <table class="cmp">
+            <tr><th>Phương án</th><th>Ưu điểm</th><th>Nhược điểm</th></tr>
+            <tr><td>Không grounding</td><td>Nhanh nhất</td><td>Dễ bịa nội dung, không bám SGK/mẫu giáo án</td></tr>
+            <tr><td>Vector DB + embedding (Chroma/pgvector)</td><td>Truy xuất ngữ nghĩa tốt</td><td>Tốn setup, rủi ro trễ Day 5–7, thừa cho corpus nhỏ</td></tr>
+            <tr class="chosen"><td>RAG-lite: chunk theo heading + keyword matching</td><td>Gần như 0 hạ tầng, đủ chứng minh grounding</td><td>Kém semantic so với embedding</td></tr>
+          </table>
+          <p class="fit"><b>Phù hợp:</b> corpus nhỏ, MVP 2 tuần, theo nguyên tắc <b>YAGNI</b>; đường nâng cấp rõ ràng — chỉ cần thay node <code>retrieve</code> bằng vector search mà không đổi phần còn lại của graph.</p>
+        </div>
+
+        <!-- D4 -->
+        <div class="card decision">
+          <h3>④ Cơ sở dữ liệu <span class="tag t-chosen">PostgreSQL + SQLAlchemy ORM</span></h3>
+          <table class="cmp">
+            <tr><th>Phương án</th><th>Ưu điểm</th><th>Nhược điểm</th></tr>
+            <tr><td>sqlite3 thuần (thư viện chuẩn)</td><td>Không thêm dependency</td><td>Tự viết SQL, khó mở rộng, không ORM</td></tr>
+            <tr><td>SQLAlchemy + SQLite</td><td>Nhẹ, có ORM, đủ cho MVP</td><td>Ghi đồng thời kém, không hợp nhiều người dùng</td></tr>
+            <tr class="chosen"><td>SQLAlchemy + PostgreSQL (Docker)</td><td>ORM + concurrency tốt, sẵn sàng production</td><td>Cần server DB chạy (đã giải bằng docker-compose)</td></tr>
+          </table>
+          <p class="fit"><b>Phù hợp:</b> nhiều giáo viên có thể dùng đồng thời; ORM giữ logic gọn và dễ migrate; service <code>db</code> trong docker-compose khiến vận hành/tái lập môi trường chỉ còn một lệnh.</p>
+        </div>
+
+        <!-- D5 -->
+        <div class="card decision">
+          <h3>⑤ Frontend <span class="tag t-chosen">React + Vite</span></h3>
+          <table class="cmp">
+            <tr><th>Phương án</th><th>Ưu điểm</th><th>Nhược điểm</th></tr>
+            <tr><td>Vanilla HTML/JS</td><td>Không cần build step</td><td>Code dài dòng, khó tái sử dụng &amp; quản lý state</td></tr>
+            <tr class="chosen"><td>React + Vite (SPA)</td><td>Component tái sử dụng, HMR nhanh, build nhẹ, state/router gọn</td><td>Thêm build step + node_modules</td></tr>
+            <tr><td>Next.js</td><td>SSR/routing mạnh, tốt cho SEO</td><td>Thừa cho app nội bộ sau đăng nhập, nặng hơn cần thiết</td></tr>
+          </table>
+          <p class="fit"><b>Phù hợp:</b> EduDraft là <b>dashboard sau đăng nhập</b>, không cần SEO/SSR → SPA React+Vite là mức vừa đủ, tách hẳn backend qua 12 REST endpoint, dễ polish &amp; deploy.</p>
+        </div>
+
+        <!-- D6 -->
+        <div class="card decision">
+          <h3>⑥ Tích hợp LLM <span class="tag t-chosen">OpenAI thật + mock fallback per-call</span></h3>
+          <table class="cmp">
+            <tr><th>Phương án</th><th>Ưu điểm</th><th>Nhược điểm</th></tr>
+            <tr><td>Chỉ mock</td><td>Rẻ, ổn định</td><td>Không thể hiện giá trị AI thật</td></tr>
+            <tr><td>Chỉ gọi LLM thật</td><td>Output thật</td><td>Vỡ khi thiếu key/lỗi mạng, tốn token khi dev</td></tr>
+            <tr class="chosen"><td>Gọi thật + fallback mock theo từng nhóm call</td><td>Chạy được mọi lúc; có output thật khi có key hợp lệ</td><td>Phải viết thêm lớp fallback</td></tr>
+          </table>
+          <p class="fit"><b>Phù hợp:</b> demo/CI <b>không phụ thuộc API key</b>, vẫn nâng cấp ra output thật chỉ bằng cách điền key vào <code>.env</code>; mỗi call lỗi tự đánh dấu <span class="tag t-warn">warn</span> trong checklist để minh bạch.</p>
+        </div>
+
+        <!-- D7 -->
+        <div class="card decision">
+          <h3>⑦ Hệ icon &amp; nhận diện <span class="tag t-chosen">Inline SVG + Plus Jakarta Sans + teal/cam</span></h3>
+          <table class="cmp">
+            <tr><th>Phương án</th><th>Ưu điểm</th><th>Nhược điểm</th></tr>
+            <tr><td>Emoji làm icon</td><td>Nhanh, không tốn công</td><td>Render khác nhau theo OS, thiếu chuyên nghiệp, khó canh màu</td></tr>
+            <tr><td>Icon font (FontAwesome…)</td><td>Kho icon lớn</td><td>Thêm asset nặng, dễ chớp font (FOUT)</td></tr>
+            <tr class="chosen"><td>Inline SVG Lucide-style</td><td>Nhẹ, tô theo <code>currentColor</code>, đồng bộ, sắc nét mọi DPI</td><td>Tự khai báo path</td></tr>
+          </table>
+          <p class="fit"><b>Phù hợp:</b> sản phẩm giáo dục cần <b>chuyên nghiệp &amp; nhất quán</b>; teal tạo cảm giác tin cậy, cam làm nổi nút hành động (Export/Generate), contrast đạt chuẩn ≥ 4.5:1 và hỗ trợ accessibility.</p>
+        </div>
+
+        <!-- D8 -->
+        <div class="card decision">
+          <h3>⑧ Định dạng export <span class="tag t-chosen">DOCX (python-docx)</span></h3>
+          <table class="cmp">
+            <tr><th>Phương án</th><th>Ưu điểm</th><th>Nhược điểm</th></tr>
+            <tr class="chosen"><td>DOCX (python-docx)</td><td>File Word quen thuộc, sửa tiếp được, hạ chỉ số công thức đúng (H₂SO₄)</td><td>Layout cơ bản hơn bản trình bày</td></tr>
+            <tr><td>HTML → PDF</td><td>Trình bày đẹp, cố định</td><td>Không sửa được, không phải định dạng giáo viên hay dùng</td></tr>
+            <tr><td>PPTX đầy đủ</td><td>Hợp trình chiếu</td><td>Ngoài phạm vi MVP</td></tr>
+          </table>
+          <p class="fit"><b>Phù hợp:</b> giáo viên cần file <b>Word để nộp và chỉnh sửa tiếp</b> — DOCX là deliverable quan trọng nhất của demo, hơn cả dashboard analytics.</p>
+        </div>
+      </section>
+
+      <!-- 8. Test + Run -->
+      <section>
+        <div class="sec-head"><span class="sec-num">8</span><h2>Kiểm thử &amp; cách chạy</h2></div>
+        <div class="grid2">
+          <div class="card">
+            <h3>Kiểm thử</h3>
+            <ul class="clean">
+              <li><b>15 test</b> (pytest): API, graph, services — tất cả pass.</li>
+              <li>Ruff lint sạch.</li>
+              <li>Test ép mock + SQLite tạm → nhanh, không gọi mạng.</li>
+            </ul>
+            <p class="benefit"><b>Lợi ích:</b> lưới an toàn khi đổi code; CI ổn định, không phụ thuộc API key.</p>
+          </div>
+          <div class="card">
+            <h3>Chạy nhanh</h3>
+            <pre><code># Backend
+pip install -r requirements.txt
+docker compose up -d db
+uvicorn src.main:app --reload
+
+# Frontend
+cd frontend
+npm install
+npm run dev</code></pre>
+            <p class="muted">Demo: <b>demo@edudraft.ai</b> / <b>demo123</b></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 8. Quyết định -->
+      <section>
+        <div class="sec-head"><span class="sec-num">9</span><h2>Tóm tắt quyết định cốt lõi</h2></div>
+        <div class="card">
+          <ul class="clean">
+            <li><b>Workflow product, không chatbot</b> → output có cấu trúc, kiểm soát an toàn/đáp án.</li>
+            <li><b>LangGraph có nhánh + loop</b> → tự sửa chất lượng, biện minh đúng tiêu chí.</li>
+            <li><b>3 call + mock fallback per-call</b> → ổn định, demo được mọi lúc.</li>
+            <li><b>RAG-lite keyword</b> → đủ grounding, giữ buffer thời gian (YAGNI).</li>
+            <li><b>React + Vite tách backend</b> → UI linh hoạt, dễ polish &amp; deploy.</li>
+            <li><b>Design system teal/cam + SVG + a11y</b> → chuyên nghiệp, nhất quán, tiếp cận được.</li>
+            <li><b>Postgres qua Docker + .env ưu tiên</b> → môi trường tái lập, cấu hình rõ.</li>
+          </ul>
+        </div>
+      </section>
+
+      <footer>
+        EduDraft AI — báo cáo Frontend &amp; Backend · Bản đi kèm <code>docs/BAO_CAO_EduDraft.md</code>
+      </footer>
+    </div>
+    <script type="module">
+      import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+      mermaid.initialize({
+        startOnLoad: true,
+        theme: "base",
+        securityLevel: "loose",
+        themeVariables: {
+          primaryColor: "#ccfbf1",
+          primaryBorderColor: "#0d9488",
+          primaryTextColor: "#0f2e2a",
+          lineColor: "#5b6f6b",
+          secondaryColor: "#fef3c7",
+          tertiaryColor: "#e0f2fe",
+          fontFamily: "Plus Jakarta Sans, sans-serif",
+        },
+      });
+    </script>
+  </body>
+</html>

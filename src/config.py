@@ -1,8 +1,15 @@
+import os
 from functools import lru_cache
 from typing import Literal
 
+from dotenv import load_dotenv
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Ưu tiên giá trị trong .env hơn biến môi trường sẵn có của OS (vd OPENAI_API_KEY
+# cũ/không hợp lệ trong shell). Bỏ qua khi chạy test để fixture tự kiểm soát env.
+if os.getenv("APP_ENV") != "test":
+    load_dotenv(override=True)
 
 
 class Settings(BaseSettings):
@@ -13,23 +20,47 @@ class Settings(BaseSettings):
     )
 
     # App
-    app_name: str = "AI20K Agent"
+    app_name: str = "EduDraft AI"
     app_env: Literal["development", "production", "test"] = "development"
     app_port: int = Field(default=8000, ge=1, le=65535)
     app_host: str = "0.0.0.0"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
-    cors_origins: str = "http://localhost:3000"
+    # Vite dev server mặc định chạy ở cổng 5173
+    cors_origins: str = "http://localhost:5173,http://localhost:3000"
 
-    # LLM
+    # LLM (OpenAI-compatible). Key trống / placeholder -> chạy mock fallback.
     openai_api_key: str = ""
+    openai_base_url: str = ""  # để trống = endpoint OpenAI mặc định
     model_name: str = "gpt-4o-mini"
-    llm_temperature: float = Field(default=0.7, ge=0.0, le=2.0)
+    default_model: str = ""  # đọc DEFAULT_MODEL từ .env nếu có
+    llm_temperature: float = Field(default=0.4, ge=0.0, le=2.0)
+    llm_timeout_seconds: int = 60
+    # Số lần tối đa graph regenerate khi checklist còn fail sửa được
+    max_regenerate: int = 2
 
     # Database
-    database_url: str = "sqlite:///./data/app.db"
+    database_url: str = "sqlite:///./data/edudraft.db"
 
-    # Vector Store
+    # Vector Store (giai đoạn sau — MVP dùng RAG-lite keyword)
     chroma_persist_dir: str = "./data/chroma"
+
+    # Auth demo
+    demo_email: str = "demo@edudraft.ai"
+    demo_password: str = "demo123"
+
+    @property
+    def resolved_model(self) -> str:
+        """Ưu tiên DEFAULT_MODEL trong .env nếu set, không thì model_name."""
+        return self.default_model.strip() or self.model_name
+
+    @property
+    def llm_available(self) -> bool:
+        """True khi có API key thật (không phải placeholder của .env mẫu)."""
+        key = self.openai_api_key.strip()
+        if not key:
+            return False
+        placeholders = ("your-key", "sk-your", "changeme", "...")
+        return not any(p in key.lower() for p in placeholders)
 
 
 @lru_cache

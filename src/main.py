@@ -5,19 +5,21 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from src.api.routes import router
 from src.config import get_settings
+from src.storage.database import init_db
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
+    init_db()  # tạo bảng + seed demo account
     print(f"Starting {settings.app_name} in {settings.app_env} mode")
     yield
     print("Shutting down...")
 
 
 app = FastAPI(
-    title="AI20K Agent",
-    description="AI Agent built with LangGraph",
+    title="EduDraft AI",
+    description="Trợ lý sinh nháp giáo án Hóa học THCS — FastAPI + LangGraph",
     version="1.0.0",
     lifespan=lifespan,
 )

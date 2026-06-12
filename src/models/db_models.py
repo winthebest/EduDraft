@@ -1,0 +1,92 @@
+"""SQLAlchemy ORM models — 4 bảng tối thiểu cho MVP (mục 8.3)."""
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    display_name: Mapped[str] = mapped_column(String(255), default="")
+    password_hash: Mapped[str] = mapped_column(String(255), default="")
+    demo_token: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+    projects: Mapped[list[LessonProject]] = relationship(
+        back_populates="owner", cascade="all, delete-orphan"
+    )
+
+
+class LessonProject(Base):
+    __tablename__ = "lesson_projects"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    title: Mapped[str] = mapped_column(String(500))
+    subject: Mapped[str] = mapped_column(String(100), default="chemistry")
+    grade_level: Mapped[int] = mapped_column(Integer, default=8)
+    duration_minutes: Mapped[int] = mapped_column(Integer, default=45)
+    unit_topic: Mapped[str] = mapped_column(String(500), default="")
+    objectives: Mapped[list] = mapped_column(JSON, default=list)
+    key_concepts: Mapped[list] = mapped_column(JSON, default=list)
+    lesson_type: Mapped[str] = mapped_column(String(50), default="ly_thuyet")
+    student_level: Mapped[str] = mapped_column(String(50), default="mixed")
+    classroom_context: Mapped[dict] = mapped_column(JSON, default=dict)
+    available_materials: Mapped[list] = mapped_column(JSON, default=list)
+    safety_constraints: Mapped[str] = mapped_column(Text, default="")
+    output_options: Mapped[list] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String(20), default="draft")  # draft|reviewed|exported
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
+
+    owner: Mapped[User] = relationship(back_populates="projects")
+    documents: Mapped[list[Document]] = relationship(
+        back_populates="project", cascade="all, delete-orphan"
+    )
+    drafts: Mapped[list[Draft]] = relationship(
+        back_populates="project", cascade="all, delete-orphan"
+    )
+
+
+class Document(Base):
+    __tablename__ = "documents"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("lesson_projects.id"), index=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    filename: Mapped[str] = mapped_column(String(500), default="pasted.txt")
+    content: Mapped[str] = mapped_column(Text, default="")
+    metadata_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+    project: Mapped[LessonProject] = relationship(back_populates="documents")
+
+
+class Draft(Base):
+    __tablename__ = "drafts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("lesson_projects.id"), unique=True, index=True
+    )
+    content_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    checklist_json: Mapped[list] = mapped_column(JSON, default=list)
+    source_chunks_json: Mapped[list] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String(20), default="draft")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
+
+    project: Mapped[LessonProject] = relationship(back_populates="drafts")

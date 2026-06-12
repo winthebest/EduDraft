@@ -1,0 +1,293 @@
+import { useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { api } from "../api.js";
+import Icon from "../components/Icon.jsx";
+
+const linesToArr = (s) =>
+  s
+    .split("\n")
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+const STEPS = [
+  { n: 1, label: "Thông tin bài học", icon: "file" },
+  { n: 2, label: "Bối cảnh & an toàn", icon: "shield" },
+  { n: 3, label: "Tài liệu nguồn", icon: "upload" },
+];
+
+export default function LessonForm() {
+  const navigate = useNavigate();
+  const fileRef = useRef(null);
+  const [step, setStep] = useState(1);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [sourceName, setSourceName] = useState("");
+  const [f, setF] = useState({
+    title: "",
+    grade_level: 8,
+    duration_minutes: 45,
+    unit_topic: "",
+    lesson_type: "ly_thuyet",
+    student_level: "mixed",
+    objectives: "",
+    key_concepts: "",
+    class_size: "",
+    equipment: "",
+    chemicals_available: "",
+    safety_constraints: "",
+    available_materials: "",
+    source_text: "",
+  });
+
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+
+  function next() {
+    setError("");
+    if (step === 1 && !f.title.trim()) {
+      setError("Vui lòng nhập tên bài học.");
+      return;
+    }
+    setStep((s) => Math.min(3, s + 1));
+  }
+  const back = () => {
+    setError("");
+    setStep((s) => Math.max(1, s - 1));
+  };
+
+  function readFile(file) {
+    if (!file) return;
+    if (!/\.(txt|md)$/i.test(file.name)) {
+      setError("Chỉ hỗ trợ file .txt hoặc .md.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setF((prev) => ({ ...prev, source_text: String(reader.result || "") }));
+      setSourceName(file.name);
+      setError("");
+    };
+    reader.readAsText(file);
+  }
+
+  async function submit(e) {
+    e.preventDefault();
+    setError("");
+    if (!f.title.trim()) {
+      setStep(1);
+      setError("Vui lòng nhập tên bài học.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const payload = {
+        title: f.title,
+        subject: "chemistry",
+        grade_level: Number(f.grade_level),
+        duration_minutes: Number(f.duration_minutes),
+        unit_topic: f.unit_topic,
+        lesson_type: f.lesson_type,
+        student_level: f.student_level,
+        objectives: linesToArr(f.objectives),
+        key_concepts: linesToArr(f.key_concepts),
+        available_materials: linesToArr(f.available_materials),
+        safety_constraints: f.safety_constraints,
+        classroom_context: {
+          class_size: f.class_size ? Number(f.class_size) : null,
+          equipment: linesToArr(f.equipment),
+          chemicals_available: linesToArr(f.chemicals_available),
+          safety_constraints: f.safety_constraints,
+        },
+      };
+      const project = await api.createProject(payload);
+      if (f.source_text.trim()) {
+        await api.addDocument(project.id, {
+          filename: sourceName || "source.md",
+          content: f.source_text,
+        });
+      }
+      navigate(`/projects/${project.id}?generate=1`);
+    } catch (err) {
+      setError(err.message);
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div>
+      <div className="page-head">
+        <div>
+          <h1>Tạo bài học mới</h1>
+          <p className="muted">Nhập thông tin theo 3 bước để AI sinh nháp giáo án.</p>
+        </div>
+      </div>
+
+      {/* Stepper */}
+      <ol className="stepper" aria-label="Tiến trình tạo bài">
+        {STEPS.map((s) => (
+          <li
+            key={s.n}
+            className={`step ${step === s.n ? "active" : ""} ${step > s.n ? "done" : ""}`}
+          >
+            <span className="step-dot">{step > s.n ? <Icon name="check" /> : s.n}</span>
+            <span className="step-label">{s.label}</span>
+          </li>
+        ))}
+      </ol>
+
+      <form className="card form" onSubmit={submit}>
+        {/* Step 1 */}
+        {step === 1 && (
+          <div>
+            <h3 className="section-title">
+              <Icon name="file" /> Thông tin bài học
+            </h3>
+            <div className="row">
+              <div className="col">
+                <label htmlFor="title">Tên bài *</label>
+                <input id="title" value={f.title} onChange={set("title")} placeholder="VD: Phản ứng hóa học" />
+              </div>
+            </div>
+            <div className="row">
+              <div className="col">
+                <label htmlFor="grade">Khối lớp</label>
+                <select id="grade" value={f.grade_level} onChange={set("grade_level")}>
+                  <option value={8}>Lớp 8</option>
+                  <option value={9}>Lớp 9</option>
+                </select>
+              </div>
+              <div className="col">
+                <label htmlFor="duration">Thời lượng (phút)</label>
+                <input id="duration" type="number" value={f.duration_minutes} onChange={set("duration_minutes")} />
+              </div>
+              <div className="col">
+                <label htmlFor="ltype">Loại bài</label>
+                <select id="ltype" value={f.lesson_type} onChange={set("lesson_type")}>
+                  <option value="ly_thuyet">Lý thuyết</option>
+                  <option value="luyen_tap">Luyện tập</option>
+                  <option value="thuc_hanh">Thực hành / thí nghiệm</option>
+                  <option value="on_tap">Ôn tập</option>
+                </select>
+              </div>
+              <div className="col">
+                <label htmlFor="slevel">Trình độ HS</label>
+                <select id="slevel" value={f.student_level} onChange={set("student_level")}>
+                  <option value="basic">Basic</option>
+                  <option value="mixed">Mixed</option>
+                  <option value="advanced">Advanced</option>
+                </select>
+              </div>
+            </div>
+            <div className="row">
+              <div className="col">
+                <label htmlFor="unit">Unit / chủ đề</label>
+                <input id="unit" value={f.unit_topic} onChange={set("unit_topic")} placeholder="VD: Các loại hợp chất vô cơ" />
+              </div>
+            </div>
+            <div className="row">
+              <div className="col">
+                <label htmlFor="obj">Mục tiêu (mỗi dòng 1)</label>
+                <textarea id="obj" rows={4} value={f.objectives} onChange={set("objectives")} />
+              </div>
+              <div className="col">
+                <label htmlFor="kc">Kiến thức trọng tâm / phương trình (mỗi dòng 1)</label>
+                <textarea id="kc" rows={4} value={f.key_concepts} onChange={set("key_concepts")} />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Step 2 */}
+        {step === 2 && (
+          <div>
+            <h3 className="section-title">
+              <Icon name="shield" /> Bối cảnh lớp học & an toàn
+            </h3>
+            <div className="row">
+              <div className="col">
+                <label htmlFor="csize">Sĩ số</label>
+                <input id="csize" type="number" value={f.class_size} onChange={set("class_size")} />
+              </div>
+              <div className="col">
+                <label htmlFor="equip">Thiết bị (mỗi dòng 1)</label>
+                <textarea id="equip" rows={3} value={f.equipment} onChange={set("equipment")} />
+              </div>
+              <div className="col">
+                <label htmlFor="chem">Hóa chất có sẵn (mỗi dòng 1)</label>
+                <textarea id="chem" rows={3} value={f.chemicals_available} onChange={set("chemicals_available")} />
+              </div>
+            </div>
+            <div className="row">
+              <div className="col">
+                <label htmlFor="safety">Giới hạn / lưu ý an toàn</label>
+                <input id="safety" value={f.safety_constraints} onChange={set("safety_constraints")} placeholder="VD: chỉ dùng dung dịch loãng" />
+              </div>
+              <div className="col">
+                <label htmlFor="mat">Vật liệu khác (mỗi dòng 1)</label>
+                <textarea id="mat" rows={2} value={f.available_materials} onChange={set("available_materials")} />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Step 3 */}
+        {step === 3 && (
+          <div>
+            <h3 className="section-title">
+              <Icon name="upload" /> Tài liệu nguồn (RAG-lite, không bắt buộc)
+            </h3>
+            <div
+              className="dropzone"
+              onClick={() => fileRef.current?.click()}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                readFile(e.dataTransfer.files?.[0]);
+              }}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && fileRef.current?.click()}
+            >
+              <Icon name="upload" />
+              <p>
+                Kéo-thả hoặc <b>bấm để chọn</b> file <code>.txt</code> / <code>.md</code>
+              </p>
+              {sourceName && <p className="muted small">Đã nạp: {sourceName}</p>}
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".txt,.md"
+                hidden
+                onChange={(e) => readFile(e.target.files?.[0])}
+              />
+            </div>
+            <label htmlFor="src">Hoặc dán nội dung SGK / mẫu giáo án (Markdown có heading càng tốt)</label>
+            <textarea id="src" rows={7} value={f.source_text} onChange={set("source_text")} placeholder={"# Tiêu đề\nNội dung..."} />
+          </div>
+        )}
+
+        {error && (
+          <p className="banner warn-banner" role="alert">
+            <Icon name="warning" /> {error}
+          </p>
+        )}
+
+        {/* Nav */}
+        <div className="wizard-nav">
+          <button type="button" className="btn" onClick={back} disabled={step === 1}>
+            <Icon name="arrowLeft" /> Quay lại
+          </button>
+          {step < 3 ? (
+            <button type="button" className="btn btn-primary" onClick={next}>
+              Tiếp tục <Icon name="arrowRight" />
+            </button>
+          ) : (
+            <button type="submit" className="btn btn-cta" disabled={saving}>
+              {saving ? <Icon name="clock" className="spin" /> : <Icon name="sparkles" />}
+              {saving ? "Đang tạo…" : "Tạo & sinh nháp"}
+            </button>
+          )}
+        </div>
+      </form>
+    </div>
+  );
+}
