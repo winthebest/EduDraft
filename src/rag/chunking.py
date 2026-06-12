@@ -34,37 +34,37 @@ def chunk_documents(
     del max_chars, overlap  # Reserved for sliding-window chunking.
 
     chunks: list[RagChunk] = []
+
     for doc_like in documents:
         doc = document_from_dict(doc_like) if isinstance(doc_like, dict) else doc_like
         heading = ""
         buf: list[str] = []
+        chunk_index = 0
 
         def flush() -> None:
+            nonlocal chunk_index
+
             text = "\n".join(buf).strip()
             if not text:
                 return
+
+            chunk_data = {
+                "project_id": doc.project_id,
+                "doc_id": doc.id,
+                "filename": doc.filename,
+                "heading": heading,
+                "text": text,
+                "chunk_index": chunk_index,
+                "metadata": doc.metadata,
+            }
+
             chunk = RagChunk(
-                id="",
-                project_id=doc.project_id,
-                doc_id=doc.id,
-                filename=doc.filename,
-                heading=heading,
-                text=text,
-                chunk_index=len(chunks),
-                metadata=doc.metadata,
+                id=stable_chunk_id(chunk_data),
+                **chunk_data,
             )
-            chunks.append(
-                RagChunk(
-                    id=stable_chunk_id(chunk),
-                    project_id=chunk.project_id,
-                    doc_id=chunk.doc_id,
-                    filename=chunk.filename,
-                    heading=chunk.heading,
-                    text=chunk.text,
-                    chunk_index=chunk.chunk_index,
-                    metadata=chunk.metadata,
-                )
-            )
+
+            chunks.append(chunk)
+            chunk_index += 1
 
         for line in doc.content.splitlines():
             if line.lstrip().startswith("#"):
@@ -76,6 +76,7 @@ def chunk_documents(
                 buf = []
             else:
                 buf.append(line)
-        flush()
-    return chunks
 
+        flush()
+
+    return chunks
