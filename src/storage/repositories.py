@@ -107,34 +107,31 @@ def upsert_draft(
 ) -> Draft:
     draft = get_draft(db, project_id)
 
-    if draft is not None:
-        _apply_draft_payload(
-            draft,
+    if draft is None:
+        draft = _apply_draft_payload(
+            Draft(project_id=project_id),
             content_json,
             checklist_json,
             source_chunks_json,
         )
-        db.commit()
-        db.refresh(draft)
-        return draft
 
-    draft = _apply_draft_payload(
-        Draft(project_id=project_id),
-        content_json,
-        checklist_json,
-        source_chunks_json,
-    )
+        try:
+            with db.begin_nested():
+                db.add(draft)
+                db.flush()
+        except IntegrityError:
+            draft = get_draft(db, project_id)
 
-    try:
-        with db.begin_nested():
-            db.add(draft)
-            db.flush()
-    except IntegrityError:
-        draft = get_draft(db, project_id)
+            if draft is None:
+                raise
 
-        if draft is None:
-            raise
-
+            _apply_draft_payload(
+                draft,
+                content_json,
+                checklist_json,
+                source_chunks_json,
+            )
+    else:
         _apply_draft_payload(
             draft,
             content_json,
