@@ -43,6 +43,11 @@ class Settings(BaseSettings):
 
     # Vector Store (giai đoạn sau — MVP dùng RAG-lite keyword)
     chroma_persist_dir: str = "./data/chroma"
+    rag_collection_name: str = "edudraft_sources"
+    embedding_model_name: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+    rag_top_k: int = 4
+    rag_chunk_size: int = 800
+    rag_chunk_overlap: int = 120
 
     # Auth demo
     demo_email: str = "demo@edudraft.ai"

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from src.models.db_models import Document, Draft, LessonProject, User
@@ -91,6 +92,16 @@ def upsert_draft(
     draft.content_json = content_json
     draft.checklist_json = checklist_json
     draft.source_chunks_json = source_chunks_json
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        draft = get_draft(db, project_id)
+        if draft is None:
+            raise
+        draft.content_json = content_json
+        draft.checklist_json = checklist_json
+        draft.source_chunks_json = source_chunks_json
+        db.commit()
     db.refresh(draft)
     return draft

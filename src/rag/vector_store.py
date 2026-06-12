@@ -1,0 +1,82 @@
+"""ChromaDB vector-store adapter."""
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Any
+
+from src.config import get_settings
+from src.rag.embeddings import embed_texts
+from src.rag.schemas import RagChunk, SearchResult
+
+
+@lru_cache
+def get_collection():
+    """Return the configured Chroma collection."""
+    try:
+        import chromadb
+    except ImportError as exc:
+        raise RuntimeError("Missing dependency: install `chromadb` to enable real RAG.") from exc
+
+    settings = get_settings()
+    client = chromadb.PersistentClient(path=settings.chroma_persist_dir)
+    return client.get_or_create_collection(settings.rag_collection_name)
+
+
+def upsert_chunks(chunks: list[RagChunk]) -> None:
+    """Embed and upsert chunks into Chroma."""
+    if not chunks:
+        return
+
+    collection = get_collection()
+    texts = [c.text for c in chunks]
+    collection.upsert(
+        ids=[c.id for c in chunks],
+        documents=texts,
+        embeddings=embed_texts(texts),
+        metadatas=[
+            {
+                "project_id": c.project_id or -1,
+                "doc_id": c.doc_id or -1,
+                "filename": c.filename,
+                "heading": c.heading,
+                "chunk_index": c.chunk_index,
+                **c.metadata,
+            }
+            for c in chunks
+        ],
+    )
+
+
+def query_chunks(query: str, *, top_k: int) -> list[SearchResult]:
+    """Semantic search over the configured Chroma collection."""
+    if not query.strip():
+        return []
+
+    collection = get_collection()
+    result: dict[str, Any] = collection.query(
+        query_embeddings=embed_texts([query]),
+        n_results=top_k,
+        include=["documents", "metadatas", "distances"],
+    )
+
+    documents = result.get("documents", [[]])[0]
+    metadatas = result.get("metadatas", [[]])[0]
+    distances = result.get("distances", [[]])[0]
+    ids = result.get("ids", [[]])[0]
+
+    out: list[SearchResult] = []
+    for chunk_id, text, meta, distance in zip(ids, documents, metadatas, distances):
+        out.append(
+            SearchResult(
+                chunk_id=chunk_id,
+                text=text,
+                score=round(1 / (1 + float(distance)), 4),
+                project_id=None if meta.get("project_id") == -1 else meta.get("project_id"),
+                doc_id=None if meta.get("doc_id") == -1 else meta.get("doc_id"),
+                filename=meta.get("filename", ""),
+                heading=meta.get("heading", ""),
+                metadata=meta,
+            )
+        )
+    return out
+

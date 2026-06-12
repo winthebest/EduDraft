@@ -1,4 +1,5 @@
 """Test API EduDraft: health, auth, project CRUD, generate, draft, export."""
+from src.services import retrieval
 
 
 def test_health(client):
@@ -45,8 +46,23 @@ def test_project_crud(auth_client):
     assert any(p["id"] == pid for p in listed.json())
 
 
-def test_generate_then_draft_and_export(auth_client, sample_project):
+def test_generate_then_draft_and_export(auth_client, sample_project, monkeypatch):
     pid = sample_project["id"]
+
+    def fake_retrieve_documents(documents, context, *, top_k):
+        assert top_k == 4
+        assert documents
+        return [
+            {
+                "doc_id": documents[0]["id"],
+                "filename": documents[0]["filename"],
+                "heading": "Phản ứng",
+                "text": "Dấu hiệu nhận biết phản ứng hóa học.",
+                "score": 0.9,
+            }
+        ]
+
+    monkeypatch.setattr(retrieval, "retrieve_documents", fake_retrieve_documents)
 
     # Thêm source document
     doc = auth_client.post(
