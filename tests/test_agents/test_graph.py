@@ -1,5 +1,6 @@
 """Test generator graph (mock fallback path — không gọi network)."""
 from src.agents.graph import run_generator
+from src.services import retrieval
 
 
 def _ctx(**over):
@@ -32,7 +33,7 @@ def test_experiment_lesson_has_safety_notes():
     assert result["draft"]["safety_notes"]
 
 
-def test_retrieval_branch_with_documents():
+def test_retrieval_branch_with_documents(monkeypatch):
     docs = [
         {
             "id": 1,
@@ -40,5 +41,21 @@ def test_retrieval_branch_with_documents():
             "content": "# Phản ứng\nDấu hiệu nhận biết phản ứng hóa học gồm sủi bọt khí.",
         }
     ]
+
+    def fake_retrieve_documents(documents, context, *, top_k):
+        assert top_k == 4
+        assert documents == docs
+        assert context["title"] == "Phản ứng hóa học"
+        return [
+            {
+                "doc_id": 1,
+                "filename": "sgk.md",
+                "heading": "Phản ứng",
+                "text": "Dấu hiệu nhận biết phản ứng hóa học gồm sủi bọt khí.",
+                "score": 0.91,
+            }
+        ]
+
+    monkeypatch.setattr(retrieval, "retrieve_documents", fake_retrieve_documents)
     result = run_generator(_ctx(), documents=docs)
     assert len(result["source_chunks"]) >= 1

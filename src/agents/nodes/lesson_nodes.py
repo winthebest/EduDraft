@@ -31,11 +31,9 @@ def validate_node(state: GenState) -> dict[str, Any]:
 
 
 def retrieve_node(state: GenState) -> dict[str, Any]:
-    """Chunk tài liệu nguồn + keyword retrieval top-k (chỉ chạy khi có document)."""
+    """Retrieve top-k source chunks with the retrieval service adapter."""
     documents = state.get("documents", []) or []
-    chunks = retrieval.chunk_documents(documents)
-    query = retrieval.build_query(state.get("context", {}))
-    sources = retrieval.retrieve(chunks, query, top_k=4)
+    sources = retrieval.retrieve_documents(documents, state.get("context", {}), top_k=4)
     return {"sources": sources}
 
 

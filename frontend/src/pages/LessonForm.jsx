@@ -233,7 +233,7 @@ export default function LessonForm() {
         {step === 3 && (
           <div>
             <h3 className="section-title">
-              <Icon name="upload" /> Tài liệu nguồn (RAG-lite, không bắt buộc)
+              <Icon name="upload" /> Tài liệu nguồn (RAG, không bắt buộc)
             </h3>
             <div
               className="dropzone"

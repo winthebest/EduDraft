@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api.js";
 import Checklist from "../components/Checklist.jsx";
@@ -13,6 +13,7 @@ const JSON_FIELDS = ["worksheet", "quiz", "answer_key"];
 export default function Editor() {
   const { id } = useParams();
   const [params] = useSearchParams();
+  const generateInFlight = useRef(false);
   const [project, setProject] = useState(null);
   const [draft, setDraft] = useState(null);
   const [checklist, setChecklist] = useState([]);
@@ -33,6 +34,8 @@ export default function Editor() {
   }, []);
 
   const generate = useCallback(async () => {
+    if (generateInFlight.current) return;
+    generateInFlight.current = true;
     setBusy("generate");
     setError("");
     setMsg("");
@@ -48,6 +51,7 @@ export default function Editor() {
     } catch (e) {
       setError(e.message);
     } finally {
+      generateInFlight.current = false;
       setBusy("");
     }
   }, [id, syncJsonText]);
