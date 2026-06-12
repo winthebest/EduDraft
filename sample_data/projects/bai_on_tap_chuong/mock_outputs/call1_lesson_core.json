@@ -1,0 +1,58 @@
+{
+  "lesson_overview": "Tiết ôn tập hệ thống hóa mối quan hệ giữa bốn loại hợp chất vô cơ (oxit, axit, bazơ, muối) bằng sơ đồ chuyển hóa, luyện viết phương trình hóa học minh họa và giải bài tập nhận biết, tính toán cơ bản.",
+  "objectives": [
+    "Hệ thống hóa được tính chất hóa học và mối quan hệ giữa oxit, axit, bazơ, muối",
+    "Viết được phương trình hóa học minh họa cho sơ đồ chuyển hóa",
+    "Nhận biết được các dung dịch axit, bazơ, muối bằng quỳ tím",
+    "Giải được bài tập tính khối lượng muối tạo thành sau phản ứng trung hòa"
+  ],
+  "key_concepts": ["Oxit bazơ", "Oxit axit", "Axit", "Bazơ", "Muối", "Sơ đồ chuyển hóa"],
+  "chemical_equations": [
+    "CaO + H₂O → Ca(OH)₂",
+    "Ca(OH)₂ + CO₂ → CaCO₃↓ + H₂O",
+    "CaCO₃ → CaO + CO₂↑",
+    "SO₃ + H₂O → H₂SO₄",
+    "H₂SO₄ + 2NaOH → Na₂SO₄ + 2H₂O",
+    "CuO + 2HCl → CuCl₂ + H₂O",
+    "2Fe(OH)₃ → Fe₂O₃ + 3H₂O"
+  ],
+  "procedure": [
+    {
+      "phase": "Khởi động",
+      "duration_minutes": 5,
+      "teacher_activity": "Tổ chức trò chơi ghép thẻ: ghép công thức chất vào đúng nhóm oxit, axit, bazơ, muối",
+      "student_activity": "Tham gia ghép thẻ theo nhóm, giải thích lựa chọn của nhóm"
+    },
+    {
+      "phase": "Hệ thống hóa kiến thức",
+      "duration_minutes": 12,
+      "teacher_activity": "Hướng dẫn hoàn thiện sơ đồ mối quan hệ giữa oxit, axit, bazơ, muối trên bảng phụ",
+      "student_activity": "Hoàn thiện sơ đồ theo nhóm, nêu tính chất hóa học tương ứng với từng mũi tên"
+    },
+    {
+      "phase": "Luyện tập viết phương trình",
+      "duration_minutes": 13,
+      "teacher_activity": "Giao chuỗi chuyển hóa CaO → Ca(OH)₂ → CaCO₃ → CaO, gọi học sinh lên bảng chữa",
+      "student_activity": "Viết các phương trình hóa học của chuỗi, nhận xét bài làm của bạn"
+    },
+    {
+      "phase": "Bài tập nhận biết và tính toán",
+      "duration_minutes": 10,
+      "teacher_activity": "Giao bài nhận biết ba dung dịch bằng quỳ tím và bài tính khối lượng muối sau phản ứng trung hòa",
+      "student_activity": "Làm bài cá nhân, trình bày cách nhận biết và các bước tính"
+    },
+    {
+      "phase": "Tổng kết + giao bài",
+      "duration_minutes": 5,
+      "teacher_activity": "Chốt sơ đồ tư duy toàn chương, giao đề cương ôn tập về nhà",
+      "student_activity": "Ghi nhớ sơ đồ, nhận đề cương ôn tập"
+    }
+  ],
+  "materials": ["Máy chiếu", "Bảng phụ", "Phiếu học tập", "Bộ thẻ ghép công thức hóa học"],
+  "safety_notes": [],
+  "differentiation": {
+    "basic": "Hoàn thành bảng phân loại và chuỗi chuyển hóa CaO với từ gợi ý cho sẵn",
+    "standard": "Tự viết đủ phương trình của hai chuỗi chuyển hóa và làm bài nhận biết",
+    "advanced": "Tự thiết kế một chuỗi chuyển hóa bốn mắt xích khác và giải bài tính toán trung hòa có đổi nồng độ"
+  }
+}

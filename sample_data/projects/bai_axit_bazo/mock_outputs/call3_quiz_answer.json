@@ -1,0 +1,46 @@
+{
+  "quiz": [
+    {
+      "id": 1,
+      "question": "Nhúng quỳ tím vào dung dịch HCl loãng, quỳ tím chuyển sang màu gì?",
+      "options": ["A. Xanh", "B. Đỏ", "C. Vàng", "D. Không đổi màu"],
+      "type": "multiple_choice"
+    },
+    {
+      "id": 2,
+      "question": "Nhỏ phenolphtalein vào dung dịch NaOH, dung dịch chuyển sang màu gì?",
+      "options": ["A. Hồng", "B. Xanh", "C. Đỏ gạch", "D. Không màu"],
+      "type": "multiple_choice"
+    },
+    {
+      "id": 3,
+      "question": "Sản phẩm của phản ứng trung hòa giữa NaOH và HCl là",
+      "options": ["A. Muối và khí hiđro", "B. Muối và nước", "C. Bazơ mới và muối mới", "D. Chỉ có nước"],
+      "type": "multiple_choice"
+    },
+    {
+      "id": 4,
+      "question": "Nhỏ dung dịch NaOH vào dung dịch CuSO₄ thấy hiện tượng gì?",
+      "options": ["A. Sủi bọt khí", "B. Kết tủa trắng", "C. Kết tủa xanh lơ", "D. Dung dịch mất màu"],
+      "type": "multiple_choice"
+    },
+    {
+      "id": 5,
+      "question": "Khi axit dây vào da, việc cần làm ngay là",
+      "options": [
+        "A. Lau khô bằng giẻ",
+        "B. Rửa ngay bằng nhiều nước sạch và báo giáo viên",
+        "C. Bôi kem dưỡng da",
+        "D. Tiếp tục thí nghiệm, xử lí sau"
+      ],
+      "type": "multiple_choice"
+    }
+  ],
+  "answer_key": [
+    {"id": 1, "answer": "B", "explanation": "Dung dịch axit làm quỳ tím hóa đỏ."},
+    {"id": 2, "answer": "A", "explanation": "Phenolphtalein không màu chuyển sang hồng trong dung dịch kiềm."},
+    {"id": 3, "answer": "B", "explanation": "NaOH + HCl → NaCl + H₂O: axit tác dụng với bazơ tạo muối và nước."},
+    {"id": 4, "answer": "C", "explanation": "2NaOH + CuSO₄ → Cu(OH)₂↓ + Na₂SO₄; kết tủa Cu(OH)₂ có màu xanh lơ."},
+    {"id": 5, "answer": "B", "explanation": "Phải rửa ngay bằng nhiều nước sạch để pha loãng axit và báo giáo viên xử lí."}
+  ]
+}

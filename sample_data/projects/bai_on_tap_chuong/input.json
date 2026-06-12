@@ -1,0 +1,22 @@
+{
+  "title": "Ôn tập chương 1: Các loại hợp chất vô cơ",
+  "subject": "chemistry",
+  "grade_level": 9,
+  "duration_minutes": 45,
+  "unit_topic": "Các loại hợp chất vô cơ",
+  "lesson_type": "on_tap",
+  "student_level": "mixed",
+  "objectives": [
+    "Hệ thống hóa được mối quan hệ giữa oxit, axit, bazơ và muối",
+    "Viết được phương trình hóa học minh họa cho sơ đồ chuyển hóa",
+    "Vận dụng giải bài tập nhận biết và tính toán cơ bản"
+  ],
+  "key_concepts": ["Oxit", "Axit", "Bazơ", "Muối", "Sơ đồ chuyển hóa"],
+  "classroom_context": {
+    "class_size": 38,
+    "equipment": ["máy chiếu", "bảng phụ", "phiếu học tập"],
+    "chemicals_available": [],
+    "safety_constraints": "Tiết ôn tập, không làm thí nghiệm"
+  },
+  "output_options": ["lesson_plan", "worksheet", "quick_quiz", "answer_key"]
+}

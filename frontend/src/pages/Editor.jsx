@@ -1,0 +1,362 @@
+import { useCallback, useEffect, useState } from "react";
+import { useParams, useSearchParams } from "react-router-dom";
+import { api } from "../api.js";
+import Checklist from "../components/Checklist.jsx";
+import Icon from "../components/Icon.jsx";
+
+const linesToArr = (s) => s.split("\n").map((x) => x.trim()).filter(Boolean);
+const arrToLines = (a) => (Array.isArray(a) ? a.join("\n") : "");
+
+// Module phức tạp chỉnh qua JSON textarea (editor đơn giản — mục 6.7).
+const JSON_FIELDS = ["worksheet", "quiz", "answer_key"];
+
+export default function Editor() {
+  const { id } = useParams();
+  const [params] = useSearchParams();
+  const [project, setProject] = useState(null);
+  const [draft, setDraft] = useState(null);
+  const [checklist, setChecklist] = useState([]);
+  const [sources, setSources] = useState([]);
+  const [warnings, setWarnings] = useState([]);
+  const [usedMock, setUsedMock] = useState(false);
+  const [jsonText, setJsonText] = useState({});
+  const [jsonErr, setJsonErr] = useState({});
+  const [status, setStatus] = useState("draft");
+  const [busy, setBusy] = useState("");
+  const [msg, setMsg] = useState("");
+  const [error, setError] = useState("");
+
+  const syncJsonText = useCallback((d) => {
+    const next = {};
+    JSON_FIELDS.forEach((k) => (next[k] = JSON.stringify(d[k] ?? [], null, 2)));
+    setJsonText(next);
+  }, []);
+
+  const generate = useCallback(async () => {
+    setBusy("generate");
+    setError("");
+    setMsg("");
+    try {
+      const res = await api.generate(id);
+      setDraft(res.draft);
+      setChecklist(res.checklist);
+      setSources(res.source_chunks);
+      setWarnings(res.warnings);
+      setUsedMock(res.used_mock);
+      syncJsonText(res.draft);
+      setMsg(`Đã sinh nháp trong ${res.elapsed_seconds}s.`);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy("");
+    }
+  }, [id, syncJsonText]);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const p = await api.getProject(id);
+        setProject(p);
+        setStatus(p.status);
+        try {
+          const d = await api.getDraft(id);
+          setDraft(d.draft);
+          setChecklist(d.checklist);
+          setSources(d.source_chunks);
+          syncJsonText(d.draft);
+        } catch {
+          if (params.get("generate") === "1") await generate();
+        }
+      } catch (e) {
+        setError(e.message);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  const setField = (k, v) => setDraft((d) => ({ ...d, [k]: v }));
+
+  function buildDraftPayload() {
+    const out = { ...draft };
+    for (const k of JSON_FIELDS) {
+      try {
+        out[k] = JSON.parse(jsonText[k] || "[]");
+      } catch {
+        throw new Error(`JSON không hợp lệ ở module "${k}"`);
+      }
+    }
+    return out;
+  }
+
+  async function save(newStatus) {
+    setBusy("save");
+    setError("");
+    setMsg("");
+    try {
+      const payload = { draft: buildDraftPayload(), recompute_checklist: true };
+      if (newStatus) payload.status = newStatus;
+      const res = await api.updateDraft(id, payload);
+      setChecklist(res.checklist);
+      if (newStatus) setStatus(newStatus);
+      setMsg("Đã lưu draft.");
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function exportDocx() {
+    setBusy("export");
+    setError("");
+    try {
+      await api.exportDocx(id);
+      setStatus("exported");
+      setMsg("Đã tải file DOCX.");
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  if (error && !project) {
+    return (
+      <p className="banner warn-banner" role="alert">
+        <Icon name="warning" /> {error}
+      </p>
+    );
+  }
+  if (!project) {
+    return (
+      <div>
+        <div className="card skeleton" style={{ height: 64, marginBottom: "1rem" }} />
+        <div className="card skeleton" style={{ height: 320 }} />
+      </div>
+    );
+  }
+
+  const hasFail = checklist.some((c) => c.status === "fail");
+
+  return (
+    <div>
+      <div className="page-head">
+        <div>
+          <h1>{project.title}</h1>
+          <p className="muted">
+            Lớp {project.grade_level} · {project.unit_topic || "—"} · Trạng thái: {status}
+          </p>
+        </div>
+        <div className="head-actions">
+          <button className="btn btn-primary" onClick={generate} disabled={busy === "generate"}>
+            {busy === "generate" ? <Icon name="clock" className="spin" /> : <Icon name="sparkles" />}
+            {busy === "generate" ? "Đang sinh…" : draft ? "Sinh lại" : "Sinh nháp"}
+          </button>
+        </div>
+      </div>
+
+      {msg && (
+        <p className="banner ok-banner" role="status">
+          <Icon name="checkCircle" /> {msg}
+        </p>
+      )}
+      {error && (
+        <p className="banner warn-banner" role="alert">
+          <Icon name="warning" /> {error}
+        </p>
+      )}
+      {usedMock && (
+        <p className="banner warn-banner">
+          <Icon name="warning" />
+          <span>
+            Một phần nội dung dùng <b>mock fallback</b> (chưa có API key thật hoặc LLM lỗi).
+          </span>
+        </p>
+      )}
+      {warnings.length > 0 && (
+        <div className="banner warn-banner small">
+          <Icon name="warning" />
+          <ul>
+            {warnings.map((w, i) => (
+              <li key={i}>{w}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <p className="banner warn-banner small">
+        <Icon name="shield" />
+        <span>Nội dung thí nghiệm, hóa chất, phương trình và đáp án cần giáo viên kiểm tra trước khi dùng.</span>
+      </p>
+
+      {!draft ? (
+        <div className="card empty">
+          <Icon name="sparkles" style={{ width: "2rem", height: "2rem" }} />
+          <p>Chưa có bản nháp. Bấm “Sinh nháp” để tạo.</p>
+        </div>
+      ) : (
+        <div className="editor-layout">
+          <div className="editor-main">
+            <Field icon="file" label="Tổng quan">
+              <textarea rows={3} value={draft.lesson_overview || ""} onChange={(e) => setField("lesson_overview", e.target.value)} />
+            </Field>
+
+            <Field icon="check" label="Mục tiêu (mỗi dòng 1)">
+              <textarea rows={4} value={arrToLines(draft.objectives)} onChange={(e) => setField("objectives", linesToArr(e.target.value))} />
+            </Field>
+
+            <Field icon="bulb" label="Kiến thức trọng tâm (mỗi dòng 1)">
+              <textarea rows={3} value={arrToLines(draft.key_concepts)} onChange={(e) => setField("key_concepts", linesToArr(e.target.value))} />
+            </Field>
+
+            <Field icon="beaker" label="Phương trình / công thức (mỗi dòng 1)">
+              <textarea rows={2} value={arrToLines(draft.chemical_equations)} onChange={(e) => setField("chemical_equations", linesToArr(e.target.value))} />
+            </Field>
+
+            <Field icon="clock" label="Tiến trình (45 phút)">
+              <ProcedureEditor value={draft.procedure || []} onChange={(v) => setField("procedure", v)} />
+            </Field>
+
+            <Field icon="dashboard" label="Dụng cụ / hóa chất (mỗi dòng 1)">
+              <textarea rows={3} value={arrToLines(draft.materials)} onChange={(e) => setField("materials", linesToArr(e.target.value))} />
+            </Field>
+
+            <Field icon="shield" label="Lưu ý an toàn (mỗi dòng 1)">
+              <textarea rows={3} value={arrToLines(draft.safety_notes)} onChange={(e) => setField("safety_notes", linesToArr(e.target.value))} />
+            </Field>
+
+            <Field icon="dashboard" label="Phân hóa">
+              <DiffEditor value={draft.differentiation || {}} onChange={(v) => setField("differentiation", v)} />
+            </Field>
+
+            {JSON_FIELDS.map((k) => (
+              <Field key={k} icon="file" label={`${k} (JSON)`}>
+                <textarea
+                  className={jsonErr[k] ? "json json-bad" : "json"}
+                  rows={8}
+                  value={jsonText[k] || ""}
+                  onChange={(e) => {
+                    setJsonText({ ...jsonText, [k]: e.target.value });
+                    try {
+                      JSON.parse(e.target.value);
+                      setJsonErr({ ...jsonErr, [k]: false });
+                    } catch {
+                      setJsonErr({ ...jsonErr, [k]: true });
+                    }
+                  }}
+                />
+                {jsonErr[k] && <span className="error small">JSON chưa hợp lệ</span>}
+              </Field>
+            ))}
+
+            <Field icon="dashboard" label="Slide outline (mỗi dòng 1)">
+              <textarea rows={4} value={arrToLines(draft.slide_outline)} onChange={(e) => setField("slide_outline", linesToArr(e.target.value))} />
+            </Field>
+
+            <Field icon="file" label="Bài tập về nhà">
+              <textarea rows={2} value={draft.homework || ""} onChange={(e) => setField("homework", e.target.value)} />
+            </Field>
+          </div>
+
+          <aside className="editor-side">
+            <div className="card sticky">
+              <h3>Hành động</h3>
+              <div className="side-actions">
+                <button className="btn btn-primary block" onClick={() => save()} disabled={busy === "save"}>
+                  {busy === "save" ? <Icon name="clock" className="spin" /> : <Icon name="save" />} Lưu draft
+                </button>
+                <button className="btn block" onClick={() => save("reviewed")} disabled={busy === "save"}>
+                  <Icon name="check" /> Đánh dấu đã duyệt
+                </button>
+                <button className="btn btn-cta block" onClick={exportDocx} disabled={busy === "export"}>
+                  {busy === "export" ? <Icon name="clock" className="spin" /> : <Icon name="download" />} Export DOCX
+                </button>
+              </div>
+              {hasFail && (
+                <p className="banner warn-banner small">
+                  <Icon name="warning" />
+                  <span>Checklist còn mục thiếu — vẫn export được nhưng nên xem lại.</span>
+                </p>
+              )}
+            </div>
+
+            <div className="card">
+              <h3>Quality checklist</h3>
+              <Checklist items={checklist} />
+            </div>
+
+            {sources.length > 0 && (
+              <div className="card">
+                <h3>Source chunks đã dùng</h3>
+                <ul className="src-list">
+                  {sources.map((s, i) => (
+                    <li key={i} className="src-item">
+                      <b>{s.heading || s.filename}</b> <span className="muted small">({s.score})</span>
+                      <p className="src-text">{s.text.slice(0, 160)}…</p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </aside>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Field({ icon, label, children }) {
+  return (
+    <div className="field-block card">
+      <p className="field-label">
+        <Icon name={icon} /> {label}
+      </p>
+      {children}
+    </div>
+  );
+}
+
+function ProcedureEditor({ value, onChange }) {
+  const update = (i, k, v) => {
+    const next = value.map((s, idx) => (idx === i ? { ...s, [k]: v } : s));
+    onChange(next);
+  };
+  const remove = (i) => onChange(value.filter((_, idx) => idx !== i));
+  const add = () =>
+    onChange([...value, { phase: "", duration_minutes: 0, teacher_activity: "", student_activity: "" }]);
+
+  return (
+    <div className="proc">
+      {value.map((s, i) => (
+        <div key={i} className="proc-row">
+          <div className="proc-head">
+            <input className="proc-phase" value={s.phase || ""} placeholder="Giai đoạn" onChange={(e) => update(i, "phase", e.target.value)} />
+            <input className="proc-dur" type="number" value={s.duration_minutes || 0} onChange={(e) => update(i, "duration_minutes", Number(e.target.value))} aria-label="Số phút" />
+            <span className="proc-unit">phút</span>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => remove(i)} aria-label="Xóa bước">
+              <Icon name="trash" />
+            </button>
+          </div>
+          <textarea rows={2} placeholder="Hoạt động GV" value={s.teacher_activity || ""} onChange={(e) => update(i, "teacher_activity", e.target.value)} aria-label="Hoạt động giáo viên" />
+          <textarea rows={2} placeholder="Hoạt động HS" value={s.student_activity || ""} onChange={(e) => update(i, "student_activity", e.target.value)} aria-label="Hoạt động học sinh" />
+        </div>
+      ))}
+      <button type="button" className="btn btn-sm" onClick={add}>
+        <Icon name="plus" /> Thêm bước
+      </button>
+    </div>
+  );
+}
+
+function DiffEditor({ value, onChange }) {
+  const set = (k) => (e) => onChange({ ...value, [k]: e.target.value });
+  return (
+    <div className="diff">
+      {[["basic", "Cơ bản"], ["standard", "Trung bình"], ["advanced", "Nâng cao"]].map(([k, label]) => (
+        <div key={k}>
+          <label className="small">{label}</label>
+          <textarea rows={2} value={value[k] || ""} onChange={set(k)} />
+        </div>
+      ))}
+    </div>
+  );
+}

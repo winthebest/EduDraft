@@ -1,0 +1,249 @@
+"""Lesson routes (mục 9): projects CRUD, documents, generate, draft, checklist, export."""
+from __future__ import annotations
+
+import time
+
+from fastapi import APIRouter, HTTPException, Response, status
+
+from src.agents.graph import run_generator
+from src.api.deps import DbDep, UserDep
+from src.models.db_models import LessonProject
+from src.models.schemas import (
+    DocumentCreate,
+    DocumentOut,
+    DraftOut,
+    DraftUpdate,
+    GenerateResponse,
+    ProjectCreate,
+    ProjectOut,
+    ProjectUpdate,
+)
+from src.services.checklist import run_checklist
+from src.services.export_docx import build_docx
+from src.storage import repositories
+
+router = APIRouter(prefix="/projects", tags=["projects"])
+
+
+# --------------------------------------------------------------------------- #
+# Helpers
+# --------------------------------------------------------------------------- #
+
+
+def _to_out(db, project: LessonProject) -> ProjectOut:
+    out = ProjectOut.model_validate(project)
+    out.has_draft = repositories.get_draft(db, project.id) is not None
+    return out
+
+
+def _build_context(project: LessonProject) -> dict:
+    return {
+        "title": project.title,
+        "subject": project.subject,
+        "grade_level": project.grade_level,
+        "duration_minutes": project.duration_minutes,
+        "unit_topic": project.unit_topic,
+        "lesson_type": project.lesson_type,
+        "student_level": project.student_level,
+        "objectives": project.objectives or [],
+        "key_concepts": project.key_concepts or [],
+        "classroom_context": project.classroom_context or {},
+        "available_materials": project.available_materials or [],
+        "safety_constraints": project.safety_constraints or "",
+        "output_options": project.output_options or [],
+    }
+
+
+def _get_owned(db, project_id: int, user) -> LessonProject:
+    project = repositories.get_project(db, project_id, user.id)
+    if project is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy project")
+    return project
+
+
+# --------------------------------------------------------------------------- #
+# CRUD project
+# --------------------------------------------------------------------------- #
+
+
+@router.get("", response_model=list[ProjectOut])
+def list_projects(db: DbDep, user: UserDep) -> list[ProjectOut]:
+    return [_to_out(db, p) for p in repositories.list_projects(db, user.id)]
+
+
+@router.post("", response_model=ProjectOut, status_code=status.HTTP_201_CREATED)
+def create_project(payload: ProjectCreate, db: DbDep, user: UserDep) -> ProjectOut:
+    data = payload.model_dump()
+    data["classroom_context"] = payload.classroom_context.model_dump()
+    project = repositories.create_project(db, user.id, data)
+    return _to_out(db, project)
+
+
+@router.get("/{project_id}", response_model=ProjectOut)
+def get_project(project_id: int, db: DbDep, user: UserDep) -> ProjectOut:
+    return _to_out(db, _get_owned(db, project_id, user))
+
+
+@router.put("/{project_id}", response_model=ProjectOut)
+def update_project(
+    project_id: int, payload: ProjectUpdate, db: DbDep, user: UserDep
+) -> ProjectOut:
+    project = _get_owned(db, project_id, user)
+    data = payload.model_dump(exclude_unset=True)
+    if "classroom_context" in data and data["classroom_context"] is not None:
+        data["classroom_context"] = payload.classroom_context.model_dump()
+    repositories.update_project(db, project, data)
+    return _to_out(db, project)
+
+
+# --------------------------------------------------------------------------- #
+# Documents (RAG-lite source)
+# --------------------------------------------------------------------------- #
+
+
+@router.post(
+    "/{project_id}/documents",
+    response_model=DocumentOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def add_document(
+    project_id: int, payload: DocumentCreate, db: DbDep, user: UserDep
+) -> DocumentOut:
+    _get_owned(db, project_id, user)
+    doc = repositories.add_document(
+        db, project_id, user.id, payload.filename, payload.content
+    )
+    return DocumentOut.model_validate(doc)
+
+
+# --------------------------------------------------------------------------- #
+# Generate / Draft / Checklist
+# --------------------------------------------------------------------------- #
+
+
+@router.post("/{project_id}/generate", response_model=GenerateResponse)
+def generate(project_id: int, db: DbDep, user: UserDep) -> GenerateResponse:
+    """Chạy LangGraph generator (blocking) -> lưu draft + checklist."""
+    project = _get_owned(db, project_id, user)
+    documents = [
+        {"id": d.id, "filename": d.filename, "content": d.content}
+        for d in repositories.list_documents(db, project_id)
+    ]
+
+    started = time.perf_counter()
+    result = run_generator(_build_context(project), documents)
+    elapsed = round(time.perf_counter() - started, 2)
+
+    repositories.upsert_draft(
+        db,
+        project_id,
+        content_json=result["draft"],
+        checklist_json=result["checklist"],
+        source_chunks_json=result["source_chunks"],
+    )
+    if project.status == "exported":
+        repositories.update_project(db, project, {"status": "draft"})
+
+    return GenerateResponse(
+        project_id=project_id,
+        draft=result["draft"],
+        checklist=result["checklist"],
+        source_chunks=result["source_chunks"],
+        warnings=result["warnings"],
+        used_mock=result["used_mock"],
+        elapsed_seconds=elapsed,
+    )
+
+
+@router.get("/{project_id}/draft", response_model=DraftOut)
+def get_draft(project_id: int, db: DbDep, user: UserDep) -> DraftOut:
+    _get_owned(db, project_id, user)
+    draft = repositories.get_draft(db, project_id)
+    if draft is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Chưa có draft. Hãy generate trước.",
+        )
+    return DraftOut(
+        project_id=project_id,
+        draft=draft.content_json,
+        checklist=draft.checklist_json,
+        source_chunks=draft.source_chunks_json,
+        status=draft.status,
+    )
+
+
+@router.put("/{project_id}/draft", response_model=DraftOut)
+def update_draft(
+    project_id: int, payload: DraftUpdate, db: DbDep, user: UserDep
+) -> DraftOut:
+    """Lưu chỉnh sửa từ editor: merge module được gửi vào draft hiện tại."""
+    project = _get_owned(db, project_id, user)
+    draft = repositories.get_draft(db, project_id)
+    if draft is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chưa có draft")
+
+    content = dict(draft.content_json or {})
+    content.update(payload.draft or {})
+
+    checklist = draft.checklist_json
+    if payload.recompute_checklist:
+        checklist = run_checklist(content, _build_context(project))
+
+    repositories.upsert_draft(
+        db,
+        project_id,
+        content_json=content,
+        checklist_json=checklist,
+        source_chunks_json=draft.source_chunks_json,
+    )
+    if payload.status is not None:
+        repositories.update_project(db, project, {"status": payload.status})
+
+    return DraftOut(
+        project_id=project_id,
+        draft=content,
+        checklist=checklist,
+        source_chunks=draft.source_chunks_json,
+        status=payload.status or draft.status,
+    )
+
+
+@router.post("/{project_id}/checklist", response_model=list)
+def recompute_checklist(project_id: int, db: DbDep, user: UserDep) -> list:
+    """Chạy lại checklist rule-based trên draft hiện tại."""
+    project = _get_owned(db, project_id, user)
+    draft = repositories.get_draft(db, project_id)
+    if draft is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chưa có draft")
+    checklist = run_checklist(draft.content_json, _build_context(project))
+    repositories.upsert_draft(
+        db,
+        project_id,
+        content_json=draft.content_json,
+        checklist_json=checklist,
+        source_chunks_json=draft.source_chunks_json,
+    )
+    return checklist
+
+
+@router.get("/{project_id}/export.docx")
+def export_docx(project_id: int, db: DbDep, user: UserDep) -> Response:
+    project = _get_owned(db, project_id, user)
+    draft = repositories.get_draft(db, project_id)
+    if draft is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Chưa có draft để export.",
+        )
+    data = build_docx(_build_context(project), draft.content_json, draft.checklist_json)
+    repositories.update_project(db, project, {"status": "exported"})
+
+    filename = f"giao_an_{project_id}.docx"
+    return Response(
+        content=data,
+        media_type=(
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        ),
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

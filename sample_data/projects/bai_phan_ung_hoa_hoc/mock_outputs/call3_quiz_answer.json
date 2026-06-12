@@ -1,0 +1,46 @@
+{
+  "quiz": [
+    {
+      "id": 1,
+      "question": "Hiện tượng nào sau đây là hiện tượng hóa học?",
+      "options": ["A. Nước đá tan chảy", "B. Sắt bị gỉ", "C. Cồn bay hơi", "D. Hòa tan muối ăn vào nước"],
+      "type": "multiple_choice"
+    },
+    {
+      "id": 2,
+      "question": "Trong phản ứng hóa học, chất mới sinh ra được gọi là gì?",
+      "options": ["A. Chất tham gia", "B. Chất xúc tác", "C. Sản phẩm", "D. Dung môi"],
+      "type": "multiple_choice"
+    },
+    {
+      "id": 3,
+      "question": "Nhỏ dung dịch HCl loãng vào mẩu đá vôi, dấu hiệu nào cho biết có phản ứng hóa học xảy ra?",
+      "options": ["A. Sủi bọt khí", "B. Xuất hiện kết tủa", "C. Phát sáng", "D. Không có hiện tượng gì"],
+      "type": "multiple_choice"
+    },
+    {
+      "id": 4,
+      "question": "Phương trình chữ của phản ứng đốt lưu huỳnh trong khí oxi là",
+      "options": [
+        "A. lưu huỳnh + khí oxi → khí sunfurơ",
+        "B. khí sunfurơ → lưu huỳnh + khí oxi",
+        "C. lưu huỳnh → khí sunfurơ + khí oxi",
+        "D. lưu huỳnh + khí sunfurơ → khí oxi"
+      ],
+      "type": "multiple_choice"
+    },
+    {
+      "id": 5,
+      "question": "Khi nến cháy, giai đoạn nào sau đây là hiện tượng vật lí?",
+      "options": ["A. Hơi sáp cháy tạo khí cacbonic", "B. Sáp chảy lỏng rồi hóa hơi", "C. Ngọn nến phát sáng", "D. Ngọn nến tỏa nhiệt"],
+      "type": "multiple_choice"
+    }
+  ],
+  "answer_key": [
+    {"id": 1, "answer": "B", "explanation": "Sắt bị gỉ tạo ra chất mới (gỉ sắt) nên là hiện tượng hóa học; các hiện tượng còn lại chỉ thay đổi trạng thái."},
+    {"id": 2, "answer": "C", "explanation": "Chất mới sinh ra sau phản ứng gọi là sản phẩm; chất ban đầu bị biến đổi là chất tham gia."},
+    {"id": 3, "answer": "A", "explanation": "Bọt khí thoát ra là khí cacbonic CO₂ — dấu hiệu tạo thành chất mới: CaCO₃ + 2HCl → CaCl₂ + CO₂↑ + H₂O."},
+    {"id": 4, "answer": "A", "explanation": "Chất tham gia (lưu huỳnh, khí oxi) viết bên trái mũi tên, sản phẩm (khí sunfurơ) viết bên phải."},
+    {"id": 5, "answer": "B", "explanation": "Sáp chảy lỏng rồi hóa hơi chỉ thay đổi trạng thái, chưa tạo chất mới nên là hiện tượng vật lí."}
+  ]
+}

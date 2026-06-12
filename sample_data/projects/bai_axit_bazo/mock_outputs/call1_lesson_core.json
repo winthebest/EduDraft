@@ -1,0 +1,73 @@
+{
+  "lesson_overview": "Tiết thực hành giúp học sinh tự tay tiến hành ba thí nghiệm về tính chất của axit và bazơ: đổi màu quỳ tím, phản ứng trung hòa với chỉ thị phenolphtalein và phản ứng của kiềm với dung dịch muối đồng, đồng thời rèn kĩ năng thao tác an toàn với hóa chất.",
+  "objectives": [
+    "Tiến hành được thí nghiệm đổi màu quỳ tím với dung dịch axit và dung dịch bazơ",
+    "Quan sát, mô tả và giải thích được hiện tượng của phản ứng trung hòa",
+    "Viết được phương trình hóa học của các phản ứng đã làm",
+    "Tuân thủ quy tắc an toàn khi làm việc với axit và kiềm loãng"
+  ],
+  "key_concepts": ["Axit", "Bazơ", "Chất chỉ thị màu", "Phản ứng trung hòa"],
+  "chemical_equations": [
+    "NaOH + HCl → NaCl + H₂O",
+    "2NaOH + CuSO₄ → Cu(OH)₂↓ + Na₂SO₄"
+  ],
+  "procedure": [
+    {
+      "phase": "Ổn định + phổ biến an toàn",
+      "duration_minutes": 7,
+      "teacher_activity": "Kiểm tra dụng cụ và hóa chất của từng nhóm; phổ biến quy tắc an toàn khi làm việc với axit và kiềm",
+      "student_activity": "Kiểm tra khay dụng cụ, đeo kính bảo hộ và găng tay, nhắc lại quy tắc an toàn"
+    },
+    {
+      "phase": "Thí nghiệm 1: Đổi màu quỳ tím",
+      "duration_minutes": 10,
+      "teacher_activity": "Hướng dẫn nhỏ dung dịch HCl loãng và NaOH loãng lên quỳ tím, quan sát thao tác của từng nhóm",
+      "student_activity": "Tiến hành thí nghiệm, ghi hiện tượng đổi màu vào phiếu tường trình"
+    },
+    {
+      "phase": "Thí nghiệm 2: Phản ứng trung hòa",
+      "duration_minutes": 10,
+      "teacher_activity": "Hướng dẫn nhỏ từ từ HCl vào dung dịch NaOH có phenolphtalein, lưu ý quan sát sự thay đổi màu",
+      "student_activity": "Tiến hành thí nghiệm, ghi nhận màu hồng nhạt dần rồi mất màu, viết phương trình hóa học"
+    },
+    {
+      "phase": "Thí nghiệm 3: NaOH tác dụng với dung dịch CuSO₄",
+      "duration_minutes": 8,
+      "teacher_activity": "Hướng dẫn nhỏ dung dịch NaOH vào dung dịch CuSO₄, nhắc thu gom hóa chất sau thí nghiệm",
+      "student_activity": "Tiến hành thí nghiệm, quan sát kết tủa xanh lơ, viết phương trình hóa học"
+    },
+    {
+      "phase": "Viết tường trình",
+      "duration_minutes": 7,
+      "teacher_activity": "Hướng dẫn hoàn thiện phiếu tường trình: cách tiến hành, hiện tượng, giải thích và phương trình",
+      "student_activity": "Hoàn thành phiếu tường trình theo nhóm"
+    },
+    {
+      "phase": "Tổng kết + dọn dẹp",
+      "duration_minutes": 3,
+      "teacher_activity": "Nhận xét kĩ năng thao tác của các nhóm, nhắc rửa tay và thu dọn dụng cụ",
+      "student_activity": "Thu dọn, rửa dụng cụ, nộp phiếu tường trình"
+    }
+  ],
+  "materials": [
+    "Dung dịch HCl loãng",
+    "Dung dịch NaOH loãng",
+    "Dung dịch CuSO₄",
+    "Quỳ tím",
+    "Dung dịch phenolphtalein",
+    "Ống nghiệm, giá ống nghiệm, ống nhỏ giọt",
+    "Kính bảo hộ, găng tay"
+  ],
+  "safety_notes": [
+    "Đeo kính bảo hộ và găng tay trong suốt buổi thực hành",
+    "Chỉ dùng dung dịch axit và kiềm loãng, lấy lượng nhỏ theo đúng hướng dẫn",
+    "Không để hóa chất dây vào da, mắt; nếu dây vào phải rửa ngay bằng nhiều nước sạch và báo giáo viên",
+    "Không đổ hóa chất thừa trở lại lọ ban đầu; thu gom hóa chất thải vào lọ quy định",
+    "Rửa tay sạch sau khi kết thúc buổi thực hành"
+  ],
+  "differentiation": {
+    "basic": "Tiến hành thí nghiệm theo phiếu hướng dẫn từng bước, ghi hiện tượng theo gợi ý",
+    "standard": "Dự đoán hiện tượng trước khi làm, tự viết phương trình hóa học trong tường trình",
+    "advanced": "Giải thích bản chất phản ứng trung hòa và đề xuất cách kiểm chứng Cu(OH)₂ là bazơ không tan bằng dung dịch HCl"
+  }
+}

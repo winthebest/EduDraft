@@ -1,25 +1,20 @@
-from fastapi import APIRouter, HTTPException
+"""Gộp các router con dưới prefix /api/v1 (mục 9)."""
+from fastapi import APIRouter
 
-from src.agents.graph import agent
-from src.models.schemas import ChatRequest, ChatResponse
+from src.api import auth_routes, lesson_routes
+from src.config import get_settings
 
 router = APIRouter()
+router.include_router(auth_routes.router)
+router.include_router(lesson_routes.router)
 
 
-@router.post("/chat", response_model=ChatResponse)
-async def chat(request: ChatRequest) -> ChatResponse:
-    """Chat với AI agent."""
-    try:
-        result = await agent.ainvoke({"query": request.message})
-        return ChatResponse(
-            response=result.get("response", ""),
-            analysis=result.get("analysis", ""),
-        )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@router.get("/status")
-async def agent_status():
-    """Kiểm tra trạng thái agent."""
-    return {"status": "ready", "agent": "LangGraph Agent v1.0"}
+@router.get("/status", tags=["meta"])
+def status() -> dict:
+    s = get_settings()
+    return {
+        "status": "ready",
+        "app": s.app_name,
+        "model": s.resolved_model,
+        "llm_available": s.llm_available,
+    }

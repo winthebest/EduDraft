@@ -1,0 +1,22 @@
+{
+  "title": "Phản ứng hóa học - Tiết 1",
+  "subject": "chemistry",
+  "grade_level": 8,
+  "duration_minutes": 45,
+  "unit_topic": "Phản ứng hóa học",
+  "lesson_type": "ly_thuyet",
+  "student_level": "mixed",
+  "objectives": [
+    "Nêu được khái niệm phản ứng hóa học",
+    "Nhận biết được dấu hiệu có phản ứng xảy ra",
+    "Phân biệt được hiện tượng vật lí và hiện tượng hóa học"
+  ],
+  "key_concepts": ["Chất tham gia", "Sản phẩm", "Phương trình chữ"],
+  "classroom_context": {
+    "class_size": 40,
+    "equipment": ["máy chiếu"],
+    "chemicals_available": ["HCl loãng", "đá vôi", "ống nghiệm"],
+    "safety_constraints": "Không dùng chất dễ cháy nổ"
+  },
+  "output_options": ["lesson_plan", "worksheet", "quick_quiz", "answer_key", "slide_outline"]
+}

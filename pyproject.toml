@@ -1,0 +1,78 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "edudraft"
+version = "1.0.0"
+description = "EduDraft AI — trợ lý sinh nháp giáo án Hóa THCS có căn cứ, xây với FastAPI + LangGraph"
+readme = "README_boilerplate.md"
+requires-python = ">=3.11"
+authors = [{ name = "Team 019" }]
+
+
+
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.34.0",
+    "pydantic>=2.10.0",
+    "pydantic-settings>=2.7.0",
+    "python-dotenv>=1.0.0",
+    "langchain>=0.3.0",
+    "langchain-openai>=0.3.0",
+    "langgraph>=0.2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.8.0",
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.24.0",
+    "pytest-cov>=5.0.0",
+    "httpx>=0.28.0",
+    "mypy>=1.13.0",
+]
+
+[project.urls]
+Repository = "https://github.com/AI20K-Build-Cohort-2/C2-App-019"
+
+# ---------------------------------------------------------------------------
+# Package discovery — code nằm trong package `src` (import: `from src.main ...`)
+# ---------------------------------------------------------------------------
+[tool.setuptools.packages.find]
+include = ["src*"]
+
+# ---------------------------------------------------------------------------
+# Pytest — asyncio_mode="auto" để chạy test async (conftest dùng pytest-asyncio)
+# Coverage không bật mặc định để không phụ thuộc pytest-cov trong CI hiện tại;
+# chạy có coverage bằng: pytest --cov=src --cov-report=term-missing
+# ---------------------------------------------------------------------------
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = "-v --tb=short"
+
+# ---------------------------------------------------------------------------
+# Coverage — mục tiêu tối thiểu 60% theo guidebook AI20K
+# ---------------------------------------------------------------------------
+[tool.coverage.run]
+source = ["src"]
+omit = ["src/__init__.py", "*/tests/*"]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "if __name__ == .__main__.:",
+    "raise NotImplementedError",
+]
+
+# ---------------------------------------------------------------------------
+# Mypy — type checking cho `make typecheck`
+# ---------------------------------------------------------------------------
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+
+# Lưu ý: cấu hình Ruff (lint + format) nằm ở ruff.toml, không lặp lại tại đây.

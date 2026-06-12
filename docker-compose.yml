@@ -1,6 +1,23 @@
 version: "3.8"
 
 services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: edudraft
+      POSTGRES_PASSWORD: edudraft
+      POSTGRES_DB: edudraft
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U edudraft -d edudraft"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   backend:
     build:
       context: .
@@ -9,6 +26,12 @@ services:
       - "8000:8000"
     env_file:
       - .env
+    # Trong mạng compose, host của DB là `db` (override DATABASE_URL của .env vốn dùng localhost).
+    environment:
+      DATABASE_URL: postgresql://edudraft:edudraft@db:5432/edudraft
+    depends_on:
+      db:
+        condition: service_healthy
     volumes:
       - ./data:/app/data
     restart: unless-stopped
@@ -17,3 +40,6 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+
+volumes:
+  pgdata:

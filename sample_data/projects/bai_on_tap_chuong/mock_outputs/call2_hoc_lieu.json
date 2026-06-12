@@ -1,0 +1,27 @@
+{
+  "worksheet": [
+    {
+      "section": "Bảng phân loại hợp chất vô cơ",
+      "instructions": "Xếp các chất sau vào đúng cột oxit / axit / bazơ / muối",
+      "items": ["CaO", "H₂SO₄", "NaOH", "NaCl", "CO₂", "Cu(OH)₂", "CaCO₃", "HCl"]
+    },
+    {
+      "section": "Chuỗi chuyển hóa",
+      "instructions": "Viết phương trình hóa học cho từng mũi tên, ghi rõ điều kiện phản ứng nếu có",
+      "items": [
+        "CaO → Ca(OH)₂",
+        "Ca(OH)₂ → CaCO₃",
+        "CaCO₃ → CaO",
+        "SO₃ → H₂SO₄",
+        "H₂SO₄ → Na₂SO₄"
+      ]
+    },
+    {
+      "section": "Nhận biết dung dịch",
+      "instructions": "Trình bày cách nhận biết bằng quỳ tím",
+      "items": ["Ba lọ mất nhãn đựng riêng biệt: dung dịch HCl, dung dịch NaOH, dung dịch NaCl"]
+    }
+  ],
+  "slide_outline": [],
+  "homework": "Hoàn thành đề cương ôn tập chương 1: tự vẽ sơ đồ mối quan hệ giữa bốn loại hợp chất vô cơ và viết một phương trình hóa học minh họa cho mỗi mũi tên."
+}

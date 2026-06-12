@@ -1,10 +1,250 @@
-from pydantic import BaseModel, Field
+"""Pydantic schemas — hợp đồng API cố định giữa frontend và backend (mục 9).
+
+Schema lesson draft khớp mục 10 và field names trong sample_data/.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+# --------------------------------------------------------------------------- #
+# Auth
+# --------------------------------------------------------------------------- #
 
 
-class ChatRequest(BaseModel):
-    message: str = Field(..., min_length=1, max_length=5000, description="Tin nhắn từ user")
+class LoginRequest(BaseModel):
+    email: str = Field(..., min_length=3, max_length=255)
+    password: str = Field(..., min_length=1, max_length=255)
 
 
-class ChatResponse(BaseModel):
-    response: str = Field(..., description="Phản hồi từ agent")
-    analysis: str = Field(default="", description="Phân tích nội bộ")
+class UserOut(BaseModel):
+    id: int
+    email: str
+    display_name: str
+
+
+class LoginResponse(BaseModel):
+    token: str
+    user: UserOut
+
+
+# --------------------------------------------------------------------------- #
+# Project
+# --------------------------------------------------------------------------- #
+
+LessonType = Literal["ly_thuyet", "luyen_tap", "thuc_hanh", "on_tap"]
+StudentLevel = Literal["basic", "mixed", "advanced"]
+ProjectStatus = Literal["draft", "reviewed", "exported"]
+
+
+class ClassroomContext(BaseModel):
+    """Bối cảnh lớp học. Cho phép field mở rộng để linh hoạt."""
+
+    model_config = ConfigDict(extra="allow")
+
+    class_size: int | None = None
+    equipment: list[str] = Field(default_factory=list)
+    chemicals_available: list[str] = Field(default_factory=list)
+    safety_constraints: str = ""
+    notes: str = ""
+
+
+class ProjectCreate(BaseModel):
+    title: str = Field(..., min_length=1, max_length=500)
+    subject: str = "chemistry"
+    grade_level: int = Field(default=8, ge=1, le=12)
+    duration_minutes: int = Field(default=45, ge=5, le=180)
+    unit_topic: str = ""
+    objectives: list[str] = Field(default_factory=list)
+    key_concepts: list[str] = Field(default_factory=list)
+    lesson_type: LessonType = "ly_thuyet"
+    student_level: StudentLevel = "mixed"
+    classroom_context: ClassroomContext = Field(default_factory=ClassroomContext)
+    available_materials: list[str] = Field(default_factory=list)
+    safety_constraints: str = ""
+    output_options: list[str] = Field(
+        default_factory=lambda: ["lesson_plan", "worksheet", "quick_quiz", "answer_key"]
+    )
+
+
+class ProjectUpdate(BaseModel):
+    """Mọi field optional — PUT cập nhật từng phần."""
+
+    title: str | None = None
+    subject: str | None = None
+    grade_level: int | None = Field(default=None, ge=1, le=12)
+    duration_minutes: int | None = Field(default=None, ge=5, le=180)
+    unit_topic: str | None = None
+    objectives: list[str] | None = None
+    key_concepts: list[str] | None = None
+    lesson_type: LessonType | None = None
+    student_level: StudentLevel | None = None
+    classroom_context: ClassroomContext | None = None
+    available_materials: list[str] | None = None
+    safety_constraints: str | None = None
+    output_options: list[str] | None = None
+    status: ProjectStatus | None = None
+
+
+class ProjectOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    owner_id: int
+    title: str
+    subject: str
+    grade_level: int
+    duration_minutes: int
+    unit_topic: str
+    objectives: list[str]
+    key_concepts: list[str]
+    lesson_type: str
+    student_level: str
+    classroom_context: dict[str, Any]
+    available_materials: list[str]
+    safety_constraints: str
+    output_options: list[str]
+    status: str
+    has_draft: bool = False
+    created_at: datetime
+    updated_at: datetime
+
+
+# --------------------------------------------------------------------------- #
+# Document / RAG-lite
+# --------------------------------------------------------------------------- #
+
+
+class DocumentCreate(BaseModel):
+    filename: str = "pasted.txt"
+    content: str = Field(..., min_length=1)
+
+
+class DocumentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    project_id: int
+    filename: str
+    content: str
+    created_at: datetime
+
+
+class SourceChunk(BaseModel):
+    doc_id: int | None = None
+    filename: str = ""
+    heading: str = ""
+    text: str = ""
+    score: float = 0.0
+
+
+# --------------------------------------------------------------------------- #
+# Lesson draft (schema merge — mục 10)
+# --------------------------------------------------------------------------- #
+
+
+class ProcedureStep(BaseModel):
+    phase: str = ""
+    duration_minutes: int = 0
+    teacher_activity: str = ""
+    student_activity: str = ""
+
+
+class WorksheetSection(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    section: str = ""
+    instructions: str = ""
+    items: list[str] = Field(default_factory=list)
+
+
+class QuizItem(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    id: int
+    question: str
+    options: list[str] = Field(default_factory=list)
+    type: str = "multiple_choice"
+
+
+class AnswerKeyItem(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    id: int
+    answer: str = ""
+    explanation: str = ""
+
+
+class Differentiation(BaseModel):
+    basic: str = ""
+    standard: str = ""
+    advanced: str = ""
+
+
+class LessonDraft(BaseModel):
+    """Output gộp sau khi merge 3 call. Cho phép extra để không vỡ khi LLM thêm field."""
+
+    model_config = ConfigDict(extra="allow")
+
+    lesson_overview: str = ""
+    objectives: list[str] = Field(default_factory=list)
+    key_concepts: list[str] = Field(default_factory=list)
+    chemical_equations: list[str] = Field(default_factory=list)
+    procedure: list[ProcedureStep] = Field(default_factory=list)
+    materials: list[str] = Field(default_factory=list)
+    safety_notes: list[str] = Field(default_factory=list)
+    worksheet: list[WorksheetSection] = Field(default_factory=list)
+    quiz: list[QuizItem] = Field(default_factory=list)
+    answer_key: list[AnswerKeyItem] = Field(default_factory=list)
+    slide_outline: list[str] = Field(default_factory=list)
+    homework: str = ""
+    differentiation: Differentiation = Field(default_factory=Differentiation)
+
+
+# --------------------------------------------------------------------------- #
+# Checklist
+# --------------------------------------------------------------------------- #
+
+CheckStatus = Literal["pass", "warn", "fail"]
+
+
+class ChecklistItem(BaseModel):
+    key: str
+    label: str
+    status: CheckStatus
+    explanation: str = ""
+    evidence: str = ""
+    suggestion: str = ""
+
+
+# --------------------------------------------------------------------------- #
+# Generate / Draft IO
+# --------------------------------------------------------------------------- #
+
+
+class GenerateResponse(BaseModel):
+    project_id: int
+    draft: LessonDraft
+    checklist: list[ChecklistItem]
+    source_chunks: list[SourceChunk]
+    warnings: list[str] = Field(default_factory=list)
+    used_mock: bool = False
+    elapsed_seconds: float = 0.0
+
+
+class DraftOut(BaseModel):
+    project_id: int
+    draft: LessonDraft
+    checklist: list[ChecklistItem]
+    source_chunks: list[SourceChunk]
+    status: str
+
+
+class DraftUpdate(BaseModel):
+    """Cập nhật từng phần draft từ editor. Gửi cả draft hoặc chỉ vài module."""
+
+    draft: dict[str, Any] = Field(default_factory=dict)
+    recompute_checklist: bool = True
+    status: ProjectStatus | None = None
