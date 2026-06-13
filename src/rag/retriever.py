@@ -1,6 +1,7 @@
 """High-level RAG retriever orchestration."""
 from __future__ import annotations
 
+import hashlib
 from typing import Any
 
 from src.config import get_settings
@@ -49,6 +50,12 @@ def _coerce_chunk(chunk: RagChunk | dict[str, Any], index: int) -> RagChunk:
     )
 
 
+def _scope_id(chunks: list[RagChunk]) -> str:
+    """Identify the current retrieval document set for Chroma filtering."""
+    raw = "|".join(sorted(chunk.id for chunk in chunks))
+    return hashlib.sha1(raw.encode("utf-8")).hexdigest()
+
+
 def retrieve_from_chunks(
     chunks: list[RagChunk | dict[str, Any]],
     query: str,
@@ -60,8 +67,15 @@ def retrieve_from_chunks(
         return []
     settings = get_settings()
     rag_chunks = [_coerce_chunk(chunk, i) for i, chunk in enumerate(chunks)]
-    upsert_chunks(rag_chunks)
-    return query_chunks(query, top_k=top_k or settings.rag_top_k)
+    scope_id = _scope_id(rag_chunks)
+    allowed_ids = {chunk.id for chunk in rag_chunks}
+    upsert_chunks(rag_chunks, scope_id=scope_id)
+    return query_chunks(
+        query,
+        top_k=top_k or settings.rag_top_k,
+        scope_id=scope_id,
+        allowed_ids=allowed_ids,
+    )
 
 
 def retrieve_sources(

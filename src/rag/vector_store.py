@@ -22,7 +22,7 @@ def get_collection():
     return client.get_or_create_collection(settings.rag_collection_name)
 
 
-def upsert_chunks(chunks: list[RagChunk]) -> None:
+def upsert_chunks(chunks: list[RagChunk], *, scope_id: str | None = None) -> None:
     """Embed and upsert chunks into Chroma."""
     if not chunks:
         return
@@ -35,29 +35,49 @@ def upsert_chunks(chunks: list[RagChunk]) -> None:
         embeddings=embed_texts(texts),
         metadatas=[
             {
+                **c.metadata,
                 "project_id": c.project_id or -1,
                 "doc_id": c.doc_id or -1,
                 "filename": c.filename,
                 "heading": c.heading,
                 "chunk_index": c.chunk_index,
-                **c.metadata,
+                "scope_id": scope_id or "",
             }
             for c in chunks
         ],
     )
 
 
-def query_chunks(query: str, *, top_k: int) -> list[SearchResult]:
+def query_chunks(
+    query: str,
+    *,
+    top_k: int,
+    scope_id: str | None = None,
+    allowed_ids: set[str] | None = None,
+) -> list[SearchResult]:
     """Semantic search over the configured Chroma collection."""
     if not query.strip():
         return []
 
     collection = get_collection()
-    result: dict[str, Any] = collection.query(
-        query_embeddings=embed_texts([query]),
-        n_results=top_k,
-        include=["documents", "metadatas", "distances"],
-    )
+    n_results = top_k
+    if allowed_ids:
+        try:
+            n_results = min(max(top_k, len(allowed_ids)), collection.count())
+        except Exception:
+            n_results = max(top_k, len(allowed_ids))
+    if n_results <= 0:
+        return []
+
+    query_kwargs: dict[str, Any] = {
+        "query_embeddings": embed_texts([query]),
+        "n_results": n_results,
+        "include": ["documents", "metadatas", "distances"],
+    }
+    if scope_id:
+        query_kwargs["where"] = {"scope_id": scope_id}
+
+    result: dict[str, Any] = collection.query(**query_kwargs)
 
     documents = result.get("documents", [[]])[0]
     metadatas = result.get("metadatas", [[]])[0]
@@ -66,6 +86,8 @@ def query_chunks(query: str, *, top_k: int) -> list[SearchResult]:
 
     out: list[SearchResult] = []
     for chunk_id, text, meta, distance in zip(ids, documents, metadatas, distances):
+        if allowed_ids and chunk_id not in allowed_ids:
+            continue
         out.append(
             SearchResult(
                 chunk_id=chunk_id,
@@ -78,5 +100,6 @@ def query_chunks(query: str, *, top_k: int) -> list[SearchResult]:
                 metadata=meta,
             )
         )
+        if len(out) >= top_k:
+            break
     return out
-
