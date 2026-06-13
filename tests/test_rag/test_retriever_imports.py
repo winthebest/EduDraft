@@ -34,3 +34,15 @@ def test_retrieve_from_chunks_queries_only_current_scope(monkeypatch):
     assert calls["query_scope_id"] == calls["upsert_scope_id"]
     assert calls["allowed_ids"] == calls["chunk_ids"]
     assert calls["top_k"] == 1
+
+
+def test_vector_store_builds_metadata_filter():
+    from src.rag.vector_store import _build_where
+
+    assert _build_where(scope_id="abc", allowed_ids=None) == {"scope_id": "abc"}
+    assert _build_where(scope_id=None, allowed_ids={"b", "a"}) == {
+        "chunk_id": {"$in": ["a", "b"]}
+    }
+    assert _build_where(scope_id="abc", allowed_ids={"b", "a"}) == {
+        "$and": [{"scope_id": "abc"}, {"chunk_id": {"$in": ["a", "b"]}}]
+    }

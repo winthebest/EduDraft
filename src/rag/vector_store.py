@@ -36,6 +36,7 @@ def upsert_chunks(chunks: list[RagChunk], *, scope_id: str | None = None) -> Non
         metadatas=[
             {
                 **c.metadata,
+                "chunk_id": c.id,
                 "project_id": c.project_id or -1,
                 "doc_id": c.doc_id or -1,
                 "filename": c.filename,
@@ -46,6 +47,23 @@ def upsert_chunks(chunks: list[RagChunk], *, scope_id: str | None = None) -> Non
             for c in chunks
         ],
     )
+
+
+def _build_where(
+    *, scope_id: str | None = None, allowed_ids: set[str] | None = None
+) -> dict[str, Any] | None:
+    """Build a Chroma metadata filter so retrieval stays inside the current scope."""
+    filters: list[dict[str, Any]] = []
+    if scope_id:
+        filters.append({"scope_id": scope_id})
+    if allowed_ids:
+        filters.append({"chunk_id": {"$in": sorted(allowed_ids)}})
+
+    if not filters:
+        return None
+    if len(filters) == 1:
+        return filters[0]
+    return {"$and": filters}
 
 
 def query_chunks(
@@ -73,8 +91,9 @@ def query_chunks(
         "n_results": n_results,
         "include": ["documents", "metadatas", "distances"],
     }
-    if scope_id:
-        query_kwargs["where"] = {"scope_id": scope_id}
+    where = _build_where(scope_id=scope_id, allowed_ids=allowed_ids)
+    if where:
+        query_kwargs["where"] = where
 
     result: dict[str, Any] = collection.query(**query_kwargs)
 
