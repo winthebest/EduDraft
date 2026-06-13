@@ -10,7 +10,7 @@ router.include_router(lesson_routes.router)
 
 
 @router.get("/status", tags=["meta"])
-def status() -> dict:
+async def status() -> dict:
     s = get_settings()
     return {
         "status": "ready",

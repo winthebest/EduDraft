@@ -12,7 +12,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 @router.post("/login", response_model=LoginResponse)
-def login(payload: LoginRequest, db: DbDep) -> LoginResponse:
+async def login(payload: LoginRequest, db: DbDep) -> LoginResponse:
     user = repositories.get_user_by_email(db, payload.email)
     if user is None or not verify_password(payload.password, user.password_hash):
         raise HTTPException(
@@ -28,7 +28,7 @@ def login(payload: LoginRequest, db: DbDep) -> LoginResponse:
 
 
 @router.post("/logout")
-def logout(user: UserDep, db: DbDep) -> dict:
+async def logout(user: UserDep, db: DbDep) -> dict:
     user.demo_token = None
     db.commit()
     return {"status": "ok"}

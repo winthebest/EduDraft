@@ -67,12 +67,12 @@ def _get_owned(db, project_id: int, user) -> LessonProject:
 
 
 @router.get("", response_model=list[ProjectOut])
-def list_projects(db: DbDep, user: UserDep) -> list[ProjectOut]:
+async def list_projects(db: DbDep, user: UserDep) -> list[ProjectOut]:
     return [_to_out(db, p) for p in repositories.list_projects(db, user.id)]
 
 
 @router.post("", response_model=ProjectOut, status_code=status.HTTP_201_CREATED)
-def create_project(payload: ProjectCreate, db: DbDep, user: UserDep) -> ProjectOut:
+async def create_project(payload: ProjectCreate, db: DbDep, user: UserDep) -> ProjectOut:
     data = payload.model_dump()
     data["classroom_context"] = payload.classroom_context.model_dump()
     project = repositories.create_project(db, user.id, data)
@@ -80,12 +80,12 @@ def create_project(payload: ProjectCreate, db: DbDep, user: UserDep) -> ProjectO
 
 
 @router.get("/{project_id}", response_model=ProjectOut)
-def get_project(project_id: int, db: DbDep, user: UserDep) -> ProjectOut:
+async def get_project(project_id: int, db: DbDep, user: UserDep) -> ProjectOut:
     return _to_out(db, _get_owned(db, project_id, user))
 
 
 @router.put("/{project_id}", response_model=ProjectOut)
-def update_project(
+async def update_project(
     project_id: int, payload: ProjectUpdate, db: DbDep, user: UserDep
 ) -> ProjectOut:
     project = _get_owned(db, project_id, user)
@@ -106,7 +106,7 @@ def update_project(
     response_model=DocumentOut,
     status_code=status.HTTP_201_CREATED,
 )
-def add_document(
+async def add_document(
     project_id: int, payload: DocumentCreate, db: DbDep, user: UserDep
 ) -> DocumentOut:
     _get_owned(db, project_id, user)
@@ -122,7 +122,7 @@ def add_document(
 
 
 @router.post("/{project_id}/generate", response_model=GenerateResponse)
-def generate(project_id: int, db: DbDep, user: UserDep) -> GenerateResponse:
+async def generate(project_id: int, db: DbDep, user: UserDep) -> GenerateResponse:
     """Chạy LangGraph generator (blocking) -> lưu draft + checklist."""
     project = _get_owned(db, project_id, user)
     documents = [
@@ -156,7 +156,7 @@ def generate(project_id: int, db: DbDep, user: UserDep) -> GenerateResponse:
 
 
 @router.get("/{project_id}/draft", response_model=DraftOut)
-def get_draft(project_id: int, db: DbDep, user: UserDep) -> DraftOut:
+async def get_draft(project_id: int, db: DbDep, user: UserDep) -> DraftOut:
     _get_owned(db, project_id, user)
     draft = repositories.get_draft(db, project_id)
     if draft is None:
@@ -174,7 +174,7 @@ def get_draft(project_id: int, db: DbDep, user: UserDep) -> DraftOut:
 
 
 @router.put("/{project_id}/draft", response_model=DraftOut)
-def update_draft(
+async def update_draft(
     project_id: int, payload: DraftUpdate, db: DbDep, user: UserDep
 ) -> DraftOut:
     """Lưu chỉnh sửa từ editor: merge module được gửi vào draft hiện tại."""
@@ -210,7 +210,7 @@ def update_draft(
 
 
 @router.post("/{project_id}/checklist", response_model=list)
-def recompute_checklist(project_id: int, db: DbDep, user: UserDep) -> list:
+async def recompute_checklist(project_id: int, db: DbDep, user: UserDep) -> list:
     """Chạy lại checklist rule-based trên draft hiện tại."""
     project = _get_owned(db, project_id, user)
     draft = repositories.get_draft(db, project_id)
@@ -228,7 +228,7 @@ def recompute_checklist(project_id: int, db: DbDep, user: UserDep) -> list:
 
 
 @router.get("/{project_id}/export.docx")
-def export_docx(project_id: int, db: DbDep, user: UserDep) -> Response:
+async def export_docx(project_id: int, db: DbDep, user: UserDep) -> Response:
     project = _get_owned(db, project_id, user)
     draft = repositories.get_draft(db, project_id)
     if draft is None:

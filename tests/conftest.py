@@ -10,22 +10,28 @@ os.environ["DATABASE_URL"] = f"sqlite:///{_TMP_DB}"
 os.environ["APP_ENV"] = "test"
 os.environ["OPENAI_API_KEY"] = ""  # ép dùng mock fallback trong test
 
-import pytest  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
+import httpx  # noqa: E402
+import pytest_asyncio  # noqa: E402
 
 from src.main import app  # noqa: E402
+from src.storage.database import init_db  # noqa: E402
 
 
-@pytest.fixture(scope="session")
-def client():
-    with TestClient(app) as c:  # context manager -> chạy lifespan/init_db
+@pytest_asyncio.fixture(scope="session")
+async def client():
+    init_db()
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(
+        transport=transport,
+        base_url="http://testserver",
+    ) as c:
         yield c
 
 
-@pytest.fixture
-def auth_client(client):
+@pytest_asyncio.fixture
+async def auth_client(client):
     """Client đã đăng nhập demo, gắn sẵn header Authorization."""
-    res = client.post(
+    res = await client.post(
         "/api/v1/auth/login",
         json={"email": "demo@edudraft.ai", "password": "demo123"},
     )
@@ -36,8 +42,8 @@ def auth_client(client):
     client.headers.pop("Authorization", None)
 
 
-@pytest.fixture
-def sample_project(auth_client):
+@pytest_asyncio.fixture
+async def sample_project(auth_client):
     payload = {
         "title": "Phản ứng hóa học",
         "grade_level": 8,
@@ -47,6 +53,6 @@ def sample_project(auth_client):
         "objectives": ["Nêu khái niệm phản ứng hóa học"],
         "key_concepts": ["Chất tham gia", "Sản phẩm"],
     }
-    res = auth_client.post("/api/v1/projects", json=payload)
+    res = await auth_client.post("/api/v1/projects", json=payload)
     assert res.status_code == 201, res.text
     return res.json()

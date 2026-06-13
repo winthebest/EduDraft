@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator
+from collections.abc import AsyncIterator
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -52,7 +52,7 @@ def init_db() -> None:
             db.commit()
 
 
-def get_db() -> Iterator[Session]:
+async def get_db() -> AsyncIterator[Session]:
     """FastAPI dependency: mở 1 session cho mỗi request."""
     db = SessionLocal()
     try:
