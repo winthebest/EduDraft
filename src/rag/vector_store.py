@@ -61,11 +61,10 @@ def query_chunks(
 
     collection = get_collection()
     n_results = top_k
-    if allowed_ids:
-        try:
-            n_results = min(max(top_k, len(allowed_ids)), collection.count())
-        except Exception:
-            n_results = max(top_k, len(allowed_ids))
+    try:
+        n_results = min(top_k, collection.count())
+    except Exception:
+        n_results = top_k
     if n_results <= 0:
         return []
 
