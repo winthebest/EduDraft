@@ -59,6 +59,18 @@ def _short(text: str, n: int = 120) -> str:
     return text[:n] + ("…" if len(text) > n else "")
 
 
+def objectives_list(draft: dict[str, Any]) -> list[str]:
+    """Gộp mục tiêu thành 1 list, chấp nhận cả shape mới (dict 3 phần) lẫn cũ (list)."""
+    objs = draft.get("objectives")
+    if isinstance(objs, dict):
+        return [
+            x
+            for key in ("kien_thuc", "nang_luc", "pham_chat")
+            for x in (objs.get(key) or [])
+        ]
+    return list(objs or [])
+
+
 def total_duration(draft: dict[str, Any]) -> int:
     return sum(int(s.get("duration_minutes") or 0) for s in draft.get("procedure", []))
 
@@ -69,7 +81,7 @@ def run_checklist(draft: dict[str, Any], context: dict[str, Any]) -> list[dict[s
     procedure = draft.get("procedure", []) or []
 
     # 1. Objectives
-    objs = draft.get("objectives") or []
+    objs = objectives_list(draft)
     items.append(
         _item(
             "objectives", "Có lesson objectives",
@@ -140,22 +152,31 @@ def run_checklist(draft: dict[str, Any], context: dict[str, Any]) -> list[dict[s
         )
     )
 
-    # 6. Teacher/student activities
-    both = all(s.get("teacher_activity") and s.get("student_activity") for s in procedure) and bool(procedure)
+    # 6. Mỗi hoạt động có nội dung + cách tổ chức (CV 5512: b) Nội dung, d) Tổ chức)
+    both = bool(procedure) and all(
+        s.get("noi_dung") and s.get("to_chuc_thuc_hien") for s in procedure
+    )
     items.append(
         _item(
-            "teacher_student", "Có teacher/student activities",
+            "teacher_student", "Mỗi hoạt động có nội dung & tổ chức thực hiện",
             "pass" if both else ("warn" if procedure else "fail"),
-            "Mỗi bước có hoạt động GV và HS." if both else "Một số bước thiếu hoạt động GV hoặc HS.",
+            "Mỗi hoạt động đủ Nội dung và Tổ chức thực hiện."
+            if both else "Một số hoạt động thiếu Nội dung hoặc Tổ chức thực hiện.",
             "",
-            "" if both else "Điền đủ teacher_activity và student_activity cho từng bước.",
+            "" if both else "Điền đủ Nội dung (b) và Tổ chức thực hiện (d) cho từng hoạt động.",
         )
     )
 
     # 7. Thí nghiệm/mô phỏng/quan sát (nếu phù hợp)
     if needs_exp:
         proc_blob = " ".join(
-            (s.get("phase", "") + s.get("teacher_activity", "") + s.get("student_activity", "")).lower()
+            (
+                s.get("phase", "")
+                + s.get("muc_tieu", "")
+                + s.get("noi_dung", "")
+                + s.get("san_pham", "")
+                + s.get("to_chuc_thuc_hien", "")
+            ).lower()
             for s in procedure
         )
         has_obs = any(k in proc_blob for k in _EXP_KEYWORDS) or bool(eqs)

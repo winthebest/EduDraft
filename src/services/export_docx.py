@@ -57,10 +57,22 @@ def build_docx(
         _heading(doc, "1. Tổng quan bài học")
         doc.add_paragraph(draft["lesson_overview"])
 
-    # Objectives
-    if draft.get("objectives"):
+    # Objectives — CV 5512 tách 3 phần (kiến thức / năng lực / phẩm chất)
+    objs = draft.get("objectives")
+    if objs:
         _heading(doc, "2. Mục tiêu")
-        _bullets(doc, draft["objectives"])
+        if isinstance(objs, dict):
+            for key, label in (
+                ("kien_thuc", "1. Về kiến thức"),
+                ("nang_luc", "2. Về năng lực"),
+                ("pham_chat", "3. Về phẩm chất"),
+            ):
+                vals = objs.get(key) or []
+                if vals:
+                    doc.add_paragraph(label, style="Heading 3")
+                    _bullets(doc, vals)
+        else:
+            _bullets(doc, objs)
 
     # Key concepts + equations
     if draft.get("key_concepts") or draft.get("chemical_equations"):
@@ -71,20 +83,36 @@ def build_docx(
             doc.add_paragraph("Phương trình/công thức:").bold = True
             _bullets(doc, draft["chemical_equations"], chem=True)
 
-    # Procedure
+    # Procedure — CV 5512: mỗi hoạt động có a) Mục tiêu b) Nội dung c) Sản phẩm d) Tổ chức
     if draft.get("procedure"):
-        _heading(doc, "4. Tiến trình 45 phút")
-        table = doc.add_table(rows=1, cols=4)
-        table.style = "Light Grid Accent 1"
-        hdr = table.rows[0].cells
-        for i, h in enumerate(["Giai đoạn", "Phút", "Hoạt động GV", "Hoạt động HS"]):
-            hdr[i].paragraphs[0].add_run(h).bold = True
+        _heading(doc, "4. Tiến trình dạy học")
         for step in draft["procedure"]:
-            cells = table.add_row().cells
-            cells[0].text = str(step.get("phase", ""))
-            cells[1].text = str(step.get("duration_minutes", ""))
-            cells[2].text = str(step.get("teacher_activity", ""))
-            cells[3].text = str(step.get("student_activity", ""))
+            phase = str(step.get("phase", "")) or "Hoạt động"
+            mins = step.get("duration_minutes", "")
+            doc.add_paragraph(
+                f"{phase} ({mins} phút)" if mins != "" else phase, style="Heading 3"
+            )
+            for key, label in (
+                ("muc_tieu", "a) Mục tiêu"),
+                ("noi_dung", "b) Nội dung"),
+                ("san_pham", "c) Sản phẩm"),
+                ("to_chuc_thuc_hien", "d) Tổ chức thực hiện"),
+            ):
+                val = step.get(key)
+                if val:
+                    p = doc.add_paragraph()
+                    p.add_run(f"{label}: ").bold = True
+                    _add_chem(p, str(val))
+            # Tương thích ngược: draft shape cũ (GV/HS)
+            for key, label in (
+                ("teacher_activity", "Hoạt động GV"),
+                ("student_activity", "Hoạt động HS"),
+            ):
+                val = step.get(key)
+                if val:
+                    p = doc.add_paragraph()
+                    p.add_run(f"{label}: ").bold = True
+                    _add_chem(p, str(val))
 
     # Materials
     if draft.get("materials"):

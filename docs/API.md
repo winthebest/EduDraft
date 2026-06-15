@@ -183,13 +183,25 @@ Thêm tài liệu nguồn (dán văn bản). Trả `DocumentOut`, status `201`.
 ### `POST /api/v1/projects/{id}/generate`
 Chạy LangGraph generator (blocking) → lưu draft + checklist, trả về kết quả.
 
+**Shape `draft` (FR-03 — bám khung CV 5512):**
+- `objectives` là **object 3 phần**: `{ "kien_thuc": [str], "nang_luc": [str], "pham_chat": [str] }`.
+- `procedure[]` mỗi hoạt động: `{ "phase": str, "duration_minutes": int, "muc_tieu": str, "noi_dung": str, "san_pham": str, "to_chuc_thuc_hien": str }` (CV 5512 a/b/c/d). *Đã bỏ `teacher_activity`/`student_activity`.*
+- `low_confidence_sections: [str]` — đánh dấu phần sinh từ nguồn ảnh chưa chắc chắn (FR-02).
+
 **Response (`GenerateResponse`)**
 ```json
 {
   "project_id": 1,
-  "draft": { "lesson_overview": "...", "objectives": [...], "procedure": [...],
-             "worksheet": [...], "quiz": [...], "answer_key": [...],
-             "safety_notes": [...], "differentiation": {...}, "homework": "..." },
+  "draft": {
+    "lesson_overview": "...",
+    "objectives": { "kien_thuc": ["..."], "nang_luc": ["..."], "pham_chat": ["..."] },
+    "procedure": [
+      { "phase": "Hoạt động 1: Mở đầu", "duration_minutes": 7,
+        "muc_tieu": "...", "noi_dung": "...", "san_pham": "...", "to_chuc_thuc_hien": "..." }
+    ],
+    "worksheet": [], "quiz": [], "answer_key": [],
+    "safety_notes": [], "differentiation": {}, "homework": "...",
+    "low_confidence_sections": [] },
   "checklist": [
     { "key": "objectives", "label": "Có lesson objectives", "status": "pass",
       "explanation": "...", "evidence": "...", "suggestion": "" }

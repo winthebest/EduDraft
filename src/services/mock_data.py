@@ -5,13 +5,34 @@ context để output vẫn liên quan và đủ cấu trúc cho checklist + demo
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from src.models.schemas import LessonTemplate
 
 _DEF_OBJECTIVES = [
     "Học sinh nêu được khái niệm trọng tâm của bài học.",
     "Học sinh vận dụng kiến thức vào ví dụ và bài tập cơ bản.",
     "Học sinh rèn kĩ năng quan sát và làm việc nhóm an toàn.",
 ]
+
+# Hoạt động CV 5512 mặc định khi template không cung cấp section_schema.
+_DEFAULT_ACTIVITIES = [
+    {"key": "hoat_dong_1_mo_dau", "label": "Hoạt động 1: Mở đầu"},
+    {"key": "hoat_dong_2_hinh_thanh_kien_thuc", "label": "Hoạt động 2: Hình thành kiến thức mới"},
+    {"key": "hoat_dong_3_luyen_tap", "label": "Hoạt động 3: Luyện tập"},
+    {"key": "hoat_dong_4_van_dung", "label": "Hoạt động 4: Vận dụng"},
+]
+
+
+def _split_durations(total: int, n: int) -> list[int]:
+    """Chia ``total`` phút cho ``n`` hoạt động sao cho tổng đúng bằng total."""
+    if n <= 0:
+        return []
+    base = total // n
+    out = [base] * n
+    out[0] += total - base * n  # dồn phần dư vào hoạt động đầu
+    return out
 
 
 def _has_experiment(ctx: dict[str, Any]) -> bool:
@@ -27,11 +48,50 @@ def _has_experiment(ctx: dict[str, Any]) -> bool:
     return any(k in text for k in keywords)
 
 
-def mock_core(ctx: dict[str, Any]) -> dict[str, Any]:
+def _mock_activity(label: str, topic: str, minutes: int) -> dict[str, Any]:
+    """1 hoạt động CV 5512 mock với đủ 4 mục a/b/c/d."""
+    return {
+        "phase": label,
+        "duration_minutes": minutes,
+        "muc_tieu": f"Giúp học sinh tiếp cận và xử lí nội dung về {topic} ở bước này.",
+        "noi_dung": f"Học sinh thực hiện nhiệm vụ học tập liên quan đến {topic}.",
+        "san_pham": "Câu trả lời / kết quả nhiệm vụ học sinh hoàn thành.",
+        "to_chuc_thuc_hien": (
+            "GV giao nhiệm vụ → HS thực hiện → báo cáo, thảo luận → GV nhận xét, kết luận."
+        ),
+    }
+
+
+def mock_core(
+    ctx: dict[str, Any], template: LessonTemplate | None = None
+) -> dict[str, Any]:
+    from src.services.templates import get_template
+
+    template = template or get_template(ctx.get("template_id"))
     topic = ctx.get("unit_topic") or ctx.get("title") or "bài học Hóa học"
-    objectives = ctx.get("objectives") or _DEF_OBJECTIVES
+    objectives_input = ctx.get("objectives") or _DEF_OBJECTIVES
     key_concepts = ctx.get("key_concepts") or ["Khái niệm trọng tâm", "Ví dụ minh họa"]
     has_exp = _has_experiment(ctx)
+
+    schema = template.section_schema or {}
+    activities = (schema.get("tien_trinh") or {}).get("activities") or _DEFAULT_ACTIVITIES
+    target = int(ctx.get("duration_minutes") or 45)
+    durations = _split_durations(target, len(activities))
+    procedure = [
+        _mock_activity(a.get("label", a.get("key", f"Hoạt động {i + 1}")), topic, durations[i])
+        for i, a in enumerate(activities)
+    ]
+    objectives = {
+        "kien_thuc": list(objectives_input),
+        "nang_luc": [
+            "Phát triển năng lực tự học và giải quyết vấn đề.",
+            "Rèn năng lực giao tiếp, hợp tác khi làm việc nhóm.",
+        ],
+        "pham_chat": [
+            "Trung thực, cẩn thận khi quan sát và ghi kết quả.",
+            "Có ý thức an toàn và trách nhiệm trong học tập.",
+        ],
+    }
 
     safety_notes = (
         [
@@ -55,38 +115,7 @@ def mock_core(ctx: dict[str, Any]) -> dict[str, Any]:
         "objectives": objectives,
         "key_concepts": key_concepts,
         "chemical_equations": chemical_equations,
-        "procedure": [
-            {
-                "phase": "Khởi động (Warm-up)",
-                "duration_minutes": 5,
-                "teacher_activity": f"Đặt câu hỏi gợi mở liên quan đến {topic}.",
-                "student_activity": "Trả lời, nêu hiểu biết ban đầu.",
-            },
-            {
-                "phase": "Hình thành kiến thức",
-                "duration_minutes": 15,
-                "teacher_activity": "Trình bày khái niệm trọng tâm, ví dụ minh họa.",
-                "student_activity": "Ghi chép, trả lời câu hỏi dẫn dắt.",
-            },
-            {
-                "phase": "Luyện tập",
-                "duration_minutes": 12,
-                "teacher_activity": "Giao bài tập theo nhóm, quan sát và hỗ trợ.",
-                "student_activity": "Làm bài tập, thảo luận nhóm.",
-            },
-            {
-                "phase": "Vận dụng",
-                "duration_minutes": 8,
-                "teacher_activity": "Đưa tình huống thực tế để học sinh vận dụng.",
-                "student_activity": "Giải quyết tình huống, trình bày.",
-            },
-            {
-                "phase": "Tổng kết",
-                "duration_minutes": 5,
-                "teacher_activity": "Chốt kiến thức, giao bài về nhà.",
-                "student_activity": "Hệ thống lại nội dung, ghi nhiệm vụ.",
-            },
-        ],
+        "procedure": procedure,
         "materials": ctx.get("available_materials")
         or ["Sách giáo khoa", "Bảng, phấn/bút", "Phiếu học tập"],
         "safety_notes": safety_notes,

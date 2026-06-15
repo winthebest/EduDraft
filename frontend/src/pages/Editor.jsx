@@ -204,8 +204,8 @@ export default function Editor() {
               <textarea rows={3} value={draft.lesson_overview || ""} onChange={(e) => setField("lesson_overview", e.target.value)} />
             </Field>
 
-            <Field icon="check" label="Mục tiêu (mỗi dòng 1)">
-              <textarea rows={4} value={arrToLines(draft.objectives)} onChange={(e) => setField("objectives", linesToArr(e.target.value))} />
+            <Field icon="check" label="Mục tiêu (CV 5512 — mỗi dòng 1)">
+              <ObjectivesEditor value={draft.objectives} onChange={(v) => setField("objectives", v)} />
             </Field>
 
             <Field icon="bulb" label="Kiến thức trọng tâm (mỗi dòng 1)">
@@ -319,6 +319,37 @@ function Field({ icon, label, children }) {
   );
 }
 
+// CV 5512: mục tiêu tách 3 phần. Chấp nhận cả shape cũ (list) lẫn mới (dict).
+const OBJ_PARTS = [
+  ["kien_thuc", "1. Về kiến thức"],
+  ["nang_luc", "2. Về năng lực"],
+  ["pham_chat", "3. Về phẩm chất"],
+];
+
+function ObjectivesEditor({ value, onChange }) {
+  const obj = Array.isArray(value)
+    ? { kien_thuc: value, nang_luc: [], pham_chat: [] }
+    : value || {};
+  const setPart = (k) => (e) => onChange({ ...obj, [k]: linesToArr(e.target.value) });
+  return (
+    <div className="diff">
+      {OBJ_PARTS.map(([k, label]) => (
+        <div key={k}>
+          <label className="small">{label}</label>
+          <textarea rows={3} value={arrToLines(obj[k])} onChange={setPart(k)} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const PROC_PARTS = [
+  ["muc_tieu", "a) Mục tiêu"],
+  ["noi_dung", "b) Nội dung"],
+  ["san_pham", "c) Sản phẩm"],
+  ["to_chuc_thuc_hien", "d) Tổ chức thực hiện"],
+];
+
 function ProcedureEditor({ value, onChange }) {
   const update = (i, k, v) => {
     const next = value.map((s, idx) => (idx === i ? { ...s, [k]: v } : s));
@@ -326,26 +357,37 @@ function ProcedureEditor({ value, onChange }) {
   };
   const remove = (i) => onChange(value.filter((_, idx) => idx !== i));
   const add = () =>
-    onChange([...value, { phase: "", duration_minutes: 0, teacher_activity: "", student_activity: "" }]);
+    onChange([
+      ...value,
+      { phase: "", duration_minutes: 0, muc_tieu: "", noi_dung: "", san_pham: "", to_chuc_thuc_hien: "" },
+    ]);
 
   return (
     <div className="proc">
       {value.map((s, i) => (
         <div key={i} className="proc-row">
           <div className="proc-head">
-            <input className="proc-phase" value={s.phase || ""} placeholder="Giai đoạn" onChange={(e) => update(i, "phase", e.target.value)} />
+            <input className="proc-phase" value={s.phase || ""} placeholder="Tên hoạt động" onChange={(e) => update(i, "phase", e.target.value)} />
             <input className="proc-dur" type="number" value={s.duration_minutes || 0} onChange={(e) => update(i, "duration_minutes", Number(e.target.value))} aria-label="Số phút" />
             <span className="proc-unit">phút</span>
-            <button type="button" className="btn btn-sm btn-ghost" onClick={() => remove(i)} aria-label="Xóa bước">
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => remove(i)} aria-label="Xóa hoạt động">
               <Icon name="trash" />
             </button>
           </div>
-          <textarea rows={2} placeholder="Hoạt động GV" value={s.teacher_activity || ""} onChange={(e) => update(i, "teacher_activity", e.target.value)} aria-label="Hoạt động giáo viên" />
-          <textarea rows={2} placeholder="Hoạt động HS" value={s.student_activity || ""} onChange={(e) => update(i, "student_activity", e.target.value)} aria-label="Hoạt động học sinh" />
+          {PROC_PARTS.map(([k, label]) => (
+            <textarea
+              key={k}
+              rows={2}
+              placeholder={label}
+              value={s[k] || ""}
+              onChange={(e) => update(i, k, e.target.value)}
+              aria-label={label}
+            />
+          ))}
         </div>
       ))}
       <button type="button" className="btn btn-sm" onClick={add}>
-        <Icon name="plus" /> Thêm bước
+        <Icon name="plus" /> Thêm hoạt động
       </button>
     </div>
   );
