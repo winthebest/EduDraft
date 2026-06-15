@@ -1,12 +1,13 @@
 """Gộp các router con dưới prefix /api/v1 (mục 9)."""
 from fastapi import APIRouter
 
-from src.api import auth_routes, lesson_routes
+from src.api import auth_routes, lesson_routes, template_routes
 from src.config import get_settings
 
 router = APIRouter()
 router.include_router(auth_routes.router)
 router.include_router(lesson_routes.router)
+router.include_router(template_routes.router)
 
 
 @router.get("/status", tags=["meta"])

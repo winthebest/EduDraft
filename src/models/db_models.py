@@ -40,6 +40,7 @@ class LessonProject(Base):
     grade_level: Mapped[int] = mapped_column(Integer, default=8)
     duration_minutes: Mapped[int] = mapped_column(Integer, default=45)
     unit_topic: Mapped[str] = mapped_column(String(500), default="")
+    template_id: Mapped[str] = mapped_column(String(50), default="cv5512")
     objectives: Mapped[list] = mapped_column(JSON, default=list)
     key_concepts: Mapped[list] = mapped_column(JSON, default=list)
     lesson_type: Mapped[str] = mapped_column(String(50), default="ly_thuyet")

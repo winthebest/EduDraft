@@ -57,6 +57,7 @@ class ProjectCreate(BaseModel):
     grade_level: int = Field(default=8, ge=1, le=12)
     duration_minutes: int = Field(default=45, ge=5, le=180)
     unit_topic: str = ""
+    template_id: str = "cv5512"
     objectives: list[str] = Field(default_factory=list)
     key_concepts: list[str] = Field(default_factory=list)
     lesson_type: LessonType = "ly_thuyet"
@@ -77,6 +78,7 @@ class ProjectUpdate(BaseModel):
     grade_level: int | None = Field(default=None, ge=1, le=12)
     duration_minutes: int | None = Field(default=None, ge=5, le=180)
     unit_topic: str | None = None
+    template_id: str | None = None
     objectives: list[str] | None = None
     key_concepts: list[str] | None = None
     lesson_type: LessonType | None = None
@@ -98,6 +100,7 @@ class ProjectOut(BaseModel):
     grade_level: int
     duration_minutes: int
     unit_topic: str
+    template_id: str = "cv5512"
     objectives: list[str]
     key_concepts: list[str]
     lesson_type: str
@@ -110,6 +113,29 @@ class ProjectOut(BaseModel):
     has_draft: bool = False
     created_at: datetime
     updated_at: datetime
+
+
+# --------------------------------------------------------------------------- #
+# Lesson template (FR-16 — thư viện khung giáo án CV 5512)
+# --------------------------------------------------------------------------- #
+
+
+class LessonTemplate(BaseModel):
+    """Khung giáo án (CV 5512 hoặc template trường).
+
+    - ``sections``: danh sách khóa mục bắt buộc — FR-03 ép output bám theo.
+    - ``section_schema``: cấu trúc đầy đủ (mục tiêu 3 phần, 4 hoạt động a/b/c/d).
+    - ``exemplar``: 1 giáo án mẫu hoàn chỉnh dùng làm few-shot cho FR-03 (có thể None).
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    id: str
+    name: str
+    description: str = ""
+    sections: list[str] = Field(default_factory=list)
+    section_schema: dict[str, Any] | None = None
+    exemplar: dict[str, Any] | None = None
 
 
 # --------------------------------------------------------------------------- #
