@@ -87,6 +87,9 @@ Tạo project mới. Trả `ProjectOut`, status `201`.
   "grade_level": 9,
   "duration_minutes": 45,
   "unit_topic": "Axit",
+  "textbook_series": "KNTT",
+  "lesson_name": "Bài 12 — Axit",
+  "num_periods": 2,
   "template_id": "cv5512",
   "objectives": ["Nêu được tính chất hóa học của H2SO4"],
   "key_concepts": ["tính axit", "phản ứng với kim loại"],
@@ -108,7 +111,13 @@ Tạo project mới. Trả `ProjectOut`, status `201`.
 **Enum:**
 - `lesson_type`: `ly_thuyet` · `luyen_tap` · `thuc_hanh` · `on_tap`
 - `student_level`: `basic` · `mixed` · `advanced`
+- `textbook_series` (FR-01): `KNTT` (Kết nối tri thức) · `CTST` (Chân trời sáng tạo) · `CanhDieu` (Cánh diều)
 - `status` (chỉ đọc/cập nhật): `draft` · `reviewed` · `exported`
+
+**Trường FR-01:** `textbook_series` (mặc định `KNTT`), `lesson_name` (tên bài theo SGK), `num_periods` (số tiết, mặc định 1).
+
+### `DELETE /api/v1/projects/{id}`
+Xóa project (cascade xóa draft + documents). Trả `204 No Content`. Không thuộc quyền sở hữu / không tồn tại → `404`.
 
 ### `GET /api/v1/projects/{id}`
 Lấy 1 project. Trả `ProjectOut` (gồm `has_draft: bool`). Không thuộc quyền sở hữu → `404`.
@@ -268,6 +277,7 @@ Tải giáo án dạng Word. Đặt project về `status = "exported"`.
 | POST | `/api/v1/projects` | Tạo project |
 | GET | `/api/v1/projects/{id}` | Chi tiết project |
 | PUT | `/api/v1/projects/{id}` | Cập nhật project |
+| DELETE | `/api/v1/projects/{id}` | Xóa project (cascade draft + documents) |
 | POST | `/api/v1/projects/{id}/documents` | Thêm tài liệu nguồn |
 | POST | `/api/v1/projects/{id}/generate` | Sinh nháp giáo án |
 | GET | `/api/v1/projects/{id}/draft` | Lấy draft |

@@ -55,6 +55,12 @@ def update_project(db: Session, project: LessonProject, data: dict) -> LessonPro
     return project
 
 
+def delete_project(db: Session, project: LessonProject) -> None:
+    """Xóa project + cascade documents & drafts (quan hệ đã cấu hình cascade)."""
+    db.delete(project)
+    db.commit()
+
+
 # ---- documents ----
 def add_document(
     db: Session,

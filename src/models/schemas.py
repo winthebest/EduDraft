@@ -37,6 +37,8 @@ class LoginResponse(BaseModel):
 LessonType = Literal["ly_thuyet", "luyen_tap", "thuc_hanh", "on_tap"]
 StudentLevel = Literal["basic", "mixed", "advanced"]
 ProjectStatus = Literal["draft", "reviewed", "exported"]
+# FR-01: bộ sách giáo khoa — Kết nối tri thức / Chân trời sáng tạo / Cánh diều
+TextbookSeries = Literal["KNTT", "CTST", "CanhDieu"]
 
 
 class ClassroomContext(BaseModel):
@@ -57,6 +59,9 @@ class ProjectCreate(BaseModel):
     grade_level: int = Field(default=8, ge=1, le=12)
     duration_minutes: int = Field(default=45, ge=5, le=180)
     unit_topic: str = ""
+    textbook_series: TextbookSeries = "KNTT"
+    lesson_name: str = ""
+    num_periods: int = Field(default=1, ge=1, le=20)
     template_id: str = "cv5512"
     objectives: list[str] = Field(default_factory=list)
     key_concepts: list[str] = Field(default_factory=list)
@@ -78,6 +83,9 @@ class ProjectUpdate(BaseModel):
     grade_level: int | None = Field(default=None, ge=1, le=12)
     duration_minutes: int | None = Field(default=None, ge=5, le=180)
     unit_topic: str | None = None
+    textbook_series: TextbookSeries | None = None
+    lesson_name: str | None = None
+    num_periods: int | None = Field(default=None, ge=1, le=20)
     template_id: str | None = None
     objectives: list[str] | None = None
     key_concepts: list[str] | None = None
@@ -100,6 +108,9 @@ class ProjectOut(BaseModel):
     grade_level: int
     duration_minutes: int
     unit_topic: str
+    textbook_series: str = "KNTT"
+    lesson_name: str = ""
+    num_periods: int = 1
     template_id: str = "cv5512"
     objectives: list[str]
     key_concepts: list[str]

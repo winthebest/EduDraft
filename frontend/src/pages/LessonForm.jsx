@@ -28,6 +28,9 @@ export default function LessonForm() {
     grade_level: 8,
     duration_minutes: 45,
     unit_topic: "",
+    textbook_series: "KNTT",
+    lesson_name: "",
+    num_periods: 1,
     template_id: "cv5512",
     lesson_type: "ly_thuyet",
     student_level: "mixed",
@@ -95,6 +98,9 @@ export default function LessonForm() {
         grade_level: Number(f.grade_level),
         duration_minutes: Number(f.duration_minutes),
         unit_topic: f.unit_topic,
+        textbook_series: f.textbook_series,
+        lesson_name: f.lesson_name,
+        num_periods: Number(f.num_periods),
         template_id: f.template_id,
         lesson_type: f.lesson_type,
         student_level: f.student_level,
@@ -156,6 +162,24 @@ export default function LessonForm() {
               <div className="col">
                 <label htmlFor="title">Tên bài *</label>
                 <input id="title" value={f.title} onChange={set("title")} placeholder="VD: Phản ứng hóa học" />
+              </div>
+            </div>
+            <div className="row">
+              <div className="col">
+                <label htmlFor="series">Bộ sách</label>
+                <select id="series" value={f.textbook_series} onChange={set("textbook_series")}>
+                  <option value="KNTT">Kết nối tri thức</option>
+                  <option value="CTST">Chân trời sáng tạo</option>
+                  <option value="CanhDieu">Cánh diều</option>
+                </select>
+              </div>
+              <div className="col">
+                <label htmlFor="lname">Tên bài (theo SGK)</label>
+                <input id="lname" value={f.lesson_name} onChange={set("lesson_name")} placeholder="VD: Bài 12 — Axit" />
+              </div>
+              <div className="col">
+                <label htmlFor="nperiods">Số tiết</label>
+                <input id="nperiods" type="number" min={1} value={f.num_periods} onChange={set("num_periods")} />
               </div>
             </div>
             <div className="row">

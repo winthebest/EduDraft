@@ -43,6 +43,9 @@ def _build_context(project: LessonProject) -> dict:
         "grade_level": project.grade_level,
         "duration_minutes": project.duration_minutes,
         "unit_topic": project.unit_topic,
+        "textbook_series": project.textbook_series,
+        "lesson_name": project.lesson_name,
+        "num_periods": project.num_periods,
         "template_id": project.template_id,
         "lesson_type": project.lesson_type,
         "student_level": project.student_level,
@@ -95,6 +98,14 @@ async def update_project(
         data["classroom_context"] = payload.classroom_context.model_dump()
     repositories.update_project(db, project, data)
     return _to_out(db, project)
+
+
+@router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_project(project_id: int, db: DbDep, user: UserDep) -> Response:
+    """Xóa project (kèm draft + documents). Không thuộc quyền sở hữu -> 404."""
+    project = _get_owned(db, project_id, user)
+    repositories.delete_project(db, project)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 # --------------------------------------------------------------------------- #
