@@ -50,6 +50,7 @@ export const api = {
   createProject: (data) => request("/api/v1/projects", { method: "POST", body: data }),
   getProject: (id) => request(`/api/v1/projects/${id}`),
   updateProject: (id, data) => request(`/api/v1/projects/${id}`, { method: "PUT", body: data }),
+  deleteProject: (id) => request(`/api/v1/projects/${id}`, { method: "DELETE" }),
 
   addDocument: (id, doc) =>
     request(`/api/v1/projects/${id}/documents`, { method: "POST", body: doc }),

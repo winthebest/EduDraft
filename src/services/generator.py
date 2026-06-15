@@ -26,9 +26,19 @@ _SYSTEM = (
 )
 
 
+_TEXTBOOK_NAMES = {
+    "KNTT": "Kết nối tri thức với cuộc sống",
+    "CTST": "Chân trời sáng tạo",
+    "CanhDieu": "Cánh diều",
+}
+
+
 def _context_block(context: dict[str, Any], sources: list[dict[str, Any]] | None) -> str:
+    series = context.get("textbook_series", "")
     ctx_lines = [
-        f"- Tên bài: {context.get('title', '')}",
+        f"- Tên bài: {context.get('lesson_name') or context.get('title', '')}",
+        f"- Bộ sách: {_TEXTBOOK_NAMES.get(series, series)}",
+        f"- Số tiết: {context.get('num_periods', 1)}",
         f"- Khối lớp: {context.get('grade_level', '')}",
         f"- Thời lượng (phút): {context.get('duration_minutes', 45)}",
         f"- Chủ đề/Unit: {context.get('unit_topic', '')}",

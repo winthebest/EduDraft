@@ -38,6 +38,18 @@ export default function Dashboard() {
     });
   }, [projects, q, statusF, gradeF]);
 
+  async function handleDelete(e, p) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!window.confirm(`Xóa bài "${p.title}"? Hành động này không thể hoàn tác.`)) return;
+    try {
+      await api.deleteProject(p.id);
+      setProjects((prev) => prev.filter((x) => x.id !== p.id));
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
   const hasProjects = projects.length > 0;
 
   return (
@@ -119,6 +131,16 @@ export default function Dashboard() {
                 <div className="card-top">
                   <span className={`badge ${st.cls}`}>{st.text}</span>
                   {p.has_draft && <span className="badge badge-has-draft">Có draft</span>}
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost card-del"
+                    style={{ marginLeft: "auto" }}
+                    onClick={(e) => handleDelete(e, p)}
+                    aria-label={`Xóa bài ${p.title}`}
+                    title="Xóa bài"
+                  >
+                    <Icon name="trash" />
+                  </button>
                 </div>
                 <h3>{p.title}</h3>
                 <p className="project-meta">

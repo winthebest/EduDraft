@@ -76,6 +76,41 @@ async def test_project_stores_template_id(auth_client):
     assert got.json()["template_id"] == "cv5512"
 
 
+async def test_project_fr01_fields(auth_client):
+    payload = {
+        "title": "Axit",
+        "textbook_series": "CTST",
+        "lesson_name": "Bài 12 — Axit",
+        "num_periods": 2,
+    }
+    created = await auth_client.post("/api/v1/projects", json=payload)
+    assert created.status_code == 201
+    body = created.json()
+    assert body["textbook_series"] == "CTST"
+    assert body["lesson_name"] == "Bài 12 — Axit"
+    assert body["num_periods"] == 2
+
+    # mặc định khi không gửi
+    d = await auth_client.post("/api/v1/projects", json={"title": "Mặc định"})
+    assert d.json()["textbook_series"] == "KNTT"
+    assert d.json()["num_periods"] == 1
+
+
+async def test_delete_project(auth_client):
+    created = await auth_client.post("/api/v1/projects", json={"title": "Sẽ xóa"})
+    pid = created.json()["id"]
+
+    res = await auth_client.delete(f"/api/v1/projects/{pid}")
+    assert res.status_code == 204
+
+    # đã xóa -> 404
+    got = await auth_client.get(f"/api/v1/projects/{pid}")
+    assert got.status_code == 404
+    # xóa lần nữa -> 404
+    again = await auth_client.delete(f"/api/v1/projects/{pid}")
+    assert again.status_code == 404
+
+
 async def test_generate_then_draft_and_export(auth_client, sample_project, monkeypatch):
     pid = sample_project["id"]
 
