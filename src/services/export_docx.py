@@ -1,10 +1,12 @@
-"""Export giáo án ra DOCX (mục 6.8) — công thức hóa học dùng run subscript."""
+"""Export giáo án ra DOCX theo khung CV 5512 (Phụ lục IV) — công thức hóa học subscript."""
 from __future__ import annotations
 
 import io
+import math
 from typing import Any
 
 from docx import Document as DocxDocument
+from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Pt
 
 from src.services.chem import formula_runs
@@ -30,151 +32,164 @@ def _bullets(doc, items: list[Any], chem: bool = False) -> None:
             p.add_run(str(it))
 
 
+def _labeled(doc, label: str, value: str, chem: bool = True) -> None:
+    """Một đoạn dạng '<label>: <value>' với label in đậm."""
+    p = doc.add_paragraph()
+    p.add_run(f"{label}: ").bold = True
+    if chem:
+        _add_chem(p, str(value))
+    else:
+        p.add_run(str(value))
+
+
+def _objectives_dict(objs: Any) -> dict[str, list[str]]:
+    """Chuẩn hóa objectives về 3 phần CV 5512 (chấp nhận shape cũ là list)."""
+    if isinstance(objs, dict):
+        return {k: list(objs.get(k) or []) for k in ("kien_thuc", "nang_luc", "pham_chat")}
+    return {"kien_thuc": list(objs or []), "nang_luc": [], "pham_chat": []}
+
+
+def _periods(project: dict[str, Any]) -> str:
+    """Số tiết: ưu tiên num_periods (FR-01), nếu chưa có thì suy từ thời lượng (45'/tiết)."""
+    if project.get("num_periods"):
+        return str(project["num_periods"])
+    minutes = int(project.get("duration_minutes") or 45)
+    return str(max(1, math.ceil(minutes / 45)))
+
+
 def build_docx(
     project: dict[str, Any], draft: dict[str, Any], checklist: list[dict[str, Any]]
 ) -> bytes:
     doc = DocxDocument()
     doc.styles["Normal"].font.size = Pt(11)
 
-    # Title + info
-    doc.add_heading(project.get("title", "Giáo án"), level=0)
+    # --- Header CV 5512: Trường / Tổ / Giáo viên (để trống cho GV điền) ---
+    head = doc.add_paragraph()
+    head.add_run("Trường: ……………………………\tTổ: ……………………………")
+    doc.add_paragraph("Họ và tên giáo viên: ……………………………")
+
+    # --- Tên bài dạy + thông tin ---
+    title = doc.add_heading(f"TÊN BÀI DẠY: {project.get('title', '')}", level=0)
+    title.alignment = WD_ALIGN_PARAGRAPH.CENTER
     info = doc.add_paragraph()
     info.add_run(
-        f"Môn: {project.get('subject', 'Hóa học')}  |  "
-        f"Lớp: {project.get('grade_level', '')}  |  "
-        f"Thời lượng: {project.get('duration_minutes', 45)} phút  |  "
-        f"Chủ đề: {project.get('unit_topic', '')}"
-    ).italic = True
+        f"Môn học/Hoạt động giáo dục: {project.get('subject', 'Hóa học')}; "
+        f"Lớp: {project.get('grade_level', '')}\n"
+        f"Thời gian thực hiện: {_periods(project)} tiết"
+    )
+
     warn = doc.add_paragraph()
-    wr = warn.add_run(
+    warn.add_run(
         "⚠ Bản nháp do AI tạo. Giáo viên cần kiểm tra phương trình, đáp án và "
         "an toàn thí nghiệm trước khi sử dụng."
-    )
-    wr.bold = True
+    ).bold = True
 
-    # Overview
     if draft.get("lesson_overview"):
-        _heading(doc, "1. Tổng quan bài học")
-        doc.add_paragraph(draft["lesson_overview"])
+        ov = doc.add_paragraph()
+        ov.add_run(draft["lesson_overview"]).italic = True
 
-    # Objectives — CV 5512 tách 3 phần (kiến thức / năng lực / phẩm chất)
-    objs = draft.get("objectives")
-    if objs:
-        _heading(doc, "2. Mục tiêu")
-        if isinstance(objs, dict):
-            for key, label in (
-                ("kien_thuc", "1. Về kiến thức"),
-                ("nang_luc", "2. Về năng lực"),
-                ("pham_chat", "3. Về phẩm chất"),
-            ):
-                vals = objs.get(key) or []
-                if vals:
-                    doc.add_paragraph(label, style="Heading 3")
-                    _bullets(doc, vals)
+    # --- I. MỤC TIÊU ---
+    objs = _objectives_dict(draft.get("objectives"))
+    _heading(doc, "I. MỤC TIÊU")
+    for key, label in (
+        ("kien_thuc", "1. Về kiến thức"),
+        ("nang_luc", "2. Về năng lực"),
+        ("pham_chat", "3. Về phẩm chất"),
+    ):
+        doc.add_paragraph(label, style="Heading 3")
+        if objs[key]:
+            _bullets(doc, objs[key])
         else:
-            _bullets(doc, objs)
+            doc.add_paragraph("……")
 
-    # Key concepts + equations
-    if draft.get("key_concepts") or draft.get("chemical_equations"):
-        _heading(doc, "3. Kiến thức trọng tâm & công thức")
-        if draft.get("key_concepts"):
-            _bullets(doc, draft["key_concepts"], chem=True)
-        if draft.get("chemical_equations"):
-            doc.add_paragraph("Phương trình/công thức:").bold = True
-            _bullets(doc, draft["chemical_equations"], chem=True)
-
-    # Procedure — CV 5512: mỗi hoạt động có a) Mục tiêu b) Nội dung c) Sản phẩm d) Tổ chức
-    if draft.get("procedure"):
-        _heading(doc, "4. Tiến trình dạy học")
-        for step in draft["procedure"]:
-            phase = str(step.get("phase", "")) or "Hoạt động"
-            mins = step.get("duration_minutes", "")
-            doc.add_paragraph(
-                f"{phase} ({mins} phút)" if mins != "" else phase, style="Heading 3"
-            )
-            for key, label in (
-                ("muc_tieu", "a) Mục tiêu"),
-                ("noi_dung", "b) Nội dung"),
-                ("san_pham", "c) Sản phẩm"),
-                ("to_chuc_thuc_hien", "d) Tổ chức thực hiện"),
-            ):
-                val = step.get(key)
-                if val:
-                    p = doc.add_paragraph()
-                    p.add_run(f"{label}: ").bold = True
-                    _add_chem(p, str(val))
-            # Tương thích ngược: draft shape cũ (GV/HS)
-            for key, label in (
-                ("teacher_activity", "Hoạt động GV"),
-                ("student_activity", "Hoạt động HS"),
-            ):
-                val = step.get(key)
-                if val:
-                    p = doc.add_paragraph()
-                    p.add_run(f"{label}: ").bold = True
-                    _add_chem(p, str(val))
-
-    # Materials
+    # --- II. THIẾT BỊ DẠY HỌC VÀ HỌC LIỆU ---
+    _heading(doc, "II. THIẾT BỊ DẠY HỌC VÀ HỌC LIỆU")
     if draft.get("materials"):
-        _heading(doc, "5. Dụng cụ, hóa chất, thiết bị")
         _bullets(doc, draft["materials"], chem=True)
-
-    # Safety
+    if draft.get("key_concepts"):
+        doc.add_paragraph("Kiến thức trọng tâm:").bold = True
+        _bullets(doc, draft["key_concepts"], chem=True)
+    if draft.get("chemical_equations"):
+        doc.add_paragraph("Phương trình / công thức liên quan:").bold = True
+        _bullets(doc, draft["chemical_equations"], chem=True)
     if draft.get("safety_notes"):
-        _heading(doc, "6. Lưu ý an toàn")
+        doc.add_paragraph("Lưu ý an toàn:").bold = True
         _bullets(doc, draft["safety_notes"])
 
-    # Differentiation
+    # --- III. TIẾN TRÌNH DẠY HỌC ---
+    _heading(doc, "III. TIẾN TRÌNH DẠY HỌC")
+    for idx, step in enumerate(draft.get("procedure", []) or [], start=1):
+        phase = str(step.get("phase", "")) or f"Hoạt động {idx}"
+        mins = step.get("duration_minutes", "")
+        doc.add_paragraph(
+            f"{phase} ({mins} phút)" if mins != "" else phase, style="Heading 3"
+        )
+        for key, label in (
+            ("muc_tieu", "a) Mục tiêu"),
+            ("noi_dung", "b) Nội dung"),
+            ("san_pham", "c) Sản phẩm"),
+            ("to_chuc_thuc_hien", "d) Tổ chức thực hiện"),
+        ):
+            if step.get(key):
+                _labeled(doc, label, step[key])
+        # Tương thích ngược draft shape cũ (teacher/student)
+        for key, label in (
+            ("teacher_activity", "Hoạt động GV"),
+            ("student_activity", "Hoạt động HS"),
+        ):
+            if step.get(key):
+                _labeled(doc, label, step[key])
+
+    # --- Định hướng phân hóa (gắn với CV 5512) ---
     diff = draft.get("differentiation") or {}
     if any(diff.get(k) for k in ("basic", "standard", "advanced")):
-        _heading(doc, "7. Phân hóa")
+        _heading(doc, "IV. ĐỊNH HƯỚNG PHÂN HÓA")
         for key, label in (("basic", "Cơ bản"), ("standard", "Trung bình"), ("advanced", "Nâng cao")):
             if diff.get(key):
+                _labeled(doc, label, diff[key], chem=False)
+
+    # --- PHỤ LỤC: học liệu bổ sung (ngoài khung CV 5512) ---
+    has_appendix = any(
+        draft.get(k) for k in ("worksheet", "quiz", "answer_key", "slide_outline", "homework")
+    )
+    if has_appendix:
+        _heading(doc, "PHỤ LỤC — HỌC LIỆU & ĐÁNH GIÁ")
+
+        if draft.get("worksheet"):
+            _heading(doc, "Phiếu học tập", level=2)
+            for sec in draft["worksheet"]:
+                doc.add_paragraph(sec.get("section", ""), style="Heading 3")
+                if sec.get("instructions"):
+                    doc.add_paragraph(sec["instructions"]).italic = True
+                _bullets(doc, sec.get("items", []), chem=True)
+
+        if draft.get("quiz"):
+            _heading(doc, "Câu hỏi kiểm tra nhanh", level=2)
+            for q in draft["quiz"]:
                 p = doc.add_paragraph()
-                p.add_run(f"{label}: ").bold = True
-                p.add_run(diff[key])
+                p.add_run(f"Câu {q.get('id', '')}: ").bold = True
+                _add_chem(p, q.get("question", ""))
+                for opt in q.get("options", []):
+                    _add_chem(doc.add_paragraph(style="List Bullet"), str(opt))
 
-    # Worksheet
-    if draft.get("worksheet"):
-        _heading(doc, "8. Phiếu học tập")
-        for sec in draft["worksheet"]:
-            doc.add_paragraph(sec.get("section", ""), style="Heading 3")
-            if sec.get("instructions"):
-                doc.add_paragraph(sec["instructions"]).italic = True
-            _bullets(doc, sec.get("items", []), chem=True)
+        if draft.get("answer_key"):
+            _heading(doc, "Đáp án / hướng dẫn chấm", level=2)
+            for a in draft["answer_key"]:
+                p = doc.add_paragraph()
+                p.add_run(f"Câu {a.get('id', '')}: {a.get('answer', '')}. ").bold = True
+                _add_chem(p, a.get("explanation", ""))
 
-    # Quiz
-    if draft.get("quiz"):
-        _heading(doc, "9. Câu hỏi kiểm tra nhanh")
-        for q in draft["quiz"]:
-            p = doc.add_paragraph()
-            p.add_run(f"Câu {q.get('id', '')}: ").bold = True
-            _add_chem(p, q.get("question", ""))
-            for opt in q.get("options", []):
-                op = doc.add_paragraph(style="List Bullet")
-                _add_chem(op, str(opt))
+        if draft.get("slide_outline"):
+            _heading(doc, "Gợi ý slide", level=2)
+            _bullets(doc, draft["slide_outline"])
 
-    # Answer key
-    if draft.get("answer_key"):
-        _heading(doc, "10. Đáp án / hướng dẫn chấm")
-        for a in draft["answer_key"]:
-            p = doc.add_paragraph()
-            p.add_run(f"Câu {a.get('id', '')}: {a.get('answer', '')}. ").bold = True
-            _add_chem(p, a.get("explanation", ""))
+        if draft.get("homework"):
+            _heading(doc, "Bài tập về nhà", level=2)
+            _add_chem(doc.add_paragraph(), draft["homework"])
 
-    # Slide outline
-    if draft.get("slide_outline"):
-        _heading(doc, "11. Slide outline")
-        _bullets(doc, draft["slide_outline"])
-
-    # Homework
-    if draft.get("homework"):
-        _heading(doc, "12. Bài tập về nhà")
-        _add_chem(doc.add_paragraph(), draft["homework"])
-
-    # Checklist summary
+    # --- Bảng kiểm chất lượng (EduDraft, không thuộc CV 5512) ---
     if checklist:
-        _heading(doc, "13. Quality checklist")
+        _heading(doc, "BẢNG KIỂM CHẤT LƯỢNG (EduDraft)")
         table = doc.add_table(rows=1, cols=3)
         table.style = "Light Grid Accent 1"
         hdr = table.rows[0].cells
