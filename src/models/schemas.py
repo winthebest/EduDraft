@@ -135,7 +135,7 @@ class LessonTemplate(BaseModel):
     description: str = ""
     sections: list[str] = Field(default_factory=list)
     section_schema: dict[str, Any] | None = None
-    exemplar: dict[str, Any] | None = None
+    exemplar: dict[str, Any] | list[Any] | None = None
 
 
 # --------------------------------------------------------------------------- #
@@ -172,10 +172,30 @@ class SourceChunk(BaseModel):
 
 
 class ProcedureStep(BaseModel):
+    """1 hoạt động theo CV 5512: giữ phase + thời lượng, kèm 4 mục a/b/c/d.
+
+    ``extra="allow"`` để draft shape cũ (teacher_activity/student_activity) không
+    vỡ khi đọc lại từ DB.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
     phase: str = ""
     duration_minutes: int = 0
-    teacher_activity: str = ""
-    student_activity: str = ""
+    muc_tieu: str = ""            # a) Mục tiêu
+    noi_dung: str = ""           # b) Nội dung
+    san_pham: str = ""           # c) Sản phẩm
+    to_chuc_thuc_hien: str = ""  # d) Tổ chức thực hiện
+
+
+class LessonObjectives(BaseModel):
+    """Mục tiêu CV 5512 — tách 3 phần (kiến thức / năng lực / phẩm chất)."""
+
+    model_config = ConfigDict(extra="allow")
+
+    kien_thuc: list[str] = Field(default_factory=list)
+    nang_luc: list[str] = Field(default_factory=list)
+    pham_chat: list[str] = Field(default_factory=list)
 
 
 class WorksheetSection(BaseModel):
@@ -215,12 +235,13 @@ class LessonDraft(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     lesson_overview: str = ""
-    objectives: list[str] = Field(default_factory=list)
+    objectives: LessonObjectives | list[str] = Field(default_factory=LessonObjectives)
     key_concepts: list[str] = Field(default_factory=list)
     chemical_equations: list[str] = Field(default_factory=list)
     procedure: list[ProcedureStep] = Field(default_factory=list)
     materials: list[str] = Field(default_factory=list)
     safety_notes: list[str] = Field(default_factory=list)
+    low_confidence_sections: list[str] = Field(default_factory=list)
     worksheet: list[WorksheetSection] = Field(default_factory=list)
     quiz: list[QuizItem] = Field(default_factory=list)
     answer_key: list[AnswerKeyItem] = Field(default_factory=list)
