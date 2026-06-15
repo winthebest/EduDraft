@@ -44,6 +44,8 @@ export const api = {
     request("/api/v1/auth/login", { method: "POST", body: { email, password }, auth: false }),
   logout: () => request("/api/v1/auth/logout", { method: "POST" }),
 
+  listTemplates: () => request("/api/v1/templates"),
+
   listProjects: () => request("/api/v1/projects"),
   createProject: (data) => request("/api/v1/projects", { method: "POST", body: data }),
   getProject: (id) => request(`/api/v1/projects/${id}`),

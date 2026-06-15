@@ -46,6 +46,36 @@ async def test_project_crud(auth_client):
     assert any(p["id"] == pid for p in listed.json())
 
 
+async def test_list_templates(auth_client):
+    res = await auth_client.get("/api/v1/templates")
+    assert res.status_code == 200
+    body = res.json()
+    assert any(t["id"] == "cv5512" for t in body)
+    cv = next(t for t in body if t["id"] == "cv5512")
+    assert cv["sections"]
+
+
+async def test_templates_require_auth(client):
+    res = await client.get("/api/v1/templates")
+    assert res.status_code == 401
+
+
+async def test_project_stores_template_id(auth_client):
+    # Mặc định cv5512 khi không gửi
+    created = await auth_client.post("/api/v1/projects", json={"title": "Bài mặc định"})
+    assert created.status_code == 201
+    assert created.json()["template_id"] == "cv5512"
+
+    # Gửi template_id tường minh -> lưu đúng
+    created2 = await auth_client.post(
+        "/api/v1/projects",
+        json={"title": "Bài template trường", "template_id": "cv5512"},
+    )
+    pid = created2.json()["id"]
+    got = await auth_client.get(f"/api/v1/projects/{pid}")
+    assert got.json()["template_id"] == "cv5512"
+
+
 async def test_generate_then_draft_and_export(auth_client, sample_project, monkeypatch):
     pid = sample_project["id"]
 

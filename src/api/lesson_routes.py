@@ -43,6 +43,7 @@ def _build_context(project: LessonProject) -> dict:
         "grade_level": project.grade_level,
         "duration_minutes": project.duration_minutes,
         "unit_topic": project.unit_topic,
+        "template_id": project.template_id,
         "lesson_type": project.lesson_type,
         "student_level": project.student_level,
         "objectives": project.objectives or [],

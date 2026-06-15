@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api.js";
 import Icon from "../components/Icon.jsx";
@@ -22,11 +22,13 @@ export default function LessonForm() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [sourceName, setSourceName] = useState("");
+  const [templates, setTemplates] = useState([]);
   const [f, setF] = useState({
     title: "",
     grade_level: 8,
     duration_minutes: 45,
     unit_topic: "",
+    template_id: "cv5512",
     lesson_type: "ly_thuyet",
     student_level: "mixed",
     objectives: "",
@@ -40,6 +42,14 @@ export default function LessonForm() {
   });
 
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+
+  // FR-16: nạp danh sách khung giáo án (mặc định CV 5512).
+  useEffect(() => {
+    api
+      .listTemplates()
+      .then((list) => setTemplates(list || []))
+      .catch(() => setTemplates([]));
+  }, []);
 
   function next() {
     setError("");
@@ -85,6 +95,7 @@ export default function LessonForm() {
         grade_level: Number(f.grade_level),
         duration_minutes: Number(f.duration_minutes),
         unit_topic: f.unit_topic,
+        template_id: f.template_id,
         lesson_type: f.lesson_type,
         student_level: f.student_level,
         objectives: linesToArr(f.objectives),
@@ -181,6 +192,17 @@ export default function LessonForm() {
               <div className="col">
                 <label htmlFor="unit">Unit / chủ đề</label>
                 <input id="unit" value={f.unit_topic} onChange={set("unit_topic")} placeholder="VD: Các loại hợp chất vô cơ" />
+              </div>
+              <div className="col">
+                <label htmlFor="template">Khung giáo án</label>
+                <select id="template" value={f.template_id} onChange={set("template_id")}>
+                  {templates.length === 0 && <option value="cv5512">Khung CV 5512</option>}
+                  {templates.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
             <div className="row">

@@ -1,0 +1,44 @@
+{
+  "id": "cv5512",
+  "name": "Khung CV 5512 (Phụ lục IV - Bộ GD&ĐT)",
+  "description": "Khung kế hoạch bài dạy theo Công văn 5512/BGDĐT-GDTrH (18/12/2020): Mục tiêu (kiến thức / năng lực / phẩm chất), Thiết bị dạy học và học liệu, Tiến trình dạy học gồm 4 hoạt động, mỗi hoạt động có Mục tiêu / Nội dung / Sản phẩm / Tổ chức thực hiện.",
+  "sections": [
+    "muc_tieu_kien_thuc",
+    "muc_tieu_nang_luc",
+    "muc_tieu_pham_chat",
+    "thiet_bi_hoc_lieu",
+    "hoat_dong_1_mo_dau",
+    "hoat_dong_2_hinh_thanh_kien_thuc",
+    "hoat_dong_3_luyen_tap",
+    "hoat_dong_4_van_dung"
+  ],
+  "section_schema": {
+    "muc_tieu": {
+      "label": "I. Mục tiêu",
+      "fields": [
+        { "key": "kien_thuc", "label": "1. Về kiến thức" },
+        { "key": "nang_luc", "label": "2. Về năng lực" },
+        { "key": "pham_chat", "label": "3. Về phẩm chất" }
+      ]
+    },
+    "thiet_bi_hoc_lieu": {
+      "label": "II. Thiết bị dạy học và học liệu"
+    },
+    "tien_trinh": {
+      "label": "III. Tiến trình dạy học",
+      "activities": [
+        { "key": "hoat_dong_1_mo_dau", "label": "Hoạt động 1: Xác định vấn đề / Mở đầu" },
+        { "key": "hoat_dong_2_hinh_thanh_kien_thuc", "label": "Hoạt động 2: Hình thành kiến thức mới" },
+        { "key": "hoat_dong_3_luyen_tap", "label": "Hoạt động 3: Luyện tập" },
+        { "key": "hoat_dong_4_van_dung", "label": "Hoạt động 4: Vận dụng" }
+      ],
+      "activity_fields": [
+        { "key": "muc_tieu", "label": "a) Mục tiêu" },
+        { "key": "noi_dung", "label": "b) Nội dung" },
+        { "key": "san_pham", "label": "c) Sản phẩm" },
+        { "key": "to_chuc_thuc_hien", "label": "d) Tổ chức thực hiện" }
+      ]
+    }
+  },
+  "exemplar": null
+}
