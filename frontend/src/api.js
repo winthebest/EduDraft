@@ -55,6 +55,28 @@ export const api = {
   addDocument: (id, doc) =>
     request(`/api/v1/projects/${id}/documents`, { method: "POST", body: doc }),
 
+  // FR-02: upload PDF nguồn -> backend trích text (chưa lưu, giáo viên rà rồi mới lưu).
+  async extractPdf(file) {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch(`${BASE}/api/v1/documents/extract-pdf`, {
+      method: "POST",
+      headers: authHeader(), // KHÔNG set Content-Type để browser tự thêm boundary
+      body: form,
+    });
+    if (!res.ok) {
+      if (res.status === 401) handleUnauthorized();
+      let detail = `${res.status}`;
+      try {
+        detail = (await res.json()).detail || detail;
+      } catch {
+        /* ignore */
+      }
+      throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+    }
+    return res.json();
+  },
+
   generate: (id) => request(`/api/v1/projects/${id}/generate`, { method: "POST" }),
   getDraft: (id) => request(`/api/v1/projects/${id}/draft`),
   updateDraft: (id, payload) =>

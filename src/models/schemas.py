@@ -169,6 +169,15 @@ class DocumentOut(BaseModel):
     created_at: datetime
 
 
+class PdfExtractOut(BaseModel):
+    """FR-02 — kết quả trích text PDF (chưa lưu; giáo viên rà rồi mới lưu nguồn)."""
+
+    filename: str
+    text: str
+    num_pages: int
+    low_confidence: bool
+
+
 class SourceChunk(BaseModel):
     doc_id: int | None = None
     filename: str = ""
