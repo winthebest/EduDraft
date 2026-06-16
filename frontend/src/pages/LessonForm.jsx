@@ -22,6 +22,8 @@ export default function LessonForm() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [sourceName, setSourceName] = useState("");
+  const [extracting, setExtracting] = useState(false);
+  const [lowConfidence, setLowConfidence] = useState(false);
   const [templates, setTemplates] = useState([]);
   const [f, setF] = useState({
     title: "",
@@ -67,17 +69,41 @@ export default function LessonForm() {
     setStep((s) => Math.max(1, s - 1));
   };
 
-  function readFile(file) {
+  async function readFile(file) {
     if (!file) return;
+    setError("");
+    setLowConfidence(false);
+
+    // PDF: gửi backend trích text (FR-02). Text đổ vào ô bên dưới để giáo viên rà.
+    if (/\.pdf$/i.test(file.name)) {
+      setExtracting(true);
+      try {
+        const res = await api.extractPdf(file);
+        setF((prev) => ({ ...prev, source_text: res.text || "" }));
+        setSourceName(file.name);
+        setLowConfidence(Boolean(res.low_confidence));
+        if (res.low_confidence) {
+          setError(
+            "PDF trích được rất ít text (có thể là bản scan ảnh). Vui lòng kiểm tra / nhập tay nội dung bên dưới.",
+          );
+        }
+      } catch (err) {
+        setError(err.message || "Không trích được text từ PDF.");
+      } finally {
+        setExtracting(false);
+      }
+      return;
+    }
+
+    // .txt / .md: đọc trực tiếp trong trình duyệt.
     if (!/\.(txt|md)$/i.test(file.name)) {
-      setError("Chỉ hỗ trợ file .txt hoặc .md.");
+      setError("Chỉ hỗ trợ file .pdf, .txt hoặc .md.");
       return;
     }
     const reader = new FileReader();
     reader.onload = () => {
       setF((prev) => ({ ...prev, source_text: String(reader.result || "") }));
       setSourceName(file.name);
-      setError("");
     };
     reader.readAsText(file);
   }
@@ -295,18 +321,28 @@ export default function LessonForm() {
             >
               <Icon name="upload" />
               <p>
-                Kéo-thả hoặc <b>bấm để chọn</b> file <code>.txt</code> / <code>.md</code>
+                Kéo-thả hoặc <b>bấm để chọn</b> file <code>.pdf</code> / <code>.txt</code> / <code>.md</code>
               </p>
-              {sourceName && <p className="muted small">Đã nạp: {sourceName}</p>}
+              {extracting && <p className="muted small">Đang trích text từ PDF…</p>}
+              {!extracting && sourceName && (
+                <p className="muted small">
+                  Đã nạp: {sourceName}
+                  {lowConfidence && " ⚠️ cần rà lại"}
+                </p>
+              )}
               <input
                 ref={fileRef}
                 type="file"
-                accept=".txt,.md"
+                accept=".pdf,.txt,.md"
                 hidden
                 onChange={(e) => readFile(e.target.files?.[0])}
               />
             </div>
-            <label htmlFor="src">Hoặc dán nội dung SGK / mẫu giáo án (Markdown có heading càng tốt)</label>
+            <label htmlFor="src">
+              {sourceName
+                ? "Rà lại / sửa nội dung trích từ nguồn trước khi lưu (chỉ text này được dùng cho RAG)"
+                : "Hoặc dán nội dung SGK / mẫu giáo án (Markdown có heading càng tốt)"}
+            </label>
             <textarea id="src" rows={7} value={f.source_text} onChange={set("source_text")} placeholder={"# Tiêu đề\nNội dung..."} />
           </div>
         )}

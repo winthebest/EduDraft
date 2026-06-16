@@ -185,6 +185,19 @@ Thêm tài liệu nguồn (dán văn bản). Trả `DocumentOut`, status `201`.
 { "filename": "sgk_hoa9.txt", "content": "Nội dung tài liệu..." }
 ```
 
+### `POST /api/v1/documents/extract-pdf` (FR-02)
+Upload **1 file PDF** (multipart, field `file`) → trích text trả về. **Không lưu DB**:
+giáo viên rà / sửa text rồi mới lưu nguồn qua `POST /api/v1/projects/{id}/documents`.
+
+- Body: `multipart/form-data`, `file=<PDF>` (tối đa 10 MB).
+- Lỗi: `400` (đuôi không phải `.pdf`), `422` (không đọc được PDF / PDF mật khẩu), `401` (chưa đăng nhập).
+
+**Response (`PdfExtractOut`)**
+```json
+{ "filename": "sgk.pdf", "text": "Nội dung trích...", "num_pages": 3, "low_confidence": false }
+```
+> `low_confidence = true` khi PDF trích được quá ít text (thường là bản scan ảnh) → frontend nhắc giáo viên rà / nhập tay.
+
 ---
 
 ## Generate / Draft / Checklist
@@ -279,6 +292,7 @@ Tải giáo án dạng Word. Đặt project về `status = "exported"`.
 | PUT | `/api/v1/projects/{id}` | Cập nhật project |
 | DELETE | `/api/v1/projects/{id}` | Xóa project (cascade draft + documents) |
 | POST | `/api/v1/projects/{id}/documents` | Thêm tài liệu nguồn |
+| POST | `/api/v1/documents/extract-pdf` | Trích text từ PDF nguồn (FR-02) |
 | POST | `/api/v1/projects/{id}/generate` | Sinh nháp giáo án |
 | GET | `/api/v1/projects/{id}/draft` | Lấy draft |
 | PUT | `/api/v1/projects/{id}/draft` | Lưu chỉnh sửa draft |
