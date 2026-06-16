@@ -176,6 +176,16 @@ class PdfExtractOut(BaseModel):
     text: str
     num_pages: int
     low_confidence: bool
+    used_ocr: bool = False
+
+
+class ClassifyOut(BaseModel):
+    """FR-18 — đề xuất loại bài (giáo viên xác nhận trước khi generate)."""
+
+    lesson_type: Literal["ly_thuyet", "thuc_hanh"]
+    confidence: float
+    reason: str
+    used_mock: bool
 
 
 class SourceChunk(BaseModel):

@@ -77,6 +77,9 @@ export const api = {
     return res.json();
   },
 
+  // FR-18: đề xuất loại bài (lý thuyết / thực hành) từ thông tin bài + nguồn.
+  classify: (id) => request(`/api/v1/projects/${id}/classify`, { method: "POST" }),
+
   generate: (id) => request(`/api/v1/projects/${id}/generate`, { method: "POST" }),
   getDraft: (id) => request(`/api/v1/projects/${id}/draft`),
   updateDraft: (id, payload) =>

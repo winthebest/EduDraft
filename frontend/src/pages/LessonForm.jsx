@@ -29,15 +29,12 @@ export default function LessonForm() {
     title: "",
     grade_level: 8,
     duration_minutes: 45,
-    unit_topic: "",
     textbook_series: "KNTT",
     lesson_name: "",
     num_periods: 1,
     template_id: "cv5512",
     lesson_type: "ly_thuyet",
     student_level: "mixed",
-    objectives: "",
-    key_concepts: "",
     class_size: "",
     equipment: "",
     chemicals_available: "",
@@ -80,11 +77,15 @@ export default function LessonForm() {
       try {
         const res = await api.extractPdf(file);
         setF((prev) => ({ ...prev, source_text: res.text || "" }));
-        setSourceName(file.name);
+        setSourceName(file.name + (res.used_ocr ? " (OCR scan)" : ""));
         setLowConfidence(Boolean(res.low_confidence));
         if (res.low_confidence) {
           setError(
-            "PDF trích được rất ít text (có thể là bản scan ảnh). Vui lòng kiểm tra / nhập tay nội dung bên dưới.",
+            "PDF scan ảnh nhưng chưa OCR được (thiếu API key vision?). Vui lòng nhập tay nội dung bên dưới.",
+          );
+        } else if (res.used_ocr) {
+          setError(
+            "PDF scan ảnh — đã OCR tự động. Vui lòng rà lại text trích ra (có thể sai chính tả/công thức) trước khi lưu.",
           );
         }
       } catch (err) {
@@ -108,8 +109,9 @@ export default function LessonForm() {
     reader.readAsText(file);
   }
 
-  async function submit(e) {
-    e.preventDefault();
+  // Chỉ chạy khi bấm nút "Tạo & sinh nháp" ở bước 3 (type="button" -> không phụ
+  // thuộc form submit, tránh bug nút morph type khi đổi bước).
+  async function createProject() {
     setError("");
     if (!f.title.trim()) {
       setStep(1);
@@ -123,15 +125,12 @@ export default function LessonForm() {
         subject: "chemistry",
         grade_level: Number(f.grade_level),
         duration_minutes: Number(f.duration_minutes),
-        unit_topic: f.unit_topic,
         textbook_series: f.textbook_series,
         lesson_name: f.lesson_name,
         num_periods: Number(f.num_periods),
         template_id: f.template_id,
         lesson_type: f.lesson_type,
         student_level: f.student_level,
-        objectives: linesToArr(f.objectives),
-        key_concepts: linesToArr(f.key_concepts),
         available_materials: linesToArr(f.available_materials),
         safety_constraints: f.safety_constraints,
         classroom_context: {
@@ -160,7 +159,7 @@ export default function LessonForm() {
       <div className="page-head">
         <div>
           <h1>Tạo bài học mới</h1>
-          <p className="muted">Nhập thông tin theo 3 bước để AI sinh nháp giáo án.</p>
+          <p className="muted">Bước {step}/3 — nhập thông tin theo 3 bước để AI sinh nháp giáo án.</p>
         </div>
       </div>
 
@@ -177,7 +176,7 @@ export default function LessonForm() {
         ))}
       </ol>
 
-      <form className="card form" onSubmit={submit}>
+      <form className="card form" onSubmit={(e) => e.preventDefault()}>
         {/* Step 1 */}
         {step === 1 && (
           <div>
@@ -240,10 +239,6 @@ export default function LessonForm() {
             </div>
             <div className="row">
               <div className="col">
-                <label htmlFor="unit">Unit / chủ đề</label>
-                <input id="unit" value={f.unit_topic} onChange={set("unit_topic")} placeholder="VD: Các loại hợp chất vô cơ" />
-              </div>
-              <div className="col">
                 <label htmlFor="template">Khung giáo án</label>
                 <select id="template" value={f.template_id} onChange={set("template_id")}>
                   {templates.length === 0 && <option value="cv5512">Khung CV 5512</option>}
@@ -255,16 +250,9 @@ export default function LessonForm() {
                 </select>
               </div>
             </div>
-            <div className="row">
-              <div className="col">
-                <label htmlFor="obj">Mục tiêu (mỗi dòng 1)</label>
-                <textarea id="obj" rows={4} value={f.objectives} onChange={set("objectives")} />
-              </div>
-              <div className="col">
-                <label htmlFor="kc">Kiến thức trọng tâm / phương trình (mỗi dòng 1)</label>
-                <textarea id="kc" rows={4} value={f.key_concepts} onChange={set("key_concepts")} />
-              </div>
-            </div>
+            <p className="muted small">
+              Mục tiêu, kiến thức trọng tâm sẽ do AI tự sinh từ tên bài + tài liệu nguồn (bước 3).
+            </p>
           </div>
         )}
 
@@ -307,17 +295,15 @@ export default function LessonForm() {
             <h3 className="section-title">
               <Icon name="upload" /> Tài liệu nguồn (RAG, không bắt buộc)
             </h3>
-            <div
+            {/* <label> bọc input -> bấm bất kỳ đâu trong khung là mở hộp chọn file
+                (native, không phụ thuộc JS .click()). */}
+            <label
               className="dropzone"
-              onClick={() => fileRef.current?.click()}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 e.preventDefault();
                 readFile(e.dataTransfer.files?.[0]);
               }}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && fileRef.current?.click()}
             >
               <Icon name="upload" />
               <p>
@@ -334,10 +320,10 @@ export default function LessonForm() {
                 ref={fileRef}
                 type="file"
                 accept=".pdf,.txt,.md"
-                hidden
                 onChange={(e) => readFile(e.target.files?.[0])}
+                style={{ display: "none" }}
               />
-            </div>
+            </label>
             <label htmlFor="src">
               {sourceName
                 ? "Rà lại / sửa nội dung trích từ nguồn trước khi lưu (chỉ text này được dùng cho RAG)"
@@ -359,13 +345,23 @@ export default function LessonForm() {
             <Icon name="arrowLeft" /> Quay lại
           </button>
           {step < 3 ? (
-            <button type="button" className="btn btn-primary" onClick={next}>
+            <button key="next" type="button" className="btn btn-primary" onClick={next}>
               Tiếp tục <Icon name="arrowRight" />
             </button>
           ) : (
-            <button type="submit" className="btn btn-cta" disabled={saving}>
+            <button
+              key="create"
+              type="button"
+              className="btn btn-cta"
+              onClick={createProject}
+              disabled={saving || extracting}
+            >
               {saving ? <Icon name="clock" className="spin" /> : <Icon name="sparkles" />}
-              {saving ? "Đang tạo…" : "Tạo & sinh nháp"}
+              {saving
+                ? "Đang tạo…"
+                : f.source_text.trim()
+                  ? "Tạo & sinh nháp"
+                  : "Bỏ qua nguồn & sinh nháp"}
             </button>
           )}
         </div>
