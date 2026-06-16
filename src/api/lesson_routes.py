@@ -9,6 +9,7 @@ from src.agents.graph import run_generator
 from src.api.deps import DbDep, UserDep
 from src.models.db_models import LessonProject
 from src.models.schemas import (
+    ClassifyOut,
     DocumentCreate,
     DocumentOut,
     DraftOut,
@@ -19,6 +20,7 @@ from src.models.schemas import (
     ProjectUpdate,
 )
 from src.services.checklist import run_checklist
+from src.services.classify import classify_lesson_type
 from src.services.export_docx import build_docx
 from src.storage import repositories
 
@@ -131,6 +133,21 @@ async def add_document(
 # --------------------------------------------------------------------------- #
 # Generate / Draft / Checklist
 # --------------------------------------------------------------------------- #
+
+
+@router.post("/{project_id}/classify", response_model=ClassifyOut)
+async def classify(project_id: int, db: DbDep, user: UserDep) -> ClassifyOut:
+    """FR-18 — đề xuất loại bài từ thông tin bài + tài liệu nguồn (không tự lưu).
+
+    Giáo viên xác nhận rồi lưu qua PUT /projects/{id} (field lesson_type).
+    """
+    project = _get_owned(db, project_id, user)
+    sources = [
+        {"filename": d.filename, "content": d.content}
+        for d in repositories.list_documents(db, project_id)
+    ]
+    result, used_mock = classify_lesson_type(_build_context(project), sources)
+    return ClassifyOut(used_mock=used_mock, **result)
 
 
 @router.post("/{project_id}/generate", response_model=GenerateResponse)

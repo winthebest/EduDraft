@@ -10,6 +10,13 @@ const arrToLines = (a) => (Array.isArray(a) ? a.join("\n") : "");
 // Module phức tạp chỉnh qua JSON textarea (editor đơn giản — mục 6.7).
 const JSON_FIELDS = ["worksheet", "quiz", "answer_key"];
 
+const LESSON_TYPE_LABEL = {
+  ly_thuyet: "Lý thuyết",
+  thuc_hanh: "Thực hành / thí nghiệm",
+  luyen_tap: "Luyện tập",
+  on_tap: "Ôn tập",
+};
+
 export default function Editor() {
   const { id } = useParams();
   const [params] = useSearchParams();
@@ -20,6 +27,9 @@ export default function Editor() {
   const [sources, setSources] = useState([]);
   const [warnings, setWarnings] = useState([]);
   const [usedMock, setUsedMock] = useState(false);
+  // FR-18: đề xuất loại bài cần giáo viên xác nhận trước khi sinh nháp.
+  const [classifyResult, setClassifyResult] = useState(null);
+  const [chosenType, setChosenType] = useState("");
   const [jsonText, setJsonText] = useState({});
   const [jsonErr, setJsonErr] = useState({});
   const [status, setStatus] = useState("draft");
@@ -69,7 +79,17 @@ export default function Editor() {
           setSources(d.source_chunks);
           syncJsonText(d.draft);
         } catch {
-          if (params.get("generate") === "1") await generate();
+          // Chưa có draft. Nếu đến từ form (?generate=1): FR-18 đề xuất loại bài
+          // để giáo viên xác nhận TRƯỚC khi sinh; classify lỗi -> sinh luôn.
+          if (params.get("generate") === "1") {
+            try {
+              const c = await api.classify(id);
+              setClassifyResult(c);
+              setChosenType(c.lesson_type);
+            } catch {
+              await generate();
+            }
+          }
         }
       } catch (e) {
         setError(e.message);
@@ -77,6 +97,20 @@ export default function Editor() {
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+
+  // FR-18: lưu loại bài giáo viên đã xác nhận (nếu đổi) rồi mới sinh nháp.
+  async function confirmAndGenerate() {
+    if (chosenType && project && chosenType !== project.lesson_type) {
+      try {
+        await api.updateProject(id, { lesson_type: chosenType });
+        setProject((p) => ({ ...p, lesson_type: chosenType }));
+      } catch (e) {
+        setError(e.message);
+      }
+    }
+    setClassifyResult(null);
+    await generate();
+  }
 
   const setField = (k, v) => setDraft((d) => ({ ...d, [k]: v }));
 
@@ -192,7 +226,42 @@ export default function Editor() {
         <span>Nội dung thí nghiệm, hóa chất, phương trình và đáp án cần giáo viên kiểm tra trước khi dùng.</span>
       </p>
 
-      {!draft ? (
+      {!draft && classifyResult ? (
+        <div className="card">
+          <h3>
+            <Icon name="sparkles" /> AI nhận diện loại bài
+          </h3>
+          <p>
+            AI nhận định đây là bài <b>{LESSON_TYPE_LABEL[classifyResult.lesson_type]}</b> (độ tin cậy{" "}
+            {Math.round((classifyResult.confidence || 0) * 100)}%).
+          </p>
+          {classifyResult.reason && <p className="muted small">{classifyResult.reason}</p>}
+          {classifyResult.used_mock && (
+            <p className="muted small">
+              <Icon name="warning" /> Đề xuất bằng quy tắc từ khóa (chưa có API key thật).
+            </p>
+          )}
+          <label htmlFor="ltype-confirm" className="small">
+            Xác nhận / đổi loại bài trước khi sinh:
+          </label>
+          <select id="ltype-confirm" value={chosenType} onChange={(e) => setChosenType(e.target.value)}>
+            <option value="ly_thuyet">Lý thuyết</option>
+            <option value="thuc_hanh">Thực hành / thí nghiệm</option>
+          </select>
+          <div className="side-actions" style={{ marginTop: "0.75rem" }}>
+            <button className="btn btn-primary" onClick={confirmAndGenerate} disabled={busy === "generate"}>
+              {busy === "generate" ? <Icon name="clock" className="spin" /> : <Icon name="sparkles" />}
+              {busy === "generate" ? "Đang sinh…" : "Xác nhận & sinh nháp"}
+            </button>
+          </div>
+          {chosenType === "thuc_hanh" && (
+            <p className="banner warn-banner small" style={{ marginTop: "0.75rem" }}>
+              <Icon name="shield" />
+              <span>Bài thực hành sẽ bắt buộc có lưu ý an toàn khi sinh nháp.</span>
+            </p>
+          )}
+        </div>
+      ) : !draft ? (
         <div className="card empty">
           <Icon name="sparkles" style={{ width: "2rem", height: "2rem" }} />
           <p>Chưa có bản nháp. Bấm “Sinh nháp” để tạo.</p>

@@ -68,3 +68,34 @@ def retrieve_documents(
 ) -> list[dict[str, Any]]:
     """Preferred adapter for LangGraph nodes: documents + context -> source chunks."""
     return rag_retriever.retrieve_sources(documents, context, top_k=top_k)
+
+
+def documents_as_sources(
+    documents: list[dict[str, Any]],
+    *,
+    max_chars_per_doc: int = 4000,
+    max_sources: int = 6,
+) -> list[dict[str, Any]]:
+    """Direct-injection (no RAG): đưa thẳng text tài liệu vào prompt.
+
+    Đủ dùng cho 1 bài SGK ngắn — không cần chunk/embedding/vector DB. Mỗi tài liệu
+    thành 1 source (cắt còn ``max_chars_per_doc`` ký tự), giữ đúng shape source chunk
+    để generator/Editor dùng như cũ.
+    """
+    sources: list[dict[str, Any]] = []
+    for doc in documents:
+        content = (doc.get("content") or "").strip()
+        if not content:
+            continue
+        sources.append(
+            {
+                "doc_id": doc.get("id"),
+                "filename": doc.get("filename", ""),
+                "heading": "",
+                "text": content[:max_chars_per_doc],
+                "score": 1.0,
+            }
+        )
+        if len(sources) >= max_sources:
+            break
+    return sources

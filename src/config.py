@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     openai_base_url: str = ""  # để trống = endpoint OpenAI mặc định
     model_name: str = "gpt-4o-mini"
     default_model: str = ""  # đọc DEFAULT_MODEL từ .env nếu có
+    # Model vision để OCR PDF scan ảnh (FR-02). gpt-4o-mini không đủ -> mặc định gpt-4o.
+    vision_model: str = "gpt-4o"
     llm_temperature: float = Field(default=0.4, ge=0.0, le=2.0)
     llm_timeout_seconds: int = 60
     # Số lần tối đa graph regenerate khi checklist còn fail sửa được

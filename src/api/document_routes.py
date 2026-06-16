@@ -9,7 +9,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile, status
 
 from src.api.deps import UserDep
 from src.models.schemas import PdfExtractOut
-from src.services.ingest import PdfIngestError, extract_pdf_text
+from src.services.ingest import PdfIngestError, extract_pdf_smart
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -26,7 +26,7 @@ async def extract_pdf(user: UserDep, file: UploadFile = File(...)) -> PdfExtract
 
     data = await file.read()
     try:
-        result = extract_pdf_text(data)
+        result = extract_pdf_smart(data)
     except PdfIngestError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
@@ -37,4 +37,5 @@ async def extract_pdf(user: UserDep, file: UploadFile = File(...)) -> PdfExtract
         text=result.text,
         num_pages=result.num_pages,
         low_confidence=result.low_confidence,
+        used_ocr=result.used_ocr,
     )

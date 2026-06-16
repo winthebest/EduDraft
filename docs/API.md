@@ -190,17 +190,32 @@ Upload **1 file PDF** (multipart, field `file`) → trích text trả về. **Kh
 giáo viên rà / sửa text rồi mới lưu nguồn qua `POST /api/v1/projects/{id}/documents`.
 
 - Body: `multipart/form-data`, `file=<PDF>` (tối đa 10 MB).
+- Trích text-layer bằng `pypdf`. Nếu là **PDF scan ảnh** (ít/không có text) và có API key thật
+  → tự **OCR bằng vision model** (`VISION_MODEL`, mặc định `gpt-4o`) qua PyMuPDF render trang.
 - Lỗi: `400` (đuôi không phải `.pdf`), `422` (không đọc được PDF / PDF mật khẩu), `401` (chưa đăng nhập).
 
 **Response (`PdfExtractOut`)**
 ```json
-{ "filename": "sgk.pdf", "text": "Nội dung trích...", "num_pages": 3, "low_confidence": false }
+{ "filename": "sgk.pdf", "text": "Nội dung trích...", "num_pages": 3, "low_confidence": false, "used_ocr": true }
 ```
-> `low_confidence = true` khi PDF trích được quá ít text (thường là bản scan ảnh) → frontend nhắc giáo viên rà / nhập tay.
+> `low_confidence = true` khi vẫn không trích được text (scan ảnh + không có API key để OCR) → frontend nhắc giáo viên nhập tay.
+> `used_ocr = true` khi text lấy từ vision OCR (PDF scan).
 
 ---
 
 ## Generate / Draft / Checklist
+
+### `POST /api/v1/projects/{id}/classify` (FR-18)
+Đề xuất **loại bài** từ thông tin project + tài liệu nguồn (1 call LLM temp≈0, fallback
+heuristic khi không có key). **Không tự lưu** — giáo viên xác nhận rồi lưu qua
+`PUT /projects/{id}` (field `lesson_type`). Kết quả liên kết safety gate (FR-13).
+
+**Response (`ClassifyOut`)**
+```json
+{ "lesson_type": "thuc_hanh", "confidence": 0.65, "reason": "...", "used_mock": true }
+```
+- `lesson_type`: `"ly_thuyet"` (lý thuyết) hoặc `"thuc_hanh"` (có thí nghiệm/thực hành).
+- `used_mock = true` khi dùng heuristic từ khóa (chưa có API key thật).
 
 ### `POST /api/v1/projects/{id}/generate`
 Chạy LangGraph generator (blocking) → lưu draft + checklist, trả về kết quả.
@@ -293,6 +308,7 @@ Tải giáo án dạng Word. Đặt project về `status = "exported"`.
 | DELETE | `/api/v1/projects/{id}` | Xóa project (cascade draft + documents) |
 | POST | `/api/v1/projects/{id}/documents` | Thêm tài liệu nguồn |
 | POST | `/api/v1/documents/extract-pdf` | Trích text từ PDF nguồn (FR-02) |
+| POST | `/api/v1/projects/{id}/classify` | Đề xuất loại bài (FR-18) |
 | POST | `/api/v1/projects/{id}/generate` | Sinh nháp giáo án |
 | GET | `/api/v1/projects/{id}/draft` | Lấy draft |
 | PUT | `/api/v1/projects/{id}/draft` | Lưu chỉnh sửa draft |

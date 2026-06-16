@@ -21,6 +21,8 @@ python-docx>=1.1.0
 # Document ingest (FR-02 — upload PDF nguồn)
 pypdf>=5.0.0
 python-multipart>=0.0.9
+# Vision OCR cho PDF scan ảnh (render trang -> ảnh, không cần binary ngoài)
+pymupdf>=1.24.0
 
 # Vector Store (uncomment as needed)
 chromadb>=0.5.0

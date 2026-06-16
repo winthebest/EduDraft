@@ -63,4 +63,4 @@ out/
 .ai-log/archive/
 
 # Claude Code memory (local assistant memory, not for team repo)
-memory/
+memory/*.pdf
