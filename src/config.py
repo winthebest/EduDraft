@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     # Database
     database_url: str = "sqlite:///./data/edudraft.db"
 
-    # Vector Store (giai đoạn sau — MVP dùng RAG-lite keyword)
+    # Vector Store (RAG semantic — ChromaDB + SentenceTransformers; xem docs/RAG.md)
     chroma_persist_dir: str = "./data/chroma"
     rag_collection_name: str = "edudraft_sources"
     embedding_model_name: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"

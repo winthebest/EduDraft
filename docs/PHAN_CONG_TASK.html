@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Phân công Task — EduDraft AI (Hướng A)</title>
+<style>
+  :root{
+    --bg:#0f172a; --card:#1e293b; --card2:#162033;
+    --ink:#e2e8f0; --muted:#94a3b8; --line:#334155;
+    --p1:#38bdf8; --p1-bg:rgba(56,189,248,.12);
+    --p2:#fbbf24; --p2-bg:rgba(251,191,36,.12);
+    --green:#34d399; --red:#f87171; --warn:#fbbf24;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:linear-gradient(160deg,#0b1220,#0f172a 40%,#111c33);
+    color:var(--ink); font-family:'Segoe UI',system-ui,-apple-system,sans-serif;
+    line-height:1.6; padding:32px 16px;
+  }
+  .wrap{max-width:1080px; margin:0 auto;}
+  header{text-align:center; margin-bottom:30px;}
+  header h1{font-size:2rem; margin:0 0 8px; letter-spacing:.5px;}
+  header .sub{color:var(--muted); font-size:.95rem;}
+  .badge{display:inline-block; background:var(--p1-bg); color:var(--p1);
+    border:1px solid var(--p1); padding:4px 14px; border-radius:999px;
+    font-size:.85rem; font-weight:600; margin-top:14px;}
+  h2{font-size:1.25rem; border-left:4px solid var(--p1); padding-left:12px;
+    margin:40px 0 18px;}
+  .note{background:var(--card2); border:1px solid var(--line); border-radius:12px;
+    padding:16px 20px; margin-bottom:24px;}
+  .note ul{margin:8px 0 0; padding-left:20px;}
+  .note li{margin:5px 0;}
+  code{background:#0b1220; border:1px solid var(--line); border-radius:5px;
+    padding:1px 6px; font-size:.85em; color:#7dd3fc; font-family:'Cascadia Code',Consolas,monospace;}
+
+  /* status pills */
+  .st{display:inline-block; font-size:.72rem; font-weight:700; padding:1px 7px;
+    border-radius:999px; margin-right:5px; vertical-align:middle;}
+  .st.done{background:rgba(52,211,153,.15); color:var(--green); border:1px solid var(--green);}
+  .st.part{background:rgba(251,191,36,.15); color:var(--warn); border:1px solid var(--warn);}
+  .st.todo{background:rgba(248,113,113,.15); color:var(--red); border:1px solid var(--red);}
+
+  /* Two-person columns */
+  .cols{display:grid; grid-template-columns:1fr 1fr; gap:20px;}
+  @media(max-width:760px){.cols{grid-template-columns:1fr;}}
+  .person{background:var(--card); border-radius:16px; padding:0; overflow:hidden;
+    border:1px solid var(--line); box-shadow:0 8px 30px rgba(0,0,0,.25);}
+  .p-head{padding:18px 22px; font-weight:700; font-size:1.1rem;}
+  .p1 .p-head{background:var(--p1-bg); color:var(--p1); border-bottom:2px solid var(--p1);}
+  .p2 .p-head{background:var(--p2-bg); color:var(--p2); border-bottom:2px solid var(--p2);}
+  .p-head small{font-weight:500; color:var(--muted); font-size:.78rem; display:block;}
+  .p-body{padding:6px 22px 20px;}
+  .grp{margin-top:16px;}
+  .grp .t{font-size:.78rem; text-transform:uppercase; letter-spacing:1px;
+    color:var(--muted); margin-bottom:6px; font-weight:700;}
+  ul.files{list-style:none; margin:0; padding:0;}
+  ul.files li{padding:5px 0 5px 22px; position:relative; font-size:.9rem;
+    border-bottom:1px dashed var(--line);}
+  ul.files li:last-child{border-bottom:none;}
+  ul.files li::before{content:"›"; position:absolute; left:6px; color:var(--p1); font-weight:700;}
+  .p2 ul.files li::before{color:var(--p2);}
+  .fr{margin-top:16px; padding:12px 14px; border-radius:10px; background:#0b1220; border:1px dashed;}
+  .p1 .fr{border-color:var(--p1);}
+  .p2 .fr{border-color:var(--p2);}
+  .fr .t{font-size:.78rem; text-transform:uppercase; letter-spacing:1px; color:var(--muted); font-weight:700; margin-bottom:8px;}
+  .fr ul{list-style:none; margin:0; padding:0;}
+  .fr li{font-size:.88rem; padding:4px 0;}
+  .wow{margin-top:16px; padding:12px 14px; border-radius:10px; font-size:.88rem;
+    background:#0b1220; border:1px dashed;}
+  .p1 .wow{border-color:var(--p1); color:#bae6fd;}
+  .p2 .wow{border-color:var(--p2); color:#fde68a;}
+  .wow b{display:block; margin-bottom:3px;}
+
+  /* shared + rules */
+  .shared{background:var(--card); border:1px solid var(--line); border-radius:16px;
+    padding:20px 24px; margin-top:20px;}
+  table{width:100%; border-collapse:collapse; margin-top:10px; font-size:.9rem;}
+  th,td{padding:9px 12px; text-align:left; border-bottom:1px solid var(--line);}
+  th{color:var(--muted); font-weight:600; font-size:.82rem; text-transform:uppercase; letter-spacing:.5px;}
+  td.c{text-align:center;}
+  .yes{color:var(--green); font-weight:700;}
+  .owner1{color:var(--p1); font-weight:700;}
+  .owner2{color:var(--p2); font-weight:700;}
+  .rules{counter-reset:r; list-style:none; padding:0; margin:10px 0 0;}
+  .rules li{counter-increment:r; padding:8px 0 8px 40px; position:relative; font-size:.92rem;
+    border-bottom:1px solid var(--line);}
+  .rules li:last-child{border-bottom:none;}
+  .rules li::before{content:counter(r); position:absolute; left:0; top:7px;
+    width:26px; height:26px; background:var(--p1-bg); color:var(--p1);
+    border:1px solid var(--p1); border-radius:50%; text-align:center; line-height:25px;
+    font-size:.8rem; font-weight:700;}
+  .dod{display:flex; flex-wrap:wrap; gap:10px; margin-top:12px;}
+  .dod span{background:#0b1220; border:1px solid var(--line); border-radius:8px;
+    padding:8px 14px; font-size:.88rem;}
+  .dod span::before{content:"✓ "; color:var(--green); font-weight:700;}
+  footer{text-align:center; color:var(--muted); font-size:.82rem; margin-top:40px;
+    border-top:1px solid var(--line); padding-top:18px;}
+  .legend{display:flex; gap:18px; justify-content:center; flex-wrap:wrap; margin-top:10px; font-size:.85rem;}
+  .legend i{font-style:normal; color:var(--muted);}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>🧩 Phân công Task — EduDraft AI</h1>
+    <div class="sub">Trợ lý sinh nháp giáo án Hóa học THCS · LangGraph + FastAPI + React</div>
+    <div class="badge">Hướng A — Chia theo chiều dọc tính năng · Căn cứ PRD v1.3</div>
+  </header>
+
+  <div class="note">
+    <strong>🎯 Nguyên tắc:</strong> mỗi người làm chủ một luồng <em>end-to-end</em>, sở hữu 1 "điểm wow" để cân độ khó.
+    PRD v1.3 xác nhận <strong>"GĐ 0 — Nền lõi" đã phần lớn xong</strong>; phần chia dưới đây tập trung <strong>6 FR còn thiếu của GĐ 1</strong>.
+    <ul>
+      <li>Khóa "hợp đồng" <code>src/models/schemas.py</code> + <code>docs/API.md</code> — sửa phải báo người kia.</li>
+      <li><strong>CI xanh</strong> trước khi merge (<code>pytest</code> + <code>ruff</code>). Cuối ngày cập nhật <code>WORKLOG.md</code>.</li>
+      <li>⚠️ Vision (FR-02/03) cần model có vision (gpt-4o / Claude vision) — <code>gpt-4o-mini</code> text không đủ.</li>
+    </ul>
+    <div style="margin-top:10px;">
+      <span class="st done">✅ Done</span> đã có, chỉ giữ ổn định &nbsp;·&nbsp;
+      <span class="st part">⚠️ Một phần</span> có nền, làm thêm &nbsp;·&nbsp;
+      <span class="st todo">❌ Chưa làm</span> build mới
+    </div>
+  </div>
+
+  <h2>👥 Phân chia chính</h2>
+  <div class="cols">
+
+    <!-- PERSON 1 -->
+    <div class="person p1">
+      <div class="p-head">🔵 Bạn 1 — Generate &amp; Review<small>Pipeline sinh nháp + checklist + template</small></div>
+      <div class="p-body">
+        <div class="grp"><div class="t">Backend (giữ — ✅)</div>
+          <ul class="files">
+            <li><code>src/agents/</code> — graph, state, nodes</li>
+            <li><code>services/generator.py</code></li>
+            <li><code>services/checklist.py</code> — 13 tiêu chí</li>
+            <li><code>services/llm.py</code> + <code>mock_data.py</code></li>
+          </ul>
+        </div>
+        <div class="fr"><div class="t">FR GĐ 1 — làm mới</div>
+          <ul>
+            <li><span class="st todo">❌</span><strong>FR-16</strong> Thư viện template CV 5512 + upload template trường</li>
+            <li><span class="st todo">❌</span><strong>FR-18</strong> Nhận diện loại bài (có thí nghiệm) + xác nhận</li>
+            <li><span class="st part">⚠️</span><strong>FR-03</strong> Sinh giáo án điền vào template đã chọn</li>
+          </ul>
+        </div>
+        <div class="grp"><div class="t">Frontend</div>
+          <ul class="files">
+            <li><code>pages/Editor.jsx</code> + màn xác nhận loại bài (FR-18)</li>
+            <li><code>components/Checklist.jsx</code></li>
+          </ul>
+        </div>
+        <div class="grp"><div class="t">Tests</div>
+          <ul class="files">
+            <li><code>tests/test_agents/</code> · <code>tests/test_services/</code></li>
+          </ul>
+        </div>
+        <div class="wow"><b>⭐ Điểm wow:</b> Vòng lặp checklist <strong>fail → sinh lại → pass</strong> — bán hàng số 1.</div>
+      </div>
+    </div>
+
+    <!-- PERSON 2 -->
+    <div class="person p2">
+      <div class="p-head">🟡 Bạn 2 — Data, Export &amp; Deploy<small>API · DB · RAG · upload · DOCX · hạ tầng</small></div>
+      <div class="p-body">
+        <div class="grp"><div class="t">Backend (giữ — ✅)</div>
+          <ul class="files">
+            <li><code>src/api/</code> — auth, lesson, deps, routes</li>
+            <li><code>src/storage/</code> + <code>src/models/</code></li>
+            <li><code>services/export_docx.py</code> + <code>chem.py</code></li>
+            <li><code>src/rag/</code> + <code>services/retrieval.py</code></li>
+          </ul>
+        </div>
+        <div class="fr"><div class="t">FR GĐ 1 — làm mới</div>
+          <ul>
+            <li><span class="st part">⚠️</span><strong>FR-01</strong> Form: bộ sách (KNTT/CTST/Cánh diều), tên bài, số tiết</li>
+            <li><span class="st part">⚠️</span><strong>FR-02</strong> Upload ảnh/PDF SGK + vision LLM</li>
+            <li><span class="st part">⚠️</span><strong>FR-13</strong> Enforce safety gate — chặn export khi fail</li>
+          </ul>
+        </div>
+        <div class="grp"><div class="t">Frontend</div>
+          <ul class="files">
+            <li><code>Dashboard.jsx</code>, <code>Login.jsx</code>, <code>auth.jsx</code></li>
+            <li><code>LessonForm.jsx</code> — thêm 3 trường + upload (FR-01/02)</li>
+            <li><code>api.js</code>, <code>Nav.jsx</code>, <code>styles.css</code></li>
+          </ul>
+        </div>
+        <div class="grp"><div class="t">Tests</div>
+          <ul class="files">
+            <li><code>tests/test_api/</code> · <code>test_storage/</code> · <code>test_rag/</code></li>
+          </ul>
+        </div>
+        <div class="wow"><b>⭐ Điểm wow:</b> Export <strong>DOCX công thức đúng</strong> (H₂SO₄, x², Δ, √) + Live URL deploy.</div>
+      </div>
+    </div>
+
+  </div>
+
+  <h2>🗺️ Lộ trình GĐ 1 — 6 FR còn thiếu (PRD v1.3)</h2>
+  <div class="shared">
+    <table>
+      <thead><tr><th>#</th><th>FR</th><th>Tên</th><th>TT</th><th>Chủ trì</th><th>Phụ thuộc</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td><strong>FR-16</strong></td><td>Thư viện template CV 5512</td><td><span class="st todo">❌</span></td><td class="owner1">🔵 Bạn 1</td><td>Làm trước — FR-03 cần nó</td></tr>
+        <tr><td>2</td><td><strong>FR-01</strong></td><td>Form: bộ sách / tên bài / số tiết</td><td><span class="st part">⚠️</span></td><td class="owner2">🟡 Bạn 2</td><td>Đụng <code>schemas.py</code> → báo Bạn 1</td></tr>
+        <tr><td>3</td><td><strong>FR-02</strong></td><td>Upload ảnh/PDF SGK + vision</td><td><span class="st part">⚠️</span></td><td class="owner2">🟡 Bạn 2</td><td>Cần chốt model vision</td></tr>
+        <tr><td>4</td><td><strong>FR-18</strong></td><td>Nhận diện loại bài + xác nhận</td><td><span class="st todo">❌</span></td><td class="owner1">🔵 Bạn 1</td><td>Dùng nguồn từ FR-02</td></tr>
+        <tr><td>5</td><td><strong>FR-03</strong></td><td>Sinh giáo án điền vào template</td><td><span class="st part">⚠️</span></td><td class="owner1">🔵 Bạn 1</td><td>Sau FR-16</td></tr>
+        <tr><td>6</td><td><strong>FR-13</strong></td><td>Enforce safety gate (chặn export)</td><td><span class="st part">⚠️</span></td><td class="owner2">🟡 Bạn 2</td><td>Dùng loại bài từ FR-18</td></tr>
+      </tbody>
+    </table>
+    <p style="margin:12px 0 0; font-size:.88rem; color:var(--muted);">
+      Cân tải: <span class="owner1">🔵 3 FR</span> · <span class="owner2">🟡 3 FR</span>.
+      Điểm giao cần phối hợp: <strong>FR-18 → FR-13</strong> và <strong>FR-02 → FR-03</strong>.
+    </p>
+  </div>
+
+  <h2>🤝 Việc làm chung (chia đôi thời lượng)</h2>
+  <div class="shared">
+    <table>
+      <thead><tr><th>Việc</th><th>🔵 Bạn 1</th><th>🟡 Bạn 2</th></tr></thead>
+      <tbody>
+        <tr><td>Diễn tập demo 5 phút (≥ 2 lần trên deploy)</td><td>Lời thoại generate + review</td><td>Lời thoại form + export + câu chốt</td></tr>
+        <tr><td>Quay video demo ≤ 5 phút</td><td>Quay màn / thao tác</td><td>Dựng + lồng tiếng</td></tr>
+        <tr><td>Pitch deck <code>presentation/pitch_deck.pptx</code></td><td>Vấn đề + giải pháp + AI</td><td>Demo + kiến trúc + team</td></tr>
+        <tr><td>JOURNAL / WORKLOG / eval + <code>.ai-log/</code></td><td>Phần AI / agent</td><td>Phần API / deploy</td></tr>
+        <tr><td>"Đánh thức" backend trước demo 10 phút</td><td class="c">—</td><td class="c yes">✔</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>🚧 Quy ước tránh xung đột</h2>
+  <div class="shared">
+    <ol class="rules">
+      <li><strong>File dùng chung — sửa phải báo:</strong> <code>schemas.py</code>, <code>db_models.py</code>, <code>routes.py</code>, <code>docs/API.md</code>, <code>styles.css</code>, <code>config.py</code>.</li>
+      <li><strong>Ranh giới FE:</strong> Bạn 1 chỉ chạm <code>Editor.jsx</code> + <code>Checklist.jsx</code>; Bạn 2 giữ phần còn lại của <code>frontend/src/</code>.</li>
+      <li><strong>Ranh giới BE:</strong> Bạn 1 không sửa <code>src/api/</code> &amp; <code>src/storage/</code>; Bạn 2 không sửa <code>src/agents/</code> &amp; generator/checklist.</li>
+      <li><strong>FR-01 thêm trường</strong> → 1 PR riêng nhỏ chạm <code>schemas.py</code>, 2 người cùng review rồi mới làm tiếp.</li>
+    </ol>
+  </div>
+
+  <h2>✅ Định nghĩa "Hoàn thành" (DoD chung)</h2>
+  <div class="dod">
+    <span>Luồng 6 bước: template → form → SGK + nhận diện loại bài → generate → fail→pass + rà PTHH/an toàn → export DOCX</span>
+    <span>CI xanh (pytest + ruff)</span>
+    <span>Bài thí nghiệm thiếu safety bị chặn export (FR-13)</span>
+    <span>Bản nháp đầu ≤ 90s (US-01)</span>
+    <span>Live URL hoạt động</span>
+    <span>DEMO_MODE / mock fallback cứu demo khi API lỗi</span>
+    <span>Video + Pitch deck + README + diagram + journal/worklog</span>
+  </div>
+
+  <footer>
+    EduDraft AI · AI20K-Build-Cohort-2 / C2-App-019 · Căn cứ PRD v1.3 (2026-06-14) · Cập nhật 15/06/2026
+    <div class="legend"><i>🔵 Bạn 1 = Generate &amp; Review</i><i>🟡 Bạn 2 = Data, Export &amp; Deploy</i></div>
+  </footer>
+
+</div>
+</body>
+</html>
