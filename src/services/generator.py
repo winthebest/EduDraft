@@ -12,8 +12,10 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from src.models.schemas import LessonTemplate
 from src.services import mock_data
 from src.services.llm import LLMError, call_json
+from src.services.templates import get_template
 
 _SYSTEM = (
     "Bạn là trợ lý soạn giáo án cho giáo viên Hóa học THCS (lớp 8-9) tại Việt Nam. "
@@ -24,9 +26,19 @@ _SYSTEM = (
 )
 
 
+_TEXTBOOK_NAMES = {
+    "KNTT": "Kết nối tri thức với cuộc sống",
+    "CTST": "Chân trời sáng tạo",
+    "CanhDieu": "Cánh diều",
+}
+
+
 def _context_block(context: dict[str, Any], sources: list[dict[str, Any]] | None) -> str:
+    series = context.get("textbook_series", "")
     ctx_lines = [
-        f"- Tên bài: {context.get('title', '')}",
+        f"- Tên bài: {context.get('lesson_name') or context.get('title', '')}",
+        f"- Bộ sách: {_TEXTBOOK_NAMES.get(series, series)}",
+        f"- Số tiết: {context.get('num_periods', 1)}",
         f"- Khối lớp: {context.get('grade_level', '')}",
         f"- Thời lượng (phút): {context.get('duration_minutes', 45)}",
         f"- Chủ đề/Unit: {context.get('unit_topic', '')}",
@@ -48,17 +60,45 @@ def _context_block(context: dict[str, Any], sources: list[dict[str, Any]] | None
     return block
 
 
+def _template_block(template: LessonTemplate) -> str:
+    """Khối 'KHUNG GIÁO ÁN BẮT BUỘC' + exemplar (few-shot) cho prompt (FR-03)."""
+    schema = template.section_schema or {}
+    activities = (schema.get("tien_trinh") or {}).get("activities") or []
+    act_lines = "\n".join(
+        f"  {i + 1}. {a.get('label', a.get('key', ''))}" for i, a in enumerate(activities)
+    )
+    block = (
+        f"\n\nKHUNG GIÁO ÁN BẮT BUỘC — {template.name}:\n"
+        "- Mục tiêu PHẢI tách 3 phần: kiến thức, năng lực, phẩm chất.\n"
+        "- Tiến trình PHẢI gồm đúng các hoạt động sau (mỗi hoạt động có đủ "
+        "Mục tiêu / Nội dung / Sản phẩm / Tổ chức thực hiện):\n"
+        f"{act_lines}"
+    )
+    if template.exemplar:
+        block += (
+            "\n\nVÍ DỤ THAM KHẢO (chỉ học CẤU TRÚC và văn phong, TUYỆT ĐỐI KHÔNG "
+            "copy nội dung vào output):\n"
+            + json.dumps(template.exemplar, ensure_ascii=False)
+        )
+    return block
+
+
 def generate_core(
-    context: dict[str, Any], sources: list[dict[str, Any]] | None = None
+    context: dict[str, Any],
+    sources: list[dict[str, Any]] | None = None,
+    template: LessonTemplate | None = None,
 ) -> tuple[dict[str, Any], bool]:
+    template = template or get_template(context.get("template_id"))
     target = int(context.get("duration_minutes") or 45)
     prompt = (
         _context_block(context, sources)
-        + f"\n\nTạo phần LÕI giáo án. Trả JSON đúng các khóa sau:\n"
-        '{"lesson_overview": str, "objectives": [str], "key_concepts": [str], '
-        '"chemical_equations": [str], '
-        '"procedure": [{"phase": str, "duration_minutes": int, "teacher_activity": str, '
-        '"student_activity": str}], '
+        + _template_block(template)
+        + "\n\nTạo phần LÕI giáo án bám đúng khung trên. Trả JSON đúng các khóa sau:\n"
+        '{"lesson_overview": str, '
+        '"objectives": {"kien_thuc": [str], "nang_luc": [str], "pham_chat": [str]}, '
+        '"key_concepts": [str], "chemical_equations": [str], '
+        '"procedure": [{"phase": str, "duration_minutes": int, "muc_tieu": str, '
+        '"noi_dung": str, "san_pham": str, "to_chuc_thuc_hien": str}], '
         '"materials": [str], "safety_notes": [str], '
         '"differentiation": {"basic": str, "standard": str, "advanced": str}}\n'
         f"Yêu cầu: tổng duration_minutes của procedure ≈ {target} phút. "
@@ -68,7 +108,7 @@ def generate_core(
     try:
         return call_json(_SYSTEM, prompt), False
     except LLMError:
-        return mock_data.mock_core(context), True
+        return mock_data.mock_core(context, template), True
 
 
 def generate_materials(

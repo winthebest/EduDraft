@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from src.models.db_models import Document, Draft, LessonProject, User
@@ -12,10 +13,22 @@ def get_user_by_email(db: Session, email: str) -> User | None:
     return db.scalar(select(User).where(User.email == email))
 
 
-def get_user_by_token(db: Session, token: str) -> User | None:
-    if not token:
-        return None
-    return db.scalar(select(User).where(User.demo_token == token))
+def get_user_by_id(db: Session, user_id: int) -> User | None:
+    return db.get(User, user_id)
+
+
+def create_user(
+    db: Session,
+    *,
+    email: str,
+    display_name: str,
+    password_hash: str,
+) -> User:
+    user = User(email=email, display_name=display_name, password_hash=password_hash)
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
 
 
 # ---- projects ----
@@ -32,7 +45,8 @@ def list_projects(db: Session, owner_id: int) -> list[LessonProject]:
 def get_project(db: Session, project_id: int, owner_id: int) -> LessonProject | None:
     return db.scalar(
         select(LessonProject).where(
-            LessonProject.id == project_id, LessonProject.owner_id == owner_id
+            LessonProject.id == project_id,
+            LessonProject.owner_id == owner_id,
         )
     )
 
@@ -53,12 +67,25 @@ def update_project(db: Session, project: LessonProject, data: dict) -> LessonPro
     return project
 
 
+def delete_project(db: Session, project: LessonProject) -> None:
+    """Xóa project + cascade documents & drafts (quan hệ đã cấu hình cascade)."""
+    db.delete(project)
+    db.commit()
+
+
 # ---- documents ----
 def add_document(
-    db: Session, project_id: int, owner_id: int, filename: str, content: str
+    db: Session,
+    project_id: int,
+    owner_id: int,
+    filename: str,
+    content: str,
 ) -> Document:
     doc = Document(
-        project_id=project_id, owner_id=owner_id, filename=filename, content=content
+        project_id=project_id,
+        owner_id=owner_id,
+        filename=filename,
+        content=content,
     )
     db.add(doc)
     db.commit()
@@ -77,6 +104,18 @@ def get_draft(db: Session, project_id: int) -> Draft | None:
     return db.scalar(select(Draft).where(Draft.project_id == project_id))
 
 
+def _apply_draft_payload(
+    draft: Draft,
+    content_json: dict,
+    checklist_json: list,
+    source_chunks_json: list,
+) -> Draft:
+    draft.content_json = content_json
+    draft.checklist_json = checklist_json
+    draft.source_chunks_json = source_chunks_json
+    return draft
+
+
 def upsert_draft(
     db: Session,
     project_id: int,
@@ -85,12 +124,39 @@ def upsert_draft(
     source_chunks_json: list,
 ) -> Draft:
     draft = get_draft(db, project_id)
+
     if draft is None:
-        draft = Draft(project_id=project_id)
-        db.add(draft)
-    draft.content_json = content_json
-    draft.checklist_json = checklist_json
-    draft.source_chunks_json = source_chunks_json
+        draft = _apply_draft_payload(
+            Draft(project_id=project_id),
+            content_json,
+            checklist_json,
+            source_chunks_json,
+        )
+
+        try:
+            with db.begin_nested():
+                db.add(draft)
+                db.flush()
+        except IntegrityError:
+            draft = get_draft(db, project_id)
+
+            if draft is None:
+                raise
+
+            _apply_draft_payload(
+                draft,
+                content_json,
+                checklist_json,
+                source_chunks_json,
+            )
+    else:
+        _apply_draft_payload(
+            draft,
+            content_json,
+            checklist_json,
+            source_chunks_json,
+        )
+
     db.commit()
     db.refresh(draft)
     return draft

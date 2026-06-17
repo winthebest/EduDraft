@@ -1,21 +1,46 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api.js";
-import Icon from "../components/Icon.jsx";
 
-const STATUS_LABEL = {
-  draft: { text: "Bản nháp", cls: "badge-draft" },
-  reviewed: { text: "Đã duyệt", cls: "badge-reviewed" },
-  exported: { text: "Đã export", cls: "badge-exported" },
+const STATUS = {
+  draft: { label: "DRAFT", cls: "draft", tone: "blue" },
+  reviewed: { label: "APPROVED", cls: "approved", tone: "green" },
+  exported: { label: "EXPORTED", cls: "exported", tone: "purple" },
 };
 
+const PlusIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><path d="M12 8v8" /><path d="M8 12h8" /></svg>
+);
+const ClockIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></svg>
+);
+const DotsIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="5" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="12" cy="19" r="1" /></svg>
+);
+const CardGlyph = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 2h9l5 5v15H6Z" /><path d="M14 2v6h6" /></svg>
+);
+
+function StatCard({ tone, icon, label, value, hint, hintCls }) {
+  return (
+    <article className="stat-card">
+      <div className={`stat-iconbox ${tone}`}>{icon}</div>
+      <div>
+        <small>{label}</small>
+        <strong>{value}</strong>
+        <span className={hintCls || ""}>{hint}</span>
+      </div>
+    </article>
+  );
+}
+
 export default function Dashboard() {
+  const navigate = useNavigate();
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
   const [statusF, setStatusF] = useState("all");
-  const [gradeF, setGradeF] = useState("all");
 
   useEffect(() => {
     api
@@ -25,6 +50,16 @@ export default function Dashboard() {
       .finally(() => setLoading(false));
   }, []);
 
+  const stats = useMemo(
+    () => ({
+      total: projects.length,
+      draft: projects.filter((p) => p.status === "draft").length,
+      reviewed: projects.filter((p) => p.status === "reviewed").length,
+      exported: projects.filter((p) => p.status === "exported").length,
+    }),
+    [projects],
+  );
+
   const filtered = useMemo(() => {
     const term = q.trim().toLowerCase();
     return projects.filter((p) => {
@@ -33,109 +68,157 @@ export default function Dashboard() {
         p.title.toLowerCase().includes(term) ||
         (p.unit_topic || "").toLowerCase().includes(term);
       const matchStatus = statusF === "all" || p.status === statusF;
-      const matchGrade = gradeF === "all" || String(p.grade_level) === gradeF;
-      return matchQ && matchStatus && matchGrade;
+      return matchQ && matchStatus;
     });
-  }, [projects, q, statusF, gradeF]);
+  }, [projects, q, statusF]);
+
+  async function handleDelete(e, p) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!window.confirm(`Delete "${p.title}"? This cannot be undone.`)) return;
+    try {
+      await api.deleteProject(p.id);
+      setProjects((prev) => prev.filter((x) => x.id !== p.id));
+    } catch (err) {
+      setError(err.message);
+    }
+  }
 
   const hasProjects = projects.length > 0;
 
   return (
     <div>
-      <div className="page-head">
-        <div>
-          <h1>Lesson projects</h1>
-          <p className="muted">Quản lý và soạn nháp các bài giảng Hóa học của bạn.</p>
+      <div className="dash-hero">
+        <div className="dash-welcome">
+          <h1>Welcome back! 👋</h1>
+          <p>Here's what's happening with your projects today.</p>
         </div>
-        <Link to="/projects/new" className="btn btn-primary">
-          <Icon name="plus" /> Tạo bài mới
-        </Link>
+        <button className="dash-create-btn" onClick={() => navigate("/projects/new")}>
+          <PlusIcon /> Create New Project
+        </button>
       </div>
 
       {error && (
         <p className="banner warn-banner" role="alert">
-          <Icon name="warning" /> {error}
+          {error}
         </p>
       )}
 
-      {hasProjects && (
-        <div className="toolbar">
-          <div className="search">
-            <Icon name="search" />
+      <div className="stat-grid">
+        <StatCard tone="blue" icon={<CardGlyph />} label="Total Projects" value={stats.total} hint="Across all statuses" />
+        <StatCard tone="blue" icon={<CardGlyph />} label="Drafts" value={stats.draft} hint="Projects in progress" hintCls="link-blue" />
+        <StatCard
+          tone="green"
+          icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" /></svg>}
+          label="Approved"
+          value={stats.reviewed}
+          hint="Ready for use"
+          hintCls="link-green"
+        />
+        <StatCard
+          tone="purple"
+          icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4 9h16" /><path d="M9 14h6" /></svg>}
+          label="Exported"
+          value={stats.exported}
+          hint="Completed projects"
+        />
+      </div>
+
+      <div className="dash-section-head">
+        <h2>Recent Projects</h2>
+        <div className="dash-tools">
+          <label className="dash-search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
             <input
               type="search"
-              placeholder="Tìm theo tên hoặc chủ đề…"
+              placeholder="Search projects..."
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              aria-label="Tìm kiếm bài học"
+              aria-label="Search projects"
             />
+          </label>
+          <div className="dash-filter">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 3H2l8 9.5V20l4-2v-5.5L22 3Z" /></svg>
+            <select value={statusF} onChange={(e) => setStatusF(e.target.value)} aria-label="Filter by status">
+              <option value="all">All statuses</option>
+              <option value="draft">Draft</option>
+              <option value="reviewed">Approved</option>
+              <option value="exported">Exported</option>
+            </select>
           </div>
-          <select value={statusF} onChange={(e) => setStatusF(e.target.value)} aria-label="Lọc trạng thái">
-            <option value="all">Mọi trạng thái</option>
-            <option value="draft">Bản nháp</option>
-            <option value="reviewed">Đã duyệt</option>
-            <option value="exported">Đã export</option>
-          </select>
-          <select value={gradeF} onChange={(e) => setGradeF(e.target.value)} aria-label="Lọc khối lớp">
-            <option value="all">Mọi khối lớp</option>
-            <option value="8">Lớp 8</option>
-            <option value="9">Lớp 9</option>
-          </select>
-          <span className="count muted small">{filtered.length}/{projects.length} bài</span>
         </div>
-      )}
+      </div>
 
       {loading && (
-        <div className="grid" aria-hidden="true">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="card skeleton sk-card" />
+        <div className="proj-grid" aria-hidden="true">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="proj-card skeleton" style={{ minHeight: 184 }} />
           ))}
         </div>
       )}
 
       {!loading && !hasProjects && !error && (
-        <div className="card empty">
-          <Icon name="file" style={{ width: "2rem", height: "2rem" }} />
-          <p>Chưa có bài học nào. Hãy tạo bài đầu tiên.</p>
-          <Link to="/projects/new" className="btn btn-primary">
-            <Icon name="plus" /> Tạo bài mới
-          </Link>
+        <div className="dash-empty">
+          <p>No projects yet. Create your first lesson.</p>
+          <button className="dash-create-btn" onClick={() => navigate("/projects/new")}>
+            <PlusIcon /> Create New Project
+          </button>
         </div>
       )}
 
       {!loading && hasProjects && filtered.length === 0 && (
-        <div className="card empty">
-          <Icon name="search" style={{ width: "2rem", height: "2rem" }} />
-          <p>Không có bài nào khớp bộ lọc.</p>
+        <div className="dash-empty">
+          <p>No projects match your filters.</p>
         </div>
       )}
 
       {!loading && filtered.length > 0 && (
-        <div className="grid">
+        <div className="proj-grid">
           {filtered.map((p) => {
-            const st = STATUS_LABEL[p.status] || STATUS_LABEL.draft;
+            const st = STATUS[p.status] || STATUS.draft;
             return (
-              <Link to={`/projects/${p.id}`} key={p.id} className="card project-card">
-                <div className="card-top">
-                  <span className={`badge ${st.cls}`}>{st.text}</span>
-                  {p.has_draft && <span className="badge badge-has-draft">Có draft</span>}
+              <Link to={`/projects/${p.id}`} key={p.id} className="proj-card">
+                <button
+                  type="button"
+                  className="proj-menu"
+                  onClick={(e) => handleDelete(e, p)}
+                  aria-label={`Delete ${p.title}`}
+                  title="Delete project"
+                >
+                  <DotsIcon />
+                </button>
+                <div className="proj-main">
+                  <div className={`proj-iconbox ${st.tone}`}>
+                    <CardGlyph />
+                  </div>
+                  <div>
+                    <h3 className="proj-title">{p.title}</h3>
+                    <div className="proj-meta">
+                      {p.unit_topic || "Chemistry"} &nbsp;•&nbsp; Grade {p.grade_level}
+                    </div>
+                  </div>
                 </div>
-                <h3>{p.title}</h3>
-                <p className="project-meta">
-                  Lớp {p.grade_level} · {p.unit_topic || "—"}
-                </p>
-                <div className="project-foot">
-                  <span className="project-meta small">
-                    <Icon name="clock" /> {new Date(p.updated_at).toLocaleDateString("vi-VN")}
+                <span className={`proj-badge ${st.cls}`}>{st.label}</span>
+                <div className="proj-footer">
+                  <span className="proj-clock">
+                    <ClockIcon /> Updated {new Date(p.updated_at).toLocaleDateString("en-GB")}
                   </span>
-                  <span className="open-link">
-                    Mở <Icon name="chevronRight" />
-                  </span>
+                  <span className="proj-mini-avatar" aria-hidden="true" />
                 </div>
               </Link>
             );
           })}
         </div>
+      )}
+
+      {!loading && filtered.length > 0 && (
+        <nav className="dash-pagination" aria-label="Pagination">
+          <button className="page-btn muted" onClick={(e) => e.preventDefault()}>‹ Previous</button>
+          <button className="page-btn active">1</button>
+          <button className="page-btn" onClick={(e) => e.preventDefault()}>2</button>
+          <button className="page-btn" onClick={(e) => e.preventDefault()}>3</button>
+          <button className="page-btn muted" onClick={(e) => e.preventDefault()}>Next ›</button>
+        </nav>
       )}
     </div>
   );

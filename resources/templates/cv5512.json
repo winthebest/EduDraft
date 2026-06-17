@@ -1,0 +1,108 @@
+{
+  "id": "cv5512",
+  "name": "Khung CV 5512 (Phụ lục IV - Bộ GD&ĐT)",
+  "description": "Khung kế hoạch bài dạy theo Công văn 5512/BGDĐT-GDTrH (18/12/2020): Mục tiêu (kiến thức / năng lực / phẩm chất), Thiết bị dạy học và học liệu, Tiến trình dạy học gồm 4 hoạt động, mỗi hoạt động có Mục tiêu / Nội dung / Sản phẩm / Tổ chức thực hiện.",
+  "sections": [
+    "muc_tieu_kien_thuc",
+    "muc_tieu_nang_luc",
+    "muc_tieu_pham_chat",
+    "thiet_bi_hoc_lieu",
+    "hoat_dong_1_mo_dau",
+    "hoat_dong_2_hinh_thanh_kien_thuc",
+    "hoat_dong_3_luyen_tap",
+    "hoat_dong_4_van_dung"
+  ],
+  "section_schema": {
+    "muc_tieu": {
+      "label": "I. Mục tiêu",
+      "fields": [
+        { "key": "kien_thuc", "label": "1. Về kiến thức" },
+        { "key": "nang_luc", "label": "2. Về năng lực" },
+        { "key": "pham_chat", "label": "3. Về phẩm chất" }
+      ]
+    },
+    "thiet_bi_hoc_lieu": {
+      "label": "II. Thiết bị dạy học và học liệu"
+    },
+    "tien_trinh": {
+      "label": "III. Tiến trình dạy học",
+      "activities": [
+        { "key": "hoat_dong_1_mo_dau", "label": "Hoạt động 1: Xác định vấn đề / Mở đầu" },
+        { "key": "hoat_dong_2_hinh_thanh_kien_thuc", "label": "Hoạt động 2: Hình thành kiến thức mới" },
+        { "key": "hoat_dong_3_luyen_tap", "label": "Hoạt động 3: Luyện tập" },
+        { "key": "hoat_dong_4_van_dung", "label": "Hoạt động 4: Vận dụng" }
+      ],
+      "activity_fields": [
+        { "key": "muc_tieu", "label": "a) Mục tiêu" },
+        { "key": "noi_dung", "label": "b) Nội dung" },
+        { "key": "san_pham", "label": "c) Sản phẩm" },
+        { "key": "to_chuc_thuc_hien", "label": "d) Tổ chức thực hiện" }
+      ]
+    }
+  },
+  "exemplar": [
+    {
+      "_meta": "Ví dụ tham khảo cấu trúc CV 5512 — giáo án Hóa lớp 10 (đã ẩn danh). CHỈ học cấu trúc & văn phong, KHÔNG copy nội dung vào output.",
+      "lesson_type": "ly_thuyet",
+      "lesson_overview": "Bài 'Liên kết ion' giúp học sinh hiểu khái niệm, sự hình thành liên kết ion và cấu tạo tinh thể ion qua quan sát mô hình và thảo luận nhóm.",
+      "objectives": {
+        "kien_thuc": [
+          "Trình bày được khái niệm và sự hình thành liên kết ion (ví dụ tuân theo quy tắc octet).",
+          "Nêu được cấu tạo tinh thể NaCl và giải thích vì sao hợp chất ion thường ở thể rắn."
+        ],
+        "nang_luc": [
+          "Năng lực tự chủ và tự học: chủ động tìm hiểu loại liên kết giữa kim loại và phi kim điển hình.",
+          "Năng lực giải quyết vấn đề và sáng tạo: vận dụng kiến thức giải thích hiện tượng và bài tập.",
+          "Năng lực giao tiếp và hợp tác: trình bày ý kiến và làm việc nhóm hiệu quả."
+        ],
+        "pham_chat": [
+          "Trung thực: ngay thẳng trong kết quả làm việc nhóm.",
+          "Trách nhiệm: hoàn thành tốt nhiệm vụ được phân công."
+        ]
+      },
+      "key_concepts": ["Liên kết ion", "Lực hút tĩnh điện", "Quy tắc octet", "Tinh thể ion", "Cation - Anion"],
+      "chemical_equations": ["Na → Na⁺ + 1e", "Cl + 1e → Cl⁻", "Na⁺ + Cl⁻ → NaCl", "Ca → Ca²⁺ + 2e", "O + 2e → O²⁻", "Ca²⁺ + O²⁻ → CaO"],
+      "procedure": [
+        {
+          "phase": "Hoạt động 1: Mở đầu",
+          "duration_minutes": 5,
+          "muc_tieu": "Kích thích hứng thú, tạo tâm thế sẵn sàng tiếp cận bài học.",
+          "noi_dung": "Quan sát sơ đồ chuyển dịch electron khi hình thành liên kết giữa Na và Cl; chọn phát biểu đúng.",
+          "san_pham": "HS xác định: nguyên tử Na nhường, nguyên tử Cl nhận electron để trở thành các ion.",
+          "to_chuc_thuc_hien": "GV chuyển giao nhiệm vụ (xem hình) → HS thực hiện → báo cáo, thảo luận → GV kết luận, chốt đáp án."
+        },
+        {
+          "phase": "Hoạt động 2: Hình thành kiến thức mới",
+          "duration_minutes": 25,
+          "muc_tieu": "HS trình bày khái niệm, sự hình thành liên kết ion và cấu tạo tinh thể ion.",
+          "noi_dung": "Đàm thoại gợi mở + thảo luận nhóm: khái niệm liên kết ion, ví dụ NaCl, sự hình thành CaO, mô hình tinh thể NaCl, đặc điểm hợp chất ion.",
+          "san_pham": "Liên kết ion hình thành bởi lực hút tĩnh điện giữa ion trái dấu; tinh thể ion tạo bởi cation và anion; hợp chất ion ở thể rắn, bền.",
+          "to_chuc_thuc_hien": "GV giao nhiệm vụ đọc SGK + phiếu học tập → HS làm việc nhóm (5 phút) → đại diện nhóm trình bày → GV nhận xét, chốt kiến thức."
+        },
+        {
+          "phase": "Hoạt động 3: Luyện tập",
+          "duration_minutes": 10,
+          "muc_tieu": "Củng cố, hệ thống hóa kiến thức đã học trong bài.",
+          "noi_dung": "HS tự tổng kết kiến thức; viết công thức hợp chất ion từ các ion cho trước; phân biệt chất có liên kết ion.",
+          "san_pham": "HS hệ thống hóa kiến thức và hoàn thành bài tập vận dụng.",
+          "to_chuc_thuc_hien": "GV vấn đáp dẫn dắt HS tổng kết → HS làm bài tập → GV chữa, nhận xét."
+        },
+        {
+          "phase": "Hoạt động 4: Vận dụng",
+          "duration_minutes": 5,
+          "muc_tieu": "Vận dụng kiến thức giải quyết vấn đề thực tiễn.",
+          "noi_dung": "HS thực hiện nhiệm vụ nuôi tinh thể NaCl tại nhà và liên hệ thực tế hợp chất ion.",
+          "san_pham": "Sản phẩm/báo cáo nuôi tinh thể NaCl và giải thích hiện tượng.",
+          "to_chuc_thuc_hien": "GV giao nhiệm vụ ngoài lớp → HS thực hiện và nộp báo cáo vào thời điểm phù hợp."
+        }
+      ],
+      "materials": ["Kế hoạch dạy học", "Bài giảng PowerPoint", "Mô hình lắp ráp tinh thể NaCl", "Sách giáo khoa"],
+      "safety_notes": [],
+      "differentiation": {
+        "basic": "Hoàn thành phiếu học tập theo gợi ý từng bước, xác định ion và công thức đơn giản.",
+        "standard": "Tự viết quá trình hình thành ion và công thức hợp chất ion.",
+        "advanced": "Giải thích vì sao hợp chất ion bền, ở thể rắn; mở rộng với ion đa nguyên tử."
+      }
+    }
+  ]
+}

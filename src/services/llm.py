@@ -22,15 +22,19 @@ def llm_available() -> bool:
     return get_settings().llm_available
 
 
-def get_llm():
-    """Khởi tạo ChatOpenAI (lazy import để test không cần network)."""
+def get_llm(temperature: float | None = None):
+    """Khởi tạo ChatOpenAI (lazy import để test không cần network).
+
+    ``temperature`` ghi đè cấu hình mặc định — dùng cho tác vụ cần tất định
+    (vd phân loại loại bài FR-18 nên đặt ≈ 0).
+    """
     from langchain_openai import ChatOpenAI
 
     s = get_settings()
     kwargs: dict = {
         "model": s.resolved_model,
         "api_key": s.openai_api_key,
-        "temperature": s.llm_temperature,
+        "temperature": s.llm_temperature if temperature is None else temperature,
         "timeout": s.llm_timeout_seconds,
         "max_retries": 0,  # tự quản lý retry ở call_json
     }
@@ -56,7 +60,53 @@ def _extract_json(text: str) -> dict:
     raise LLMError("Không tìm thấy JSON hợp lệ trong output LLM")
 
 
-def call_json(system_prompt: str, user_prompt: str, max_retries: int = 1) -> dict:
+def call_vision(prompt: str, images_b64: list[str], system: str | None = None) -> str:
+    """Gọi model vision (FR-02 OCR). Trả text thuần (không ép JSON).
+
+    Dùng VISION_MODEL (mặc định gpt-4o) — gpt-4o-mini không đủ cho SGK scan.
+    Raise LLMError nếu không có key thật.
+    """
+    if not llm_available():
+        raise LLMError("Chưa cấu hình OPENAI_API_KEY thật — không OCR được.")
+
+    from langchain_core.messages import HumanMessage, SystemMessage
+    from langchain_openai import ChatOpenAI
+
+    s = get_settings()
+    kwargs: dict = {
+        "model": s.vision_model,
+        "api_key": s.openai_api_key,
+        "temperature": 0,  # OCR cần ổn định
+        "timeout": s.llm_timeout_seconds,
+        "max_retries": 0,
+    }
+    if s.openai_base_url.strip():
+        kwargs["base_url"] = s.openai_base_url.strip()
+    llm = ChatOpenAI(**kwargs)
+
+    content: list[dict] = [{"type": "text", "text": prompt}]
+    for b64 in images_b64:
+        content.append(
+            {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64}"}}
+        )
+    messages = []
+    if system:
+        messages.append(SystemMessage(content=system))
+    messages.append(HumanMessage(content=content))
+
+    try:
+        resp = llm.invoke(messages)
+    except Exception as exc:  # noqa: BLE001 - gom lỗi để caller fallback
+        raise LLMError(f"Gọi vision thất bại: {exc}") from exc
+    return resp.content if isinstance(resp.content, str) else str(resp.content)
+
+
+def call_json(
+    system_prompt: str,
+    user_prompt: str,
+    max_retries: int = 1,
+    temperature: float | None = None,
+) -> dict:
     """Gọi LLM, ép JSON object. Retry tối đa `max_retries` lần khi lỗi.
 
     Raise LLMError nếu không có key thật hoặc thất bại sau khi retry.
@@ -66,7 +116,7 @@ def call_json(system_prompt: str, user_prompt: str, max_retries: int = 1) -> dic
 
     from langchain_core.messages import HumanMessage, SystemMessage
 
-    llm = get_llm()
+    llm = get_llm(temperature=temperature)
     messages = [SystemMessage(content=system_prompt), HumanMessage(content=user_prompt)]
 
     last_err: Exception | None = None

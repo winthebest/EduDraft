@@ -31,11 +31,13 @@ def validate_node(state: GenState) -> dict[str, Any]:
 
 
 def retrieve_node(state: GenState) -> dict[str, Any]:
-    """Chunk tài liệu nguồn + keyword retrieval top-k (chỉ chạy khi có document)."""
+    """Đưa text tài liệu nguồn thẳng vào prompt (direct-injection, không RAG).
+
+    Đủ cho 1 bài SGK ngắn. Nếu sau này cần bám tài liệu lớn/nhiều thì đổi sang
+    ``retrieval.retrieve_documents`` (RAG ngữ nghĩa qua ChromaDB).
+    """
     documents = state.get("documents", []) or []
-    chunks = retrieval.chunk_documents(documents)
-    query = retrieval.build_query(state.get("context", {}))
-    sources = retrieval.retrieve(chunks, query, top_k=4)
+    sources = retrieval.documents_as_sources(documents)
     return {"sources": sources}
 
 

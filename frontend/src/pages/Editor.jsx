@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api.js";
 import Checklist from "../components/Checklist.jsx";
@@ -10,15 +10,26 @@ const arrToLines = (a) => (Array.isArray(a) ? a.join("\n") : "");
 // Module phức tạp chỉnh qua JSON textarea (editor đơn giản — mục 6.7).
 const JSON_FIELDS = ["worksheet", "quiz", "answer_key"];
 
+const LESSON_TYPE_LABEL = {
+  ly_thuyet: "Lý thuyết",
+  thuc_hanh: "Thực hành / thí nghiệm",
+  luyen_tap: "Luyện tập",
+  on_tap: "Ôn tập",
+};
+
 export default function Editor() {
   const { id } = useParams();
   const [params] = useSearchParams();
+  const generateInFlight = useRef(false);
   const [project, setProject] = useState(null);
   const [draft, setDraft] = useState(null);
   const [checklist, setChecklist] = useState([]);
   const [sources, setSources] = useState([]);
   const [warnings, setWarnings] = useState([]);
   const [usedMock, setUsedMock] = useState(false);
+  // FR-18: đề xuất loại bài cần giáo viên xác nhận trước khi sinh nháp.
+  const [classifyResult, setClassifyResult] = useState(null);
+  const [chosenType, setChosenType] = useState("");
   const [jsonText, setJsonText] = useState({});
   const [jsonErr, setJsonErr] = useState({});
   const [status, setStatus] = useState("draft");
@@ -33,6 +44,8 @@ export default function Editor() {
   }, []);
 
   const generate = useCallback(async () => {
+    if (generateInFlight.current) return;
+    generateInFlight.current = true;
     setBusy("generate");
     setError("");
     setMsg("");
@@ -48,6 +61,7 @@ export default function Editor() {
     } catch (e) {
       setError(e.message);
     } finally {
+      generateInFlight.current = false;
       setBusy("");
     }
   }, [id, syncJsonText]);
@@ -65,7 +79,17 @@ export default function Editor() {
           setSources(d.source_chunks);
           syncJsonText(d.draft);
         } catch {
-          if (params.get("generate") === "1") await generate();
+          // Chưa có draft. Nếu đến từ form (?generate=1): FR-18 đề xuất loại bài
+          // để giáo viên xác nhận TRƯỚC khi sinh; classify lỗi -> sinh luôn.
+          if (params.get("generate") === "1") {
+            try {
+              const c = await api.classify(id);
+              setClassifyResult(c);
+              setChosenType(c.lesson_type);
+            } catch {
+              await generate();
+            }
+          }
         }
       } catch (e) {
         setError(e.message);
@@ -73,6 +97,20 @@ export default function Editor() {
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+
+  // FR-18: lưu loại bài giáo viên đã xác nhận (nếu đổi) rồi mới sinh nháp.
+  async function confirmAndGenerate() {
+    if (chosenType && project && chosenType !== project.lesson_type) {
+      try {
+        await api.updateProject(id, { lesson_type: chosenType });
+        setProject((p) => ({ ...p, lesson_type: chosenType }));
+      } catch (e) {
+        setError(e.message);
+      }
+    }
+    setClassifyResult(null);
+    await generate();
+  }
 
   const setField = (k, v) => setDraft((d) => ({ ...d, [k]: v }));
 
@@ -188,7 +226,42 @@ export default function Editor() {
         <span>Nội dung thí nghiệm, hóa chất, phương trình và đáp án cần giáo viên kiểm tra trước khi dùng.</span>
       </p>
 
-      {!draft ? (
+      {!draft && classifyResult ? (
+        <div className="card">
+          <h3>
+            <Icon name="sparkles" /> AI nhận diện loại bài
+          </h3>
+          <p>
+            AI nhận định đây là bài <b>{LESSON_TYPE_LABEL[classifyResult.lesson_type]}</b> (độ tin cậy{" "}
+            {Math.round((classifyResult.confidence || 0) * 100)}%).
+          </p>
+          {classifyResult.reason && <p className="muted small">{classifyResult.reason}</p>}
+          {classifyResult.used_mock && (
+            <p className="muted small">
+              <Icon name="warning" /> Đề xuất bằng quy tắc từ khóa (chưa có API key thật).
+            </p>
+          )}
+          <label htmlFor="ltype-confirm" className="small">
+            Xác nhận / đổi loại bài trước khi sinh:
+          </label>
+          <select id="ltype-confirm" value={chosenType} onChange={(e) => setChosenType(e.target.value)}>
+            <option value="ly_thuyet">Lý thuyết</option>
+            <option value="thuc_hanh">Thực hành / thí nghiệm</option>
+          </select>
+          <div className="side-actions" style={{ marginTop: "0.75rem" }}>
+            <button className="btn btn-primary" onClick={confirmAndGenerate} disabled={busy === "generate"}>
+              {busy === "generate" ? <Icon name="clock" className="spin" /> : <Icon name="sparkles" />}
+              {busy === "generate" ? "Đang sinh…" : "Xác nhận & sinh nháp"}
+            </button>
+          </div>
+          {chosenType === "thuc_hanh" && (
+            <p className="banner warn-banner small" style={{ marginTop: "0.75rem" }}>
+              <Icon name="shield" />
+              <span>Bài thực hành sẽ bắt buộc có lưu ý an toàn khi sinh nháp.</span>
+            </p>
+          )}
+        </div>
+      ) : !draft ? (
         <div className="card empty">
           <Icon name="sparkles" style={{ width: "2rem", height: "2rem" }} />
           <p>Chưa có bản nháp. Bấm “Sinh nháp” để tạo.</p>
@@ -200,8 +273,8 @@ export default function Editor() {
               <textarea rows={3} value={draft.lesson_overview || ""} onChange={(e) => setField("lesson_overview", e.target.value)} />
             </Field>
 
-            <Field icon="check" label="Mục tiêu (mỗi dòng 1)">
-              <textarea rows={4} value={arrToLines(draft.objectives)} onChange={(e) => setField("objectives", linesToArr(e.target.value))} />
+            <Field icon="check" label="Mục tiêu (CV 5512 — mỗi dòng 1)">
+              <ObjectivesEditor value={draft.objectives} onChange={(v) => setField("objectives", v)} />
             </Field>
 
             <Field icon="bulb" label="Kiến thức trọng tâm (mỗi dòng 1)">
@@ -315,6 +388,37 @@ function Field({ icon, label, children }) {
   );
 }
 
+// CV 5512: mục tiêu tách 3 phần. Chấp nhận cả shape cũ (list) lẫn mới (dict).
+const OBJ_PARTS = [
+  ["kien_thuc", "1. Về kiến thức"],
+  ["nang_luc", "2. Về năng lực"],
+  ["pham_chat", "3. Về phẩm chất"],
+];
+
+function ObjectivesEditor({ value, onChange }) {
+  const obj = Array.isArray(value)
+    ? { kien_thuc: value, nang_luc: [], pham_chat: [] }
+    : value || {};
+  const setPart = (k) => (e) => onChange({ ...obj, [k]: linesToArr(e.target.value) });
+  return (
+    <div className="diff">
+      {OBJ_PARTS.map(([k, label]) => (
+        <div key={k}>
+          <label className="small">{label}</label>
+          <textarea rows={3} value={arrToLines(obj[k])} onChange={setPart(k)} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const PROC_PARTS = [
+  ["muc_tieu", "a) Mục tiêu"],
+  ["noi_dung", "b) Nội dung"],
+  ["san_pham", "c) Sản phẩm"],
+  ["to_chuc_thuc_hien", "d) Tổ chức thực hiện"],
+];
+
 function ProcedureEditor({ value, onChange }) {
   const update = (i, k, v) => {
     const next = value.map((s, idx) => (idx === i ? { ...s, [k]: v } : s));
@@ -322,26 +426,37 @@ function ProcedureEditor({ value, onChange }) {
   };
   const remove = (i) => onChange(value.filter((_, idx) => idx !== i));
   const add = () =>
-    onChange([...value, { phase: "", duration_minutes: 0, teacher_activity: "", student_activity: "" }]);
+    onChange([
+      ...value,
+      { phase: "", duration_minutes: 0, muc_tieu: "", noi_dung: "", san_pham: "", to_chuc_thuc_hien: "" },
+    ]);
 
   return (
     <div className="proc">
       {value.map((s, i) => (
         <div key={i} className="proc-row">
           <div className="proc-head">
-            <input className="proc-phase" value={s.phase || ""} placeholder="Giai đoạn" onChange={(e) => update(i, "phase", e.target.value)} />
+            <input className="proc-phase" value={s.phase || ""} placeholder="Tên hoạt động" onChange={(e) => update(i, "phase", e.target.value)} />
             <input className="proc-dur" type="number" value={s.duration_minutes || 0} onChange={(e) => update(i, "duration_minutes", Number(e.target.value))} aria-label="Số phút" />
             <span className="proc-unit">phút</span>
-            <button type="button" className="btn btn-sm btn-ghost" onClick={() => remove(i)} aria-label="Xóa bước">
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => remove(i)} aria-label="Xóa hoạt động">
               <Icon name="trash" />
             </button>
           </div>
-          <textarea rows={2} placeholder="Hoạt động GV" value={s.teacher_activity || ""} onChange={(e) => update(i, "teacher_activity", e.target.value)} aria-label="Hoạt động giáo viên" />
-          <textarea rows={2} placeholder="Hoạt động HS" value={s.student_activity || ""} onChange={(e) => update(i, "student_activity", e.target.value)} aria-label="Hoạt động học sinh" />
+          {PROC_PARTS.map(([k, label]) => (
+            <textarea
+              key={k}
+              rows={2}
+              placeholder={label}
+              value={s[k] || ""}
+              onChange={(e) => update(i, k, e.target.value)}
+              aria-label={label}
+            />
+          ))}
         </div>
       ))}
       <button type="button" className="btn btn-sm" onClick={add}>
-        <Icon name="plus" /> Thêm bước
+        <Icon name="plus" /> Thêm hoạt động
       </button>
     </div>
   );

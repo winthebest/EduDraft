@@ -1,4 +1,7 @@
 """Unit test cho services: chem subscript, retrieval, checklist, export."""
+from pathlib import Path
+
+from src.rag.schemas import SearchResult
 from src.services import retrieval
 from src.services.checklist import run_checklist, total_duration
 from src.services.chem import formula_runs, to_unicode_subscript
@@ -22,15 +25,55 @@ def test_formula_runs_marks_subscript():
 
 
 # ---- retrieval ----
-def test_chunk_and_retrieve():
+def test_chunk_and_retrieve(monkeypatch):
     docs = [
         {"id": 1, "filename": "a.md", "content": "# Axit\nAxit làm quỳ tím hóa đỏ.\n\n# Bazơ\nBazơ làm quỳ tím hóa xanh."}
     ]
     chunks = retrieval.chunk_documents(docs)
     assert len(chunks) == 2
+
+    def fake_retrieve_from_chunks(chunks, query, *, top_k):
+        assert top_k == 1
+        assert "axit" in query.lower()
+        return [
+            SearchResult(
+                text=chunks[0]["text"],
+                score=0.9,
+                doc_id=chunks[0]["doc_id"],
+                filename=chunks[0]["filename"],
+                heading=chunks[0]["heading"],
+            )
+        ]
+
+    monkeypatch.setattr(retrieval.rag_retriever, "retrieve_from_chunks", fake_retrieve_from_chunks)
     hits = retrieval.retrieve(chunks, "axit quỳ tím", top_k=1)
     assert len(hits) == 1
     assert "xit" in hits[0]["text"].lower() or "axit" in hits[0]["heading"].lower()
+
+
+def test_load_source_documents_reads_markdown_files(tmp_path):
+    source_dir = tmp_path / "sources"
+    source_dir.mkdir()
+    (source_dir / "b.md").write_text("# B\nNoi dung B", encoding="utf-8")
+    (source_dir / "a.md").write_text("# A\nNoi dung A", encoding="utf-8")
+    (source_dir / "skip.txt").write_text("ignore", encoding="utf-8")
+
+    docs = retrieval.load_source_documents(source_dir, project_id=7)
+
+    assert [d["filename"] for d in docs] == ["a.md", "b.md"]
+    assert docs[0]["project_id"] == 7
+    assert docs[0]["content"].startswith("# A")
+
+
+def test_load_sample_sources_as_documents():
+    root = Path(__file__).resolve().parents[2]
+    source_dir = root / "sample_data" / "projects" / "bai_phan_ung_hoa_hoc" / "sources"
+
+    docs = retrieval.load_source_documents(source_dir)
+
+    assert len(docs) >= 2
+    assert all(d["filename"].endswith(".md") for d in docs)
+    assert all(d["content"].lstrip().startswith("#") for d in docs)
 
 
 # ---- checklist ----

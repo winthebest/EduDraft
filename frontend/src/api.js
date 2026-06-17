@@ -40,17 +40,51 @@ async function request(path, { method = "GET", body, auth = true } = {}) {
 }
 
 export const api = {
+  register: (email, password, displayName) =>
+    request("/api/v1/auth/register", {
+      method: "POST",
+      body: { email, password, display_name: displayName },
+      auth: false,
+    }),
   login: (email, password) =>
     request("/api/v1/auth/login", { method: "POST", body: { email, password }, auth: false }),
   logout: () => request("/api/v1/auth/logout", { method: "POST" }),
+
+  listTemplates: () => request("/api/v1/templates"),
 
   listProjects: () => request("/api/v1/projects"),
   createProject: (data) => request("/api/v1/projects", { method: "POST", body: data }),
   getProject: (id) => request(`/api/v1/projects/${id}`),
   updateProject: (id, data) => request(`/api/v1/projects/${id}`, { method: "PUT", body: data }),
+  deleteProject: (id) => request(`/api/v1/projects/${id}`, { method: "DELETE" }),
 
   addDocument: (id, doc) =>
     request(`/api/v1/projects/${id}/documents`, { method: "POST", body: doc }),
+
+  // FR-02: upload PDF nguồn -> backend trích text (chưa lưu, giáo viên rà rồi mới lưu).
+  async extractPdf(file) {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch(`${BASE}/api/v1/documents/extract-pdf`, {
+      method: "POST",
+      headers: authHeader(), // KHÔNG set Content-Type để browser tự thêm boundary
+      body: form,
+    });
+    if (!res.ok) {
+      if (res.status === 401) handleUnauthorized();
+      let detail = `${res.status}`;
+      try {
+        detail = (await res.json()).detail || detail;
+      } catch {
+        /* ignore */
+      }
+      throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+    }
+    return res.json();
+  },
+
+  // FR-18: đề xuất loại bài (lý thuyết / thực hành) từ thông tin bài + nguồn.
+  classify: (id) => request(`/api/v1/projects/${id}/classify`, { method: "POST" }),
 
   generate: (id) => request(`/api/v1/projects/${id}/generate`, { method: "POST" }),
   getDraft: (id) => request(`/api/v1/projects/${id}/draft`),

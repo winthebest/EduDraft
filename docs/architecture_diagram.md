@@ -1,38 +1,27 @@
-# Architecture Diagram
+# Architecture Diagram — EduDraft AI
 
-## System Overview
+> 📌 Tài liệu kiến trúc đầy đủ (mô tả components, design decisions, security, deployment)
+> được hợp nhất tại **[`../ARCHITECTURE.md`](../ARCHITECTURE.md)**. File này giữ ở đúng
+> deliverable path `/docs/architecture_diagram.md` và tóm tắt 2 sơ đồ chính.
 
-```mermaid
-graph TB
-    User([User]) --> UI[Frontend<br/>React/Next.js]
-    UI -->|REST API| API[FastAPI Backend]
-    API --> Agent[LangGraph Agent]
-    Agent --> LLM[LLM Service<br/>GPT-4o / Gemini]
-    Agent --> Tools[Agent Tools]
-    Tools --> DB[(Database)]
-    Agent --> VS[Vector Store<br/>ChromaDB]
-```
+## 1. Components
 
-## Agent Flow
+![Components](diagrams/01-components.png)
 
-```mermaid
-graph LR
-    START((Start)) --> Input[Parse Input]
-    Input --> Analyze[Analyze Query]
-    Analyze --> Decide{Need Tool?}
-    Decide -->|Yes| CallTool[Call Tool]
-    CallTool --> Analyze
-    Decide -->|No| Generate[Generate Response]
-    Generate --> END((End))
-```
+Nguồn Mermaid: [`diagrams/01-components.mmd`](diagrams/01-components.mmd)
 
-## Component Details
+## 2. Data Flow
 
-| Component | Technology | Purpose |
-|-----------|-----------|---------|
-| Frontend | React/Next.js | User interface |
-| Backend | FastAPI | API server |
-| Agent | LangGraph | AI agent orchestration |
-| LLM | OpenAI/Gemini | Language model |
-| Database | PostgreSQL/SQLite | Data persistence |
-| Vector Store | ChromaDB | RAG / embeddings |
+![Data flow](diagrams/02-dataflow.png)
+
+Nguồn Mermaid: [`diagrams/02-dataflow.mmd`](diagrams/02-dataflow.mmd)
+
+## 3. Agent Graph (LangGraph) & Deployment
+
+| Agent graph | Deployment |
+|-------------|------------|
+| ![Agent graph](diagrams/03-agent-graph.png) | ![Deployment](diagrams/04-deployment.png) |
+
+---
+
+Chi tiết: [`../ARCHITECTURE.md`](../ARCHITECTURE.md) · API: [`API.md`](API.md) · RAG: [`RAG.md`](RAG.md)

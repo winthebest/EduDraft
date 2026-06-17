@@ -19,6 +19,12 @@ class LoginRequest(BaseModel):
     password: str = Field(..., min_length=1, max_length=255)
 
 
+class RegisterRequest(BaseModel):
+    email: str = Field(..., min_length=3, max_length=255)
+    password: str = Field(..., min_length=6, max_length=255)
+    display_name: str = Field("", max_length=255)
+
+
 class UserOut(BaseModel):
     id: int
     email: str
@@ -27,6 +33,7 @@ class UserOut(BaseModel):
 
 class LoginResponse(BaseModel):
     token: str
+    token_type: str = "bearer"
     user: UserOut
 
 
@@ -37,6 +44,8 @@ class LoginResponse(BaseModel):
 LessonType = Literal["ly_thuyet", "luyen_tap", "thuc_hanh", "on_tap"]
 StudentLevel = Literal["basic", "mixed", "advanced"]
 ProjectStatus = Literal["draft", "reviewed", "exported"]
+# FR-01: bộ sách giáo khoa — Kết nối tri thức / Chân trời sáng tạo / Cánh diều
+TextbookSeries = Literal["KNTT", "CTST", "CanhDieu"]
 
 
 class ClassroomContext(BaseModel):
@@ -57,6 +66,10 @@ class ProjectCreate(BaseModel):
     grade_level: int = Field(default=8, ge=1, le=12)
     duration_minutes: int = Field(default=45, ge=5, le=180)
     unit_topic: str = ""
+    textbook_series: TextbookSeries = "KNTT"
+    lesson_name: str = ""
+    num_periods: int = Field(default=1, ge=1, le=20)
+    template_id: str = "cv5512"
     objectives: list[str] = Field(default_factory=list)
     key_concepts: list[str] = Field(default_factory=list)
     lesson_type: LessonType = "ly_thuyet"
@@ -77,6 +90,10 @@ class ProjectUpdate(BaseModel):
     grade_level: int | None = Field(default=None, ge=1, le=12)
     duration_minutes: int | None = Field(default=None, ge=5, le=180)
     unit_topic: str | None = None
+    textbook_series: TextbookSeries | None = None
+    lesson_name: str | None = None
+    num_periods: int | None = Field(default=None, ge=1, le=20)
+    template_id: str | None = None
     objectives: list[str] | None = None
     key_concepts: list[str] | None = None
     lesson_type: LessonType | None = None
@@ -98,6 +115,10 @@ class ProjectOut(BaseModel):
     grade_level: int
     duration_minutes: int
     unit_topic: str
+    textbook_series: str = "KNTT"
+    lesson_name: str = ""
+    num_periods: int = 1
+    template_id: str = "cv5512"
     objectives: list[str]
     key_concepts: list[str]
     lesson_type: str
@@ -110,6 +131,29 @@ class ProjectOut(BaseModel):
     has_draft: bool = False
     created_at: datetime
     updated_at: datetime
+
+
+# --------------------------------------------------------------------------- #
+# Lesson template (FR-16 — thư viện khung giáo án CV 5512)
+# --------------------------------------------------------------------------- #
+
+
+class LessonTemplate(BaseModel):
+    """Khung giáo án (CV 5512 hoặc template trường).
+
+    - ``sections``: danh sách khóa mục bắt buộc — FR-03 ép output bám theo.
+    - ``section_schema``: cấu trúc đầy đủ (mục tiêu 3 phần, 4 hoạt động a/b/c/d).
+    - ``exemplar``: 1 giáo án mẫu hoàn chỉnh dùng làm few-shot cho FR-03 (có thể None).
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    id: str
+    name: str
+    description: str = ""
+    sections: list[str] = Field(default_factory=list)
+    section_schema: dict[str, Any] | None = None
+    exemplar: dict[str, Any] | list[Any] | None = None
 
 
 # --------------------------------------------------------------------------- #
@@ -132,6 +176,25 @@ class DocumentOut(BaseModel):
     created_at: datetime
 
 
+class PdfExtractOut(BaseModel):
+    """FR-02 — kết quả trích text PDF (chưa lưu; giáo viên rà rồi mới lưu nguồn)."""
+
+    filename: str
+    text: str
+    num_pages: int
+    low_confidence: bool
+    used_ocr: bool = False
+
+
+class ClassifyOut(BaseModel):
+    """FR-18 — đề xuất loại bài (giáo viên xác nhận trước khi generate)."""
+
+    lesson_type: Literal["ly_thuyet", "thuc_hanh"]
+    confidence: float
+    reason: str
+    used_mock: bool
+
+
 class SourceChunk(BaseModel):
     doc_id: int | None = None
     filename: str = ""
@@ -146,10 +209,30 @@ class SourceChunk(BaseModel):
 
 
 class ProcedureStep(BaseModel):
+    """1 hoạt động theo CV 5512: giữ phase + thời lượng, kèm 4 mục a/b/c/d.
+
+    ``extra="allow"`` để draft shape cũ (teacher_activity/student_activity) không
+    vỡ khi đọc lại từ DB.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
     phase: str = ""
     duration_minutes: int = 0
-    teacher_activity: str = ""
-    student_activity: str = ""
+    muc_tieu: str = ""            # a) Mục tiêu
+    noi_dung: str = ""           # b) Nội dung
+    san_pham: str = ""           # c) Sản phẩm
+    to_chuc_thuc_hien: str = ""  # d) Tổ chức thực hiện
+
+
+class LessonObjectives(BaseModel):
+    """Mục tiêu CV 5512 — tách 3 phần (kiến thức / năng lực / phẩm chất)."""
+
+    model_config = ConfigDict(extra="allow")
+
+    kien_thuc: list[str] = Field(default_factory=list)
+    nang_luc: list[str] = Field(default_factory=list)
+    pham_chat: list[str] = Field(default_factory=list)
 
 
 class WorksheetSection(BaseModel):
@@ -189,12 +272,13 @@ class LessonDraft(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     lesson_overview: str = ""
-    objectives: list[str] = Field(default_factory=list)
+    objectives: LessonObjectives | list[str] = Field(default_factory=LessonObjectives)
     key_concepts: list[str] = Field(default_factory=list)
     chemical_equations: list[str] = Field(default_factory=list)
     procedure: list[ProcedureStep] = Field(default_factory=list)
     materials: list[str] = Field(default_factory=list)
     safety_notes: list[str] = Field(default_factory=list)
+    low_confidence_sections: list[str] = Field(default_factory=list)
     worksheet: list[WorksheetSection] = Field(default_factory=list)
     quiz: list[QuizItem] = Field(default_factory=list)
     answer_key: list[AnswerKeyItem] = Field(default_factory=list)

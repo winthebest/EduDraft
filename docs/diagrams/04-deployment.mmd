@@ -1,0 +1,6 @@
+graph LR
+    subgraph Docker Compose
+        BE[backend - uvicorn]
+        DBC[(postgres :5432)]
+    end
+    FE[frontend build - static] --> BE --> DBC

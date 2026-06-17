@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     openai_base_url: str = ""  # để trống = endpoint OpenAI mặc định
     model_name: str = "gpt-4o-mini"
     default_model: str = ""  # đọc DEFAULT_MODEL từ .env nếu có
+    # Model vision để OCR PDF scan ảnh (FR-02). gpt-4o-mini không đủ -> mặc định gpt-4o.
+    vision_model: str = "gpt-4o"
     llm_temperature: float = Field(default=0.4, ge=0.0, le=2.0)
     llm_timeout_seconds: int = 60
     # Số lần tối đa graph regenerate khi checklist còn fail sửa được
@@ -41,12 +43,20 @@ class Settings(BaseSettings):
     # Database
     database_url: str = "sqlite:///./data/edudraft.db"
 
-    # Vector Store (giai đoạn sau — MVP dùng RAG-lite keyword)
+    # Vector Store (RAG semantic — ChromaDB + SentenceTransformers; xem docs/RAG.md)
     chroma_persist_dir: str = "./data/chroma"
+    rag_collection_name: str = "edudraft_sources"
+    embedding_model_name: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+    rag_top_k: int = 4
+    rag_chunk_size: int = 800
+    rag_chunk_overlap: int = 120
 
     # Auth demo
     demo_email: str = "demo@edudraft.ai"
     demo_password: str = "demo123"
+    jwt_secret_key: str = "edudraft-dev-jwt-secret-change-me"
+    jwt_algorithm: Literal["HS256"] = "HS256"
+    jwt_expires_minutes: int = Field(default=60 * 24, ge=1, le=60 * 24 * 30)
 
     @property
     def resolved_model(self) -> str:

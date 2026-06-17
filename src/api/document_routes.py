@@ -1,0 +1,41 @@
+"""FR-02 — Upload PDF nguồn, trích text cho giáo viên rà trước khi lưu.
+
+Endpoint stateless (không gắn project): trả về text trích được, KHÔNG lưu DB.
+Giáo viên sửa text rồi mới lưu nguồn qua POST /projects/{id}/documents.
+"""
+from __future__ import annotations
+
+from fastapi import APIRouter, File, HTTPException, UploadFile, status
+
+from src.api.deps import UserDep
+from src.models.schemas import PdfExtractOut
+from src.services.ingest import PdfIngestError, extract_pdf_smart
+
+router = APIRouter(prefix="/documents", tags=["documents"])
+
+
+@router.post("/extract-pdf", response_model=PdfExtractOut)
+async def extract_pdf(user: UserDep, file: UploadFile = File(...)) -> PdfExtractOut:
+    """Nhận 1 file PDF -> trả text trích được (chưa lưu)."""
+    name = file.filename or "upload.pdf"
+    if not name.lower().endswith(".pdf"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Chỉ hỗ trợ file .pdf.",
+        )
+
+    data = await file.read()
+    try:
+        result = extract_pdf_smart(data)
+    except PdfIngestError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
+
+    return PdfExtractOut(
+        filename=name,
+        text=result.text,
+        num_pages=result.num_pages,
+        low_confidence=result.low_confidence,
+        used_ocr=result.used_ocr,
+    )
