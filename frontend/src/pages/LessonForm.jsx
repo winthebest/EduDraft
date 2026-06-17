@@ -218,15 +218,6 @@ export default function LessonForm() {
                 <input id="duration" type="number" value={f.duration_minutes} onChange={set("duration_minutes")} />
               </div>
               <div className="col">
-                <label htmlFor="ltype">Loại bài</label>
-                <select id="ltype" value={f.lesson_type} onChange={set("lesson_type")}>
-                  <option value="ly_thuyet">Lý thuyết</option>
-                  <option value="luyen_tap">Luyện tập</option>
-                  <option value="thuc_hanh">Thực hành / thí nghiệm</option>
-                  <option value="on_tap">Ôn tập</option>
-                </select>
-              </div>
-              <div className="col">
                 <label htmlFor="slevel">Trình độ HS</label>
                 <select id="slevel" value={f.student_level} onChange={set("student_level")}>
                   <option value="basic">Basic</option>

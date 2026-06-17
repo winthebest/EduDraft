@@ -48,21 +48,36 @@ const features = [
 ];
 
 export default function Login() {
-  const { login } = useAuth();
+  const { login, register } = useAuth();
   const navigate = useNavigate();
+  const [mode, setMode] = useState("login");
+  const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("demo@edudraft.ai");
   const [password, setPassword] = useState("demo123");
   const [showPw, setShowPw] = useState(false);
   const [remember, setRemember] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const isRegister = mode === "register";
+
+  function switchMode(nextMode) {
+    setMode(nextMode);
+    setError("");
+    setDisplayName("");
+    setEmail(nextMode === "login" ? "demo@edudraft.ai" : "");
+    setPassword(nextMode === "login" ? "demo123" : "");
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
     setError("");
     setLoading(true);
     try {
-      await login(email, password);
+      if (isRegister) {
+        await register(email, password, displayName);
+      } else {
+        await login(email, password);
+      }
       navigate("/");
     } catch (err) {
       setError(err.message);
@@ -117,10 +132,42 @@ export default function Login() {
               <div className="auth-card-brand-name">EduDraft AI</div>
             </div>
 
-            <h2 className="auth-title">Welcome back!</h2>
-            <p className="auth-sub">Sign in to continue to your account.</p>
+            <h2 className="auth-title">{isRegister ? "Create your account" : "Welcome back!"}</h2>
+            <p className="auth-sub">
+              {isRegister ? "Sign up to start drafting lessons." : "Sign in to continue to your account."}
+            </p>
+
+            <div className="auth-switch" role="tablist" aria-label="Auth mode">
+              <button type="button" className={!isRegister ? "active" : ""} onClick={() => switchMode("login")}>
+                Sign In
+              </button>
+              <button type="button" className={isRegister ? "active" : ""} onClick={() => switchMode("register")}>
+                Sign Up
+              </button>
+            </div>
 
             <form onSubmit={handleSubmit} noValidate>
+              {isRegister && (
+                <>
+                  <label className="auth-label" htmlFor="displayName">
+                    Full name
+                  </label>
+                  <div className="auth-field">
+                    <svg className="auth-field-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                      <circle cx="12" cy="8" r="3.5" />
+                      <path d="M5 20 c0-3.5 3-5.5 7-5.5 s7 2 7 5.5" />
+                    </svg>
+                    <input
+                      id="displayName"
+                      type="text"
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      placeholder="e.g. Ms. Mai"
+                      autoComplete="name"
+                    />
+                  </div>
+                </>
+              )}
               <label className="auth-label" htmlFor="email">
                 Email address
               </label>
@@ -144,9 +191,11 @@ export default function Login() {
                 <label className="auth-label" htmlFor="password" style={{ marginBottom: 0 }}>
                   Password
                 </label>
-                <a className="auth-link" href="#" onClick={(e) => e.preventDefault()}>
-                  Forgot password?
-                </a>
+                {!isRegister && (
+                  <a className="auth-link" href="#" onClick={(e) => e.preventDefault()}>
+                    Forgot password?
+                  </a>
+                )}
               </div>
               <div className="auth-field">
                 <svg className="auth-field-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
@@ -159,7 +208,8 @@ export default function Login() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
-                  autoComplete="current-password"
+                  autoComplete={isRegister ? "new-password" : "current-password"}
+                  minLength={isRegister ? 6 : undefined}
                   required
                 />
                 <button
@@ -199,7 +249,13 @@ export default function Login() {
               )}
 
               <button className="auth-submit" type="submit" disabled={loading}>
-                {loading ? "Signing in…" : "Sign In"}
+                {loading
+                  ? isRegister
+                    ? "Signing up…"
+                    : "Signing in…"
+                  : isRegister
+                    ? "Sign Up"
+                    : "Sign In"}
               </button>
             </form>
 
@@ -229,15 +285,24 @@ export default function Login() {
             </div>
 
             <p className="auth-signup">
-              Don&apos;t have an account?{" "}
-              <a className="auth-link" href="#" onClick={(e) => e.preventDefault()}>
-                Sign up
+              {isRegister ? "Already have an account? " : "Don't have an account? "}
+              <a
+                className="auth-link"
+                href="#"
+                onClick={(e) => {
+                  e.preventDefault();
+                  switchMode(isRegister ? "login" : "register");
+                }}
+              >
+                {isRegister ? "Sign in" : "Sign up"}
               </a>
             </p>
 
-            <p className="auth-demo">
-              Demo account: <b>demo@edudraft.ai</b> / <b>demo123</b>
-            </p>
+            {!isRegister && (
+              <p className="auth-demo">
+                Demo account: <b>demo@edudraft.ai</b> / <b>demo123</b>
+              </p>
+            )}
           </div>
         </section>
       </div>

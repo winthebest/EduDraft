@@ -6,14 +6,14 @@ Tài liệu tương tác (auto-generated): **`http://localhost:8000/docs`** (Swa
 
 ## Xác thực
 
-- Đăng nhập tại `POST /api/v1/auth/login` để nhận `token`.
-- Mọi endpoint (trừ `login`, `/health`, `/status`) yêu cầu header:
+- Đăng ký tại `POST /api/v1/auth/register` hoặc đăng nhập tại `POST /api/v1/auth/login` để nhận JWT access token.
+- Mọi endpoint (trừ `register`, `login`, `/health`, `/status`) yêu cầu header:
 
   ```
   Authorization: Bearer <token>
   ```
 
-- Thiếu/sai token → `401 Unauthorized`.
+- Thiếu/sai/hết hạn token → `401 Unauthorized`.
 - Tài khoản demo: `demo@edudraft.ai` / `demo123`.
 
 ## Mã lỗi chung
@@ -46,6 +46,24 @@ Không cần auth. Cho biết model và LLM có sẵn không.
 
 ## Auth
 
+### `POST /api/v1/auth/register`
+Không cần auth. Tạo tài khoản mới và trả JWT để đăng nhập ngay.
+
+**Request**
+```json
+{ "email": "teacher@example.com", "password": "secret123", "display_name": "Cô Mai" }
+```
+
+**Response `201`**
+```json
+{
+  "token": "<jwt-access-token>",
+  "token_type": "bearer",
+  "user": { "id": 2, "email": "teacher@example.com", "display_name": "Cô Mai" }
+}
+```
+Email đã tồn tại → `409`.
+
 ### `POST /api/v1/auth/login`
 Không cần auth.
 
@@ -57,14 +75,15 @@ Không cần auth.
 **Response `200`**
 ```json
 {
-  "token": "<demo-token>",
+  "token": "<jwt-access-token>",
+  "token_type": "bearer",
   "user": { "id": 1, "email": "demo@edudraft.ai", "display_name": "Demo" }
 }
 ```
 Sai thông tin → `401`.
 
 ### `POST /api/v1/auth/logout`
-Cần auth. Xóa token hiện tại.
+Cần auth. Với JWT stateless, endpoint xác thực token hiện tại và trả `ok`; frontend sẽ xóa token local.
 ```json
 { "status": "ok" }
 ```
@@ -298,7 +317,8 @@ Tải giáo án dạng Word. Đặt project về `status = "exported"`.
 |--------|------|-------|
 | GET | `/health` | Health check |
 | GET | `/api/v1/status` | Trạng thái app + LLM |
-| POST | `/api/v1/auth/login` | Đăng nhập, nhận token |
+| POST | `/api/v1/auth/register` | Đăng ký tài khoản, nhận JWT |
+| POST | `/api/v1/auth/login` | Đăng nhập, nhận JWT |
 | POST | `/api/v1/auth/logout` | Đăng xuất |
 | GET | `/api/v1/templates` | Danh sách khung giáo án (CV 5512) |
 | GET | `/api/v1/projects` | Danh sách project |
