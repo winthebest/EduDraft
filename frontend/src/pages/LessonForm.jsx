@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api.js";
 import Icon from "../components/Icon.jsx";
@@ -24,17 +24,11 @@ export default function LessonForm() {
   const [sourceName, setSourceName] = useState("");
   const [extracting, setExtracting] = useState(false);
   const [lowConfidence, setLowConfidence] = useState(false);
-  const [templates, setTemplates] = useState([]);
   const [f, setF] = useState({
     title: "",
     grade_level: 8,
-    duration_minutes: 45,
     textbook_series: "KNTT",
-    lesson_name: "",
     num_periods: 1,
-    template_id: "cv5512",
-    lesson_type: "ly_thuyet",
-    student_level: "mixed",
     class_size: "",
     equipment: "",
     chemicals_available: "",
@@ -44,14 +38,6 @@ export default function LessonForm() {
   });
 
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-
-  // FR-16: nạp danh sách khung giáo án (mặc định CV 5512).
-  useEffect(() => {
-    api
-      .listTemplates()
-      .then((list) => setTemplates(list || []))
-      .catch(() => setTemplates([]));
-  }, []);
 
   function next() {
     setError("");
@@ -120,17 +106,19 @@ export default function LessonForm() {
     }
     setSaving(true);
     try {
+      const numPeriods = Math.max(1, Number(f.num_periods) || 1);
+      const title = f.title.trim();
       const payload = {
-        title: f.title,
+        title,
         subject: "chemistry",
         grade_level: Number(f.grade_level),
-        duration_minutes: Number(f.duration_minutes),
+        duration_minutes: numPeriods * 45,
         textbook_series: f.textbook_series,
-        lesson_name: f.lesson_name,
-        num_periods: Number(f.num_periods),
-        template_id: f.template_id,
-        lesson_type: f.lesson_type,
-        student_level: f.student_level,
+        lesson_name: title,
+        num_periods: numPeriods,
+        template_id: "cv5512",
+        lesson_type: "ly_thuyet",
+        student_level: "mixed",
         available_materials: linesToArr(f.available_materials),
         safety_constraints: f.safety_constraints,
         classroom_context: {
@@ -191,6 +179,13 @@ export default function LessonForm() {
             </div>
             <div className="row">
               <div className="col">
+                <label htmlFor="grade">Khối lớp</label>
+                <select id="grade" value={f.grade_level} onChange={set("grade_level")}>
+                  <option value={8}>Lớp 8</option>
+                  <option value={9}>Lớp 9</option>
+                </select>
+              </div>
+              <div className="col">
                 <label htmlFor="series">Bộ sách</label>
                 <select id="series" value={f.textbook_series} onChange={set("textbook_series")}>
                   <option value="KNTT">Kết nối tri thức</option>
@@ -199,59 +194,12 @@ export default function LessonForm() {
                 </select>
               </div>
               <div className="col">
-                <label htmlFor="lname">Tên bài (theo SGK)</label>
-                <input id="lname" value={f.lesson_name} onChange={set("lesson_name")} placeholder="VD: Bài 12 — Axit" />
-              </div>
-              <div className="col">
                 <label htmlFor="nperiods">Số tiết</label>
                 <input id="nperiods" type="number" min={1} value={f.num_periods} onChange={set("num_periods")} />
               </div>
             </div>
-            <div className="row">
-              <div className="col">
-                <label htmlFor="grade">Khối lớp</label>
-                <select id="grade" value={f.grade_level} onChange={set("grade_level")}>
-                  <option value={8}>Lớp 8</option>
-                  <option value={9}>Lớp 9</option>
-                </select>
-              </div>
-              <div className="col">
-                <label htmlFor="duration">Thời lượng (phút)</label>
-                <input id="duration" type="number" value={f.duration_minutes} onChange={set("duration_minutes")} />
-              </div>
-              <div className="col">
-                <label htmlFor="ltype">Loại bài</label>
-                <select id="ltype" value={f.lesson_type} onChange={set("lesson_type")}>
-                  <option value="ly_thuyet">Lý thuyết</option>
-                  <option value="luyen_tap">Luyện tập</option>
-                  <option value="thuc_hanh">Thực hành / thí nghiệm</option>
-                  <option value="on_tap">Ôn tập</option>
-                </select>
-              </div>
-              <div className="col">
-                <label htmlFor="slevel">Trình độ HS</label>
-                <select id="slevel" value={f.student_level} onChange={set("student_level")}>
-                  <option value="basic">Basic</option>
-                  <option value="mixed">Mixed</option>
-                  <option value="advanced">Advanced</option>
-                </select>
-              </div>
-            </div>
-            <div className="row">
-              <div className="col">
-                <label htmlFor="template">Khung giáo án</label>
-                <select id="template" value={f.template_id} onChange={set("template_id")}>
-                  {templates.length === 0 && <option value="cv5512">Khung CV 5512</option>}
-                  {templates.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
             <p className="muted small">
-              Mục tiêu, kiến thức trọng tâm sẽ do AI tự sinh từ tên bài + tài liệu nguồn (bước 3).
+              Thời lượng được tính theo 45 phút/tiết. Mục tiêu, kiến thức trọng tâm sẽ do AI tự sinh từ tên bài + tài liệu nguồn.
             </p>
           </div>
         )}

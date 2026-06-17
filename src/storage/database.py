@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 from collections.abc import AsyncIterator
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from src.config import get_settings
@@ -36,9 +36,33 @@ engine = create_engine(
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
+def _migrate_lesson_project_schema(bind=engine) -> None:
+    """Patch existing MVP databases that predate lightweight schema additions."""
+    inspector = inspect(bind)
+    if not inspector.has_table("lesson_projects"):
+        return
+
+    existing = {column["name"] for column in inspector.get_columns("lesson_projects")}
+    additions = {
+        "textbook_series": "VARCHAR(20) DEFAULT 'KNTT'",
+        "lesson_name": "VARCHAR(500) DEFAULT ''",
+        "num_periods": "INTEGER DEFAULT 1",
+        "template_id": "VARCHAR(50) DEFAULT 'cv5512'",
+    }
+
+    missing = [(name, ddl) for name, ddl in additions.items() if name not in existing]
+    if not missing:
+        return
+
+    with bind.begin() as conn:
+        for name, ddl in missing:
+            conn.execute(text(f"ALTER TABLE lesson_projects ADD COLUMN {name} {ddl}"))
+
+
 def init_db() -> None:
     """Tạo bảng và seed demo account (idempotent)."""
     Base.metadata.create_all(bind=engine)
+    _migrate_lesson_project_schema()
     with SessionLocal() as db:
         existing = db.query(User).filter(User.email == _settings.demo_email).first()
         if existing is None:
