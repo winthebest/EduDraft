@@ -13,10 +13,22 @@ def get_user_by_email(db: Session, email: str) -> User | None:
     return db.scalar(select(User).where(User.email == email))
 
 
-def get_user_by_token(db: Session, token: str) -> User | None:
-    if not token:
-        return None
-    return db.scalar(select(User).where(User.demo_token == token))
+def get_user_by_id(db: Session, user_id: int) -> User | None:
+    return db.get(User, user_id)
+
+
+def create_user(
+    db: Session,
+    *,
+    email: str,
+    display_name: str,
+    password_hash: str,
+) -> User:
+    user = User(email=email, display_name=display_name, password_hash=password_hash)
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
 
 
 # ---- projects ----

@@ -54,6 +54,9 @@ class Settings(BaseSettings):
     # Auth demo
     demo_email: str = "demo@edudraft.ai"
     demo_password: str = "demo123"
+    jwt_secret_key: str = "edudraft-dev-jwt-secret-change-me"
+    jwt_algorithm: Literal["HS256"] = "HS256"
+    jwt_expires_minutes: int = Field(default=60 * 24, ge=1, le=60 * 24 * 30)
 
     @property
     def resolved_model(self) -> str:

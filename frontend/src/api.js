@@ -40,6 +40,12 @@ async function request(path, { method = "GET", body, auth = true } = {}) {
 }
 
 export const api = {
+  register: (email, password, displayName) =>
+    request("/api/v1/auth/register", {
+      method: "POST",
+      body: { email, password, display_name: displayName },
+      auth: false,
+    }),
   login: (email, password) =>
     request("/api/v1/auth/login", { method: "POST", body: { email, password }, auth: false }),
   logout: () => request("/api/v1/auth/logout", { method: "POST" }),
