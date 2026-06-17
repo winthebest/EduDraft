@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api.js";
 import Icon from "../components/Icon.jsx";
@@ -24,11 +24,16 @@ export default function LessonForm() {
   const [sourceName, setSourceName] = useState("");
   const [extracting, setExtracting] = useState(false);
   const [lowConfidence, setLowConfidence] = useState(false);
+  const [templates, setTemplates] = useState([]);
   const [f, setF] = useState({
     title: "",
-    grade_level: 8,
+    grade_level: 10,
+    duration_minutes: 45,
     textbook_series: "KNTT",
     num_periods: 1,
+    template_id: "cv5512",
+    lesson_type: "ly_thuyet",
+    student_level: "mixed",
     class_size: "",
     equipment: "",
     chemicals_available: "",
@@ -38,6 +43,14 @@ export default function LessonForm() {
   });
 
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+
+  // FR-16: nạp danh sách khung giáo án (mặc định CV 5512).
+  useEffect(() => {
+    api
+      .listTemplates()
+      .then((list) => setTemplates(list || []))
+      .catch(() => setTemplates([]));
+  }, []);
 
   function next() {
     setError("");
@@ -114,11 +127,11 @@ export default function LessonForm() {
         grade_level: Number(f.grade_level),
         duration_minutes: numPeriods * 45,
         textbook_series: f.textbook_series,
-        lesson_name: title,
-        num_periods: numPeriods,
-        template_id: "cv5512",
-        lesson_type: "ly_thuyet",
-        student_level: "mixed",
+        lesson_name: f.title,
+        num_periods: Number(f.num_periods),
+        template_id: f.template_id,
+        lesson_type: f.lesson_type,
+        student_level: f.student_level,
         available_materials: linesToArr(f.available_materials),
         safety_constraints: f.safety_constraints,
         classroom_context: {
@@ -179,13 +192,6 @@ export default function LessonForm() {
             </div>
             <div className="row">
               <div className="col">
-                <label htmlFor="grade">Khối lớp</label>
-                <select id="grade" value={f.grade_level} onChange={set("grade_level")}>
-                  <option value={8}>Lớp 8</option>
-                  <option value={9}>Lớp 9</option>
-                </select>
-              </div>
-              <div className="col">
                 <label htmlFor="series">Bộ sách</label>
                 <select id="series" value={f.textbook_series} onChange={set("textbook_series")}>
                   <option value="KNTT">Kết nối tri thức</option>
@@ -196,6 +202,41 @@ export default function LessonForm() {
               <div className="col">
                 <label htmlFor="nperiods">Số tiết</label>
                 <input id="nperiods" type="number" min={1} value={f.num_periods} onChange={set("num_periods")} />
+              </div>
+            </div>
+            <div className="row">
+              <div className="col">
+                <label htmlFor="grade">Khối lớp</label>
+                <select id="grade" value={f.grade_level} onChange={set("grade_level")}>
+                  <option value={10}>Lớp 10</option>
+                  <option value={11}>Lớp 11</option>
+                  <option value={12}>Lớp 12</option>
+                </select>
+              </div>
+              <div className="col">
+                <label htmlFor="duration">Thời lượng (phút)</label>
+                <input id="duration" type="number" value={f.duration_minutes} onChange={set("duration_minutes")} />
+              </div>
+              <div className="col">
+                <label htmlFor="slevel">Trình độ HS</label>
+                <select id="slevel" value={f.student_level} onChange={set("student_level")}>
+                  <option value="basic">Basic</option>
+                  <option value="mixed">Mixed</option>
+                  <option value="advanced">Advanced</option>
+                </select>
+              </div>
+            </div>
+            <div className="row">
+              <div className="col">
+                <label htmlFor="template">Khung giáo án</label>
+                <select id="template" value={f.template_id} onChange={set("template_id")}>
+                  {templates.length === 0 && <option value="cv5512">Khung CV 5512</option>}
+                  {templates.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
             <p className="muted small">

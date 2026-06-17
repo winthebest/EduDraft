@@ -1,50 +1,35 @@
-import { Navigate, Route, Routes } from "react-router-dom";
-import Nav from "./components/Nav.jsx";
+import { Navigate, Outlet, Route, Routes } from "react-router-dom";
+import Shell from "./components/Shell.jsx";
 import { useAuth } from "./auth.jsx";
 import Login from "./pages/Login.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import LessonForm from "./pages/LessonForm.jsx";
 import Editor from "./pages/Editor.jsx";
 
-function RequireAuth({ children }) {
+function ProtectedLayout() {
   const { token } = useAuth();
-  return token ? children : <Navigate to="/login" replace />;
+  if (!token) return <Navigate to="/login" replace />;
+  return (
+    <Shell>
+      <Outlet />
+    </Shell>
+  );
 }
 
 export default function App() {
   return (
-    <>
-      <Nav />
-      <main className="container">
-        <Routes>
-          <Route path="/login" element={<Login />} />
-          <Route
-            path="/"
-            element={
-              <RequireAuth>
-                <Dashboard />
-              </RequireAuth>
-            }
-          />
-          <Route
-            path="/projects/new"
-            element={
-              <RequireAuth>
-                <LessonForm />
-              </RequireAuth>
-            }
-          />
-          <Route
-            path="/projects/:id"
-            element={
-              <RequireAuth>
-                <Editor />
-              </RequireAuth>
-            }
-          />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </main>
-    </>
+    <Routes>
+      {/* Login is a full-bleed page with its own branding and footer — no app chrome. */}
+      <Route path="/login" element={<Login />} />
+
+      {/* Everything else lives inside the sidebar + topbar shell. */}
+      <Route element={<ProtectedLayout />}>
+        <Route path="/" element={<Dashboard />} />
+        <Route path="/projects/new" element={<LessonForm />} />
+        <Route path="/projects/:id" element={<Editor />} />
+      </Route>
+
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
   );
 }
