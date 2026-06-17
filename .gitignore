@@ -64,3 +64,7 @@ out/
 
 # Claude Code memory (local assistant memory, not for team repo)
 memory/*.pdf
+
+# Design mockups & reference exports at repo root (kept locally, not committed)
+/*.html
+/*.png
