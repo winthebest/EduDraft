@@ -25,15 +25,22 @@
 ## 🏗 Kiến trúc tổng quan
 
 ```
-Frontend (React + Vite)
-        │  HTTP/REST  (Bearer token)
+Frontend (React + Vite)  ── api.js, Bearer token @ localStorage
+        │  HTTP/REST  (/api/v1)
         ▼
-FastAPI  /api/v1  ──────────────────────────────┐
-        │                                         │
-        ▼                                         ▼
-LangGraph generator  ──► OpenAI LLM        SQLAlchemy ──► SQLite / Postgres
- (validate → retrieve → core → materials          (users, lesson_projects,
-  → quiz → merge → checklist → regen)              documents, drafts)
+FastAPI  routes.py ── auth · lesson · document · template ──────────────┐
+        │                    │              │                            │
+        │                    │              ▼                            ▼
+        │                    │      ingest (pypdf + vision OCR)   SQLAlchemy 2.0
+        │                    │                                    SQLite / Postgres
+        │                    ▼                                    (users, lesson_projects,
+        │           classify (FR-18 loại bài)                      documents, drafts)
+        ▼
+LangGraph generator ─────────────────────────► OpenAI-compatible LLM (chat + vision)
+ validate → [retrieve] → core → [safety loop]            ▲   (lỗi → mock fallback)
+  → materials → quiz → merge → checklist → [regen]       │
+        │                                                │
+        ├──► RAG: chunk → embed (SentenceTransformer) → ChromaDB → top-k
         │
         └──► checklist rule-based (13 tiêu chí) ──► export DOCX
 ```
@@ -114,21 +121,27 @@ ruff check src tests      # lint
 ```
 src/
 ├── api/             # FastAPI routes
-│   ├── auth_routes.py     # login / logout
-│   ├── lesson_routes.py   # projects, documents, generate, draft, checklist, export
+│   ├── auth_routes.py     # register / login / logout
+│   ├── lesson_routes.py   # projects, documents, classify, generate, draft, checklist, export
+│   ├── document_routes.py # POST /documents/extract-pdf (trích text PDF, chưa lưu)
+│   ├── template_routes.py # GET /templates (khung CV 5512)
 │   ├── deps.py            # DB session + current user (Bearer token)
-│   └── routes.py          # gộp router dưới /api/v1
+│   └── routes.py          # gộp router dưới /api/v1 + GET /status
 ├── agents/          # LangGraph generator
 │   ├── graph.py           # build graph + run_generator()
 │   ├── state.py           # GenState (TypedDict)
 │   └── nodes/lesson_nodes.py  # validate/retrieve/core/materials/quiz/merge/checklist/regen
 ├── services/        # business logic
 │   ├── generator.py       # gọi LLM sinh từng nhóm (+ mock fallback)
+│   ├── classify.py        # FR-18 — đề xuất loại bài (lý thuyết / thực hành)
+│   ├── ingest.py          # FR-02 — trích text PDF (pypdf) + vision OCR cho PDF scan
+│   ├── templates.py       # thư viện khung giáo án (CV 5512)
 │   ├── retrieval.py       # adapter mỏng → src/rag (giữ shape dict cũ cho graph/API)
 │   ├── checklist.py       # 13 tiêu chí rule-based
+│   ├── mock_data.py       # dữ liệu mock khi không có API key
 │   ├── export_docx.py     # render giáo án ra .docx
 │   ├── chem.py            # format công thức hóa học (subscript)
-│   ├── llm.py             # client LLM
+│   ├── llm.py             # client LLM (call_json / call_vision)
 │   └── security.py        # hash password + token demo
 ├── rag/             # RAG semantic: chunking, embeddings, vector_store (Chroma), retriever
 ├── models/          # schemas.py (Pydantic) + db_models.py (SQLAlchemy)

@@ -4,38 +4,76 @@
 
 EduDraft AI là một ứng dụng 3 tầng: **React/Vite frontend** ↔ **FastAPI backend** ↔ **SQLite/Postgres**. Lõi sinh nội dung là một **agent LangGraph** điều phối nhiều lần gọi LLM (chia theo nhóm core / học liệu / quiz), kèm **nhánh có điều kiện** (retrieval, safety gate) và **vòng lặp regenerate** dựa trên một checklist chất lượng rule-based. App được thiết kế để chạy được cả khi **không có API key** nhờ cơ chế mock fallback.
 
-## Architecture Diagram
+## Architecture Diagram — Components
 
 ```mermaid
 graph TB
-    subgraph FE[Frontend - React + Vite]
-        UI[Dashboard / Editor / LessonForm]
+    subgraph FE["Frontend — React + Vite"]
+        UI["Pages: Login · Dashboard · LessonForm · Editor<br/>Components: Shell · Checklist · Icon"]
+        APIJS["api.js — REST client<br/>(Bearer token ở localStorage, auto-logout 401)"]
+        UI --> APIJS
     end
 
-    subgraph BE[Backend - FastAPI /api/v1]
-        AUTH[auth_routes<br/>login / logout]
-        LESSON[lesson_routes<br/>projects · documents · generate · draft · checklist · export]
-        DEPS[deps<br/>Bearer token + DB session]
-        AGENT[LangGraph generator]
-        SVC[services<br/>generator · retrieval · checklist · export_docx · chem]
+    subgraph BE["Backend — FastAPI  (prefix /api/v1)"]
+        direction TB
+        ROUTES["routes.py — gộp router + GET /status"]
+        AUTH["auth_routes<br/>register · login · logout"]
+        LESSON["lesson_routes<br/>projects CRUD · documents · classify<br/>generate · draft · checklist · export.docx"]
+        DOC["document_routes<br/>POST /documents/extract-pdf"]
+        TPL["template_routes<br/>GET /templates (CV 5512)"]
+        DEPS["deps — Bearer token + DB session"]
+
+        subgraph SVC["services"]
+            GEN["generator — LLM theo nhóm + mock"]
+            CLS["classify — FR-18 loại bài"]
+            ING["ingest — pypdf + vision OCR"]
+            CHK["checklist — 13 tiêu chí"]
+            DOCX["export_docx · chem"]
+            TPLS["templates"]
+            LLMSVC["llm — call_json / call_vision"]
+            SEC["security — hash + token"]
+            RET["retrieval (adapter)"]
+        end
+
+        AGENT["LangGraph generator<br/>(graph.py · nodes · state)"]
+
+        subgraph RAG["src/rag — RAG semantic"]
+            CHUNK["chunking"] --> EMB["embeddings<br/>SentenceTransformer"]
+            EMB --> VS["vector_store — ChromaDB"]
+            VS --> RETR["retriever — top-k"]
+        end
     end
 
-    subgraph DATA[Data Layer]
-        DB[(SQLite / Postgres<br/>users · lesson_projects<br/>documents · drafts)]
+    subgraph DATA["Data Layer — SQLAlchemy 2.0"]
+        DB[("SQLite / Postgres<br/>users · lesson_projects<br/>documents · drafts")]
     end
 
-    LLM[OpenAI-compatible LLM]
+    LLM["OpenAI-compatible LLM<br/>(chat + vision)"]
+    CHROMA[("ChromaDB persist dir")]
 
-    UI -->|HTTP/REST + Bearer| AUTH
-    UI -->|HTTP/REST + Bearer| LESSON
-    AUTH --> DEPS
-    LESSON --> DEPS
+    APIJS -->|"HTTP/REST + Bearer"| ROUTES
+    ROUTES --> AUTH & LESSON & DOC & TPL
+    AUTH --> SEC
+    AUTH & LESSON & DOC & TPL --> DEPS
     LESSON --> AGENT
-    AGENT --> SVC
-    SVC -->|gọi LLM, fallback mock| LLM
+    LESSON --> CLS & CHK & DOCX
+    DOC --> ING
+    TPL --> TPLS
+    AGENT --> GEN & CHK & RET
+    RET --> RETR
+    GEN --> LLMSVC
+    CLS --> LLMSVC
+    ING --> LLMSVC
+    LLMSVC -->|"gọi LLM, lỗi → mock fallback"| LLM
+    VS --> CHROMA
     DEPS --> DB
     LESSON --> DB
+    AUTH --> DB
 ```
+
+> Ảnh PNG: [`docs/diagrams/01-components.png`](docs/diagrams/01-components.png)
+>
+> ![Components](docs/diagrams/01-components.png)
 
 ## Components
 
@@ -86,6 +124,10 @@ graph LR
     CK -->|đạt / hết lượt| E([END])
 ```
 
+> Ảnh PNG: [`docs/diagrams/03-agent-graph.png`](docs/diagrams/03-agent-graph.png)
+>
+> ![Agent graph](docs/diagrams/03-agent-graph.png)
+
 ### 4. Database
 - **Type:** SQLite mặc định (`data/edudraft.db`), có thể chuyển Postgres qua `DATABASE_URL` (service `db` trong `docker-compose.yml`).
 - **ORM:** SQLAlchemy 2.0 (`src/models/db_models.py`), tạo bảng tự động lúc khởi động (chưa dùng Alembic ở MVP).
@@ -100,14 +142,76 @@ graph LR
 - Tài liệu được chunk theo heading Markdown, embed bằng **SentenceTransformer** (đa ngữ, có tiếng Việt), upsert vào **ChromaDB** (`chroma_persist_dir`) với `stable_chunk_id` để upsert đè không tạo bản trùng, rồi **semantic search top-k** lọc theo scope của lần generate hiện tại.
 - `chromadb` + `sentence-transformers` được **import lazy**: thiếu thư viện chỉ báo lỗi khi thực sự cần retrieval, không chặn app khởi động. Chi tiết: [`docs/RAG.md`](docs/RAG.md).
 
-## Data Flow — sinh một giáo án
+## Data Flow
+
+### Sơ đồ tổng — vòng đời một giáo án
+
+```mermaid
+sequenceDiagram
+    actor T as Giáo viên
+    participant FE as Frontend (api.js)
+    participant API as FastAPI /api/v1
+    participant ING as ingest (pypdf/OCR)
+    participant G as LangGraph generator
+    participant RAG as src/rag (Chroma)
+    participant LLM as LLM (chat/vision)
+    participant DB as DB (SQLAlchemy)
+
+    T->>FE: Đăng nhập
+    FE->>API: POST /auth/login
+    API->>DB: verify + cấp demo_token
+    API-->>FE: token (lưu localStorage)
+
+    Note over T,DB: (Tùy chọn) nạp tài liệu nguồn — RAG
+    T->>FE: Upload PDF
+    FE->>API: POST /documents/extract-pdf
+    API->>ING: extract_pdf_smart()
+    ING->>LLM: vision OCR (nếu PDF scan)
+    ING-->>FE: text + cờ low_confidence
+    T->>FE: Rà text → lưu nguồn
+    FE->>API: POST /projects/{id}/documents
+    API->>DB: insert documents
+
+    Note over T,DB: Sinh nháp
+    T->>FE: (tùy chọn) Đề xuất loại bài
+    FE->>API: POST /projects/{id}/classify
+    API->>LLM: classify_lesson_type (fallback heuristic)
+    API-->>FE: lesson_type đề xuất
+
+    T->>FE: Tạo & sinh nháp
+    FE->>API: POST /projects/{id}/generate
+    API->>G: run_generator(context, documents)
+    G->>RAG: retrieve top-k (nếu có document)
+    RAG->>LLM: embed query
+    RAG-->>G: source chunks
+    G->>LLM: core → materials → quiz (mock nếu lỗi)
+    G->>G: merge → checklist → regen loop
+    G-->>API: draft + checklist + sources + warnings
+    API->>DB: upsert drafts
+    API-->>FE: GenerateResponse
+
+    Note over T,DB: Rà soát & xuất bản
+    T->>FE: Sửa module
+    FE->>API: PUT /projects/{id}/draft (recompute_checklist)
+    API->>DB: upsert drafts
+    T->>FE: Export
+    FE->>API: GET /projects/{id}/export.docx
+    API->>DB: status = exported
+    API-->>FE: file .docx
+```
+
+> Ảnh PNG: [`docs/diagrams/02-dataflow.png`](docs/diagrams/02-dataflow.png)
+>
+> ![Data flow](docs/diagrams/02-dataflow.png)
+
+### Chi tiết — sinh một giáo án (`/generate`)
 
 1. Frontend gọi `POST /api/v1/projects/{id}/generate` (kèm Bearer token).
-2. `lesson_routes.generate` xác thực chủ sở hữu, gom documents, dựng `context`.
+2. `lesson_routes.generate` xác thực chủ sở hữu (`owner_id`), gom documents, dựng `context` qua `_build_context`.
 3. Gọi `run_generator(context, documents)` → chạy LangGraph: validate → (retrieve) → core → (safety loop) → materials → quiz → merge → checklist → (regen loop).
-4. Kết quả (`draft`, `checklist`, `source_chunks`, `warnings`, `used_mock`) được **upsert vào bảng `drafts`**.
-5. Trả `GenerateResponse` về frontend; Editor hiển thị draft + checklist.
-6. Giáo viên sửa → `PUT .../draft` (tùy chọn tính lại checklist) → `GET .../export.docx` để tải Word.
+4. Kết quả (`draft`, `checklist`, `source_chunks`, `warnings`, `used_mock`) được **upsert vào bảng `drafts`**; nếu project đang `exported` thì hạ về `draft`.
+5. Trả `GenerateResponse` (kèm `elapsed_seconds`) về frontend; Editor hiển thị draft + checklist.
+6. Giáo viên sửa → `PUT .../draft` (tùy chọn tính lại checklist) → `GET .../export.docx` để tải Word (đặt `status = exported`).
 
 ## Deployment Architecture
 
@@ -119,6 +223,10 @@ graph LR
     end
     FE[frontend build - static] --> BE --> DBC
 ```
+
+> Ảnh PNG: [`docs/diagrams/04-deployment.png`](docs/diagrams/04-deployment.png)
+>
+> ![Deployment](docs/diagrams/04-deployment.png)
 
 - `Dockerfile` (multi-stage) build backend; `docker-compose.yml` chạy backend + Postgres.
 - Frontend build tĩnh (`npm run build` → `frontend/dist`), deploy riêng (vd Vercel) và trỏ `VITE_API_URL` về backend.

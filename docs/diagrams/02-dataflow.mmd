@@ -1,0 +1,51 @@
+sequenceDiagram
+    actor T as Giáo viên
+    participant FE as Frontend (api.js)
+    participant API as FastAPI /api/v1
+    participant ING as ingest (pypdf/OCR)
+    participant G as LangGraph generator
+    participant RAG as src/rag (Chroma)
+    participant LLM as LLM (chat/vision)
+    participant DB as DB (SQLAlchemy)
+
+    T->>FE: Đăng nhập
+    FE->>API: POST /auth/login
+    API->>DB: verify + cấp demo_token
+    API-->>FE: token (lưu localStorage)
+
+    Note over T,DB: (Tùy chọn) nạp tài liệu nguồn — RAG
+    T->>FE: Upload PDF
+    FE->>API: POST /documents/extract-pdf
+    API->>ING: extract_pdf_smart()
+    ING->>LLM: vision OCR (nếu PDF scan)
+    ING-->>FE: text + cờ low_confidence
+    T->>FE: Rà text → lưu nguồn
+    FE->>API: POST /projects/{id}/documents
+    API->>DB: insert documents
+
+    Note over T,DB: Sinh nháp
+    T->>FE: (tùy chọn) Đề xuất loại bài
+    FE->>API: POST /projects/{id}/classify
+    API->>LLM: classify_lesson_type (fallback heuristic)
+    API-->>FE: lesson_type đề xuất
+
+    T->>FE: Tạo & sinh nháp
+    FE->>API: POST /projects/{id}/generate
+    API->>G: run_generator(context, documents)
+    G->>RAG: retrieve top-k (nếu có document)
+    RAG->>LLM: embed query
+    RAG-->>G: source chunks
+    G->>LLM: core → materials → quiz (mock nếu lỗi)
+    G->>G: merge → checklist → regen loop
+    G-->>API: draft + checklist + sources + warnings
+    API->>DB: upsert drafts
+    API-->>FE: GenerateResponse
+
+    Note over T,DB: Rà soát & xuất bản
+    T->>FE: Sửa module
+    FE->>API: PUT /projects/{id}/draft (recompute_checklist)
+    API->>DB: upsert drafts
+    T->>FE: Export
+    FE->>API: GET /projects/{id}/export.docx
+    API->>DB: status = exported
+    API-->>FE: file .docx

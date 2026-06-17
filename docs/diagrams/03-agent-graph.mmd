@@ -1,0 +1,13 @@
+graph LR
+    START([entry]) --> V[validate]
+    V -->|có document| R[retrieve]
+    V -->|không| C[core]
+    R --> C
+    C -->|thiếu safety & cần thí nghiệm| C
+    C -->|ok| M[materials]
+    M --> Q[quiz]
+    Q --> MG[merge]
+    MG --> CK[checklist]
+    CK -->|còn fail sửa được & chưa hết lượt| RG[regen]
+    RG --> MG
+    CK -->|đạt / hết lượt| E([END])

@@ -299,12 +299,6 @@ export default function LessonForm() {
                 Kéo-thả hoặc <b>bấm để chọn</b> file <code>.pdf</code> / <code>.txt</code> / <code>.md</code>
               </p>
               {extracting && <p className="muted small">Đang trích text từ PDF…</p>}
-              {!extracting && sourceName && (
-                <p className="muted small">
-                  Đã nạp: {sourceName}
-                  {lowConfidence && " ⚠️ cần rà lại"}
-                </p>
-              )}
               <input
                 ref={fileRef}
                 type="file"
@@ -313,12 +307,37 @@ export default function LessonForm() {
                 style={{ display: "none" }}
               />
             </label>
-            <label htmlFor="src">
-              {sourceName
-                ? "Rà lại / sửa nội dung trích từ nguồn trước khi lưu (chỉ text này được dùng cho RAG)"
-                : "Hoặc dán nội dung SGK / mẫu giáo án (Markdown có heading càng tốt)"}
-            </label>
-            <textarea id="src" rows={7} value={f.source_text} onChange={set("source_text")} placeholder={"# Tiêu đề\nNội dung..."} />
+            <div className="source-review">
+              <div className="source-review-head">
+                <span className="source-review-title">
+                  <Icon name="file" /> {sourceName ? "Rà soát nội dung trích" : "Nội dung nguồn"}
+                </span>
+                <span className="source-badges">
+                  {sourceName && (
+                    <span className="src-badge ok">
+                      <Icon name="check" /> {sourceName}
+                    </span>
+                  )}
+                  {lowConfidence && <span className="src-badge warn">⚠ Cần rà kỹ</span>}
+                </span>
+              </div>
+              <p className="muted small source-hint">
+                {sourceName
+                  ? "Chỉ nội dung này được dùng cho RAG — rà lại cho khớp SGK trước khi lưu."
+                  : "Dán nội dung SGK / mẫu giáo án (Markdown có heading càng tốt), hoặc upload file ở trên."}
+              </p>
+              <textarea
+                id="src"
+                className="source-textarea"
+                value={f.source_text}
+                onChange={set("source_text")}
+                placeholder={"# Tiêu đề\nNội dung..."}
+              />
+              <div className="source-meta">
+                {f.source_text.length.toLocaleString("vi-VN")} ký tự ·{" "}
+                {f.source_text ? f.source_text.split("\n").length : 0} dòng
+              </div>
+            </div>
           </div>
         )}
 

@@ -1,0 +1,62 @@
+graph TB
+    subgraph FE["Frontend — React + Vite"]
+        UI["Pages: Login · Dashboard · LessonForm · Editor<br/>Components: Shell · Checklist · Icon"]
+        APIJS["api.js — REST client<br/>(Bearer token ở localStorage, auto-logout 401)"]
+        UI --> APIJS
+    end
+
+    subgraph BE["Backend — FastAPI  (prefix /api/v1)"]
+        direction TB
+        ROUTES["routes.py — gộp router + GET /status"]
+        AUTH["auth_routes<br/>register · login · logout"]
+        LESSON["lesson_routes<br/>projects CRUD · documents · classify<br/>generate · draft · checklist · export.docx"]
+        DOC["document_routes<br/>POST /documents/extract-pdf"]
+        TPL["template_routes<br/>GET /templates (CV 5512)"]
+        DEPS["deps — Bearer token + DB session"]
+
+        subgraph SVC["services"]
+            GEN["generator — LLM theo nhóm + mock"]
+            CLS["classify — FR-18 loại bài"]
+            ING["ingest — pypdf + vision OCR"]
+            CHK["checklist — 13 tiêu chí"]
+            DOCX["export_docx · chem"]
+            TPLS["templates"]
+            LLMSVC["llm — call_json / call_vision"]
+            SEC["security — hash + token"]
+            RET["retrieval (adapter)"]
+        end
+
+        AGENT["LangGraph generator<br/>(graph.py · nodes · state)"]
+
+        subgraph RAG["src/rag — RAG semantic"]
+            CHUNK["chunking"] --> EMB["embeddings<br/>SentenceTransformer"]
+            EMB --> VS["vector_store — ChromaDB"]
+            VS --> RETR["retriever — top-k"]
+        end
+    end
+
+    subgraph DATA["Data Layer — SQLAlchemy 2.0"]
+        DB[("SQLite / Postgres<br/>users · lesson_projects<br/>documents · drafts")]
+    end
+
+    LLM["OpenAI-compatible LLM<br/>(chat + vision)"]
+    CHROMA[("ChromaDB persist dir")]
+
+    APIJS -->|"HTTP/REST + Bearer"| ROUTES
+    ROUTES --> AUTH & LESSON & DOC & TPL
+    AUTH --> SEC
+    AUTH & LESSON & DOC & TPL --> DEPS
+    LESSON --> AGENT
+    LESSON --> CLS & CHK & DOCX
+    DOC --> ING
+    TPL --> TPLS
+    AGENT --> GEN & CHK & RET
+    RET --> RETR
+    GEN --> LLMSVC
+    CLS --> LLMSVC
+    ING --> LLMSVC
+    LLMSVC -->|"gọi LLM, lỗi → mock fallback"| LLM
+    VS --> CHROMA
+    DEPS --> DB
+    LESSON --> DB
+    AUTH --> DB
