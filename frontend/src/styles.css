@@ -160,6 +160,9 @@ textarea { resize: vertical; }
 .auth-card { max-width: 420px; width: 100%; }
 .auth-logo { display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 14px; background: var(--primary-fade); color: var(--primary-d); margin-bottom: 0.6rem; }
 .auth-logo .icon { width: 1.7rem; height: 1.7rem; }
+.auth-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem; padding: 0.25rem; margin: 1rem 0; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.auth-switch button { min-height: 40px; border: 0; border-radius: calc(var(--radius-sm) - 3px); background: transparent; color: var(--muted); font-weight: 700; cursor: pointer; }
+.auth-switch button.active { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); }
 .muted { color: var(--muted); }
 .small { font-size: 0.82rem; }
 .error { color: var(--fail); font-weight: 600; }

@@ -19,6 +19,12 @@ class LoginRequest(BaseModel):
     password: str = Field(..., min_length=1, max_length=255)
 
 
+class RegisterRequest(BaseModel):
+    email: str = Field(..., min_length=3, max_length=255)
+    password: str = Field(..., min_length=6, max_length=255)
+    display_name: str = Field("", max_length=255)
+
+
 class UserOut(BaseModel):
     id: int
     email: str
@@ -27,6 +33,7 @@ class UserOut(BaseModel):
 
 class LoginResponse(BaseModel):
     token: str
+    token_type: str = "bearer"
     user: UserOut
 
 
