@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api.js";
 import Icon from "../components/Icon.jsx";
@@ -24,12 +24,16 @@ export default function LessonForm() {
   const [sourceName, setSourceName] = useState("");
   const [extracting, setExtracting] = useState(false);
   const [lowConfidence, setLowConfidence] = useState(false);
+  const [templates, setTemplates] = useState([]);
   const [f, setF] = useState({
     title: "",
     grade_level: 10,
     duration_minutes: 45,
     textbook_series: "KNTT",
     num_periods: 1,
+    template_id: "cv5512",
+    lesson_type: "ly_thuyet",
+    student_level: "mixed",
     class_size: "",
     equipment: "",
     chemicals_available: "",
@@ -39,6 +43,14 @@ export default function LessonForm() {
   });
 
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+
+  // FR-16: nạp danh sách khung giáo án (mặc định CV 5512).
+  useEffect(() => {
+    api
+      .listTemplates()
+      .then((list) => setTemplates(list || []))
+      .catch(() => setTemplates([]));
+  }, []);
 
   function next() {
     setError("");
@@ -180,13 +192,6 @@ export default function LessonForm() {
             </div>
             <div className="row">
               <div className="col">
-                <label htmlFor="grade">Khối lớp</label>
-                <select id="grade" value={f.grade_level} onChange={set("grade_level")}>
-                  <option value={8}>Lớp 8</option>
-                  <option value={9}>Lớp 9</option>
-                </select>
-              </div>
-              <div className="col">
                 <label htmlFor="series">Bộ sách</label>
                 <select id="series" value={f.textbook_series} onChange={set("textbook_series")}>
                   <option value="KNTT">Kết nối tri thức</option>
@@ -199,8 +204,6 @@ export default function LessonForm() {
                 <input id="nperiods" type="number" min={1} value={f.num_periods} onChange={set("num_periods")} />
               </div>
             </div>
-<<<<<<< HEAD
-=======
             <div className="row">
               <div className="col">
                 <label htmlFor="grade">Khối lớp</label>
@@ -245,7 +248,6 @@ export default function LessonForm() {
                 </select>
               </div>
             </div>
->>>>>>> 5d85a87 (feat(UI): redesign login + dashboard shell theo mẫu, đồng bộ theme xanh dương)
             <p className="muted small">
               Thời lượng được tính theo 45 phút/tiết. Mục tiêu, kiến thức trọng tâm sẽ do AI tự sinh từ tên bài + tài liệu nguồn.
             </p>
