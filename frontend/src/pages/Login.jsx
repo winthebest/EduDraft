@@ -57,12 +57,14 @@ export default function Login() {
   const [showPw, setShowPw] = useState(false);
   const [remember, setRemember] = useState(false);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
   const isRegister = mode === "register";
 
   function switchMode(nextMode) {
     setMode(nextMode);
     setError("");
+    setSuccess("");
     setDisplayName("");
     setEmail(nextMode === "login" ? "demo@edudraft.ai" : "");
     setPassword(nextMode === "login" ? "demo123" : "");
@@ -71,14 +73,20 @@ export default function Login() {
   async function handleSubmit(e) {
     e.preventDefault();
     setError("");
+    setSuccess("");
     setLoading(true);
     try {
       if (isRegister) {
         await register(email, password, displayName);
+        setMode("login");
+        setDisplayName("");
+        setPassword("");
+        setShowPw(false);
+        setSuccess("Account created successfully. Please sign in.");
       } else {
         await login(email, password);
+        navigate("/");
       }
-      navigate("/");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -146,7 +154,7 @@ export default function Login() {
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} noValidate>
+            <form onSubmit={handleSubmit} autoComplete={isRegister ? "off" : "on"} noValidate>
               {isRegister && (
                 <>
                   <label className="auth-label" htmlFor="displayName">
@@ -159,11 +167,12 @@ export default function Login() {
                     </svg>
                     <input
                       id="displayName"
+                      name="edudraftDisplayName"
                       type="text"
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
                       placeholder="e.g. Ms. Mai"
-                      autoComplete="name"
+                      autoComplete="off"
                     />
                   </div>
                 </>
@@ -245,6 +254,15 @@ export default function Login() {
               {error && (
                 <p className="auth-error" role="alert">
                   {error}
+                </p>
+              )}
+              {success && (
+                <p
+                  className="auth-error"
+                  role="status"
+                  style={{ color: "#047857" }}
+                >
+                  {success}
                 </p>
               )}
 

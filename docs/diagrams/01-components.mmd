@@ -1,7 +1,7 @@
 graph TB
     subgraph FE["Frontend — React + Vite"]
         UI["Pages: Login · Dashboard · LessonForm · Editor<br/>Components: Shell · Checklist · Icon"]
-        APIJS["api.js — REST client<br/>(Bearer token ở localStorage, auto-logout 401)"]
+        APIJS["api.js — REST client<br/>(HttpOnly cookie, auto-logout 401)"]
         UI --> APIJS
     end
 
@@ -12,7 +12,7 @@ graph TB
         LESSON["lesson_routes<br/>projects CRUD · documents · classify<br/>generate · draft · checklist · export.docx"]
         DOC["document_routes<br/>POST /documents/extract-pdf"]
         TPL["template_routes<br/>GET /templates (CV 5512)"]
-        DEPS["deps — Bearer token + DB session"]
+        DEPS["deps — JWT cookie/Bearer fallback + DB session"]
 
         subgraph SVC["services"]
             GEN["generator — LLM theo nhóm + mock"]

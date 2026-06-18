@@ -10,8 +10,8 @@ sequenceDiagram
 
     T->>FE: Đăng nhập
     FE->>API: POST /auth/login
-    API->>DB: verify + cấp demo_token
-    API-->>FE: token (lưu localStorage)
+    API->>DB: verify password
+    API-->>FE: Set-Cookie HttpOnly + user
 
     Note over T,DB: (Tùy chọn) nạp tài liệu nguồn — RAG
     T->>FE: Upload PDF

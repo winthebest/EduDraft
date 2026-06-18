@@ -6,21 +6,21 @@ Tài liệu tương tác (auto-generated): **`http://localhost:8000/docs`** (Swa
 
 ## Xác thực
 
-- Đăng ký tại `POST /api/v1/auth/register` hoặc đăng nhập tại `POST /api/v1/auth/login` để nhận JWT access token.
-- Mọi endpoint (trừ `register`, `login`, `/health`, `/status`) yêu cầu header:
+- Đăng ký tại `POST /api/v1/auth/register`; đăng nhập tại `POST /api/v1/auth/login` để backend set JWT trong HttpOnly cookie.
+- Mọi endpoint nghiệp vụ yêu cầu cookie đăng nhập. Backend vẫn hỗ trợ Bearer token fallback cho API client thủ công:
 
   ```
   Authorization: Bearer <token>
   ```
 
-- Thiếu/sai/hết hạn token → `401 Unauthorized`.
+- Thiếu/sai/hết hạn cookie/token → `401 Unauthorized`.
 - Tài khoản demo: `demo@edudraft.ai` / `demo123`.
 
 ## Mã lỗi chung
 
 | Mã | Khi nào |
 |----|---------|
-| `401` | Thiếu hoặc sai token; sai email/mật khẩu. |
+| `401` | Thiếu hoặc sai cookie/token; sai email/mật khẩu. |
 | `404` | Không tìm thấy project / draft (hoặc không thuộc quyền sở hữu). |
 | `422` | Body không hợp lệ (Pydantic validation). |
 
@@ -47,7 +47,7 @@ Không cần auth. Cho biết model và LLM có sẵn không.
 ## Auth
 
 ### `POST /api/v1/auth/register`
-Không cần auth. Tạo tài khoản mới và trả JWT để đăng nhập ngay.
+Không cần auth. Tạo tài khoản mới, không tự đăng nhập.
 
 **Request**
 ```json
@@ -57,8 +57,6 @@ Không cần auth. Tạo tài khoản mới và trả JWT để đăng nhập ng
 **Response `201`**
 ```json
 {
-  "token": "<jwt-access-token>",
-  "token_type": "bearer",
   "user": { "id": 2, "email": "teacher@example.com", "display_name": "Cô Mai" }
 }
 ```
@@ -73,17 +71,22 @@ Không cần auth.
 ```
 
 **Response `200`**
+Set-Cookie: `edudraft_token=<jwt>; HttpOnly; SameSite=Lax; Path=/`
 ```json
 {
-  "token": "<jwt-access-token>",
-  "token_type": "bearer",
   "user": { "id": 1, "email": "demo@edudraft.ai", "display_name": "Demo" }
 }
 ```
 Sai thông tin → `401`.
 
+### `GET /api/v1/auth/me`
+Cần cookie đăng nhập. Trả user hiện tại.
+```json
+{ "id": 1, "email": "demo@edudraft.ai", "display_name": "Giáo viên Demo" }
+```
+
 ### `POST /api/v1/auth/logout`
-Cần auth. Với JWT stateless, endpoint xác thực token hiện tại và trả `ok`; frontend sẽ xóa token local.
+Xóa cookie đăng nhập và trả `ok`.
 ```json
 { "status": "ok" }
 ```
@@ -306,7 +309,7 @@ Tải giáo án dạng Word. Đặt project về `status = "exported"`.
 - **Response:** binary `.docx`
   (`Content-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document`,
   `Content-Disposition: attachment; filename="giao_an_{id}.docx"`).
-- Cần header `Authorization` → frontend tải dạng blob rồi trigger download.
+- Cần cookie đăng nhập → frontend tải dạng blob rồi trigger download.
 - Công thức hóa học được render đúng chỉ số dưới (vd `H₂SO₄`).
 
 ---
@@ -317,8 +320,9 @@ Tải giáo án dạng Word. Đặt project về `status = "exported"`.
 |--------|------|-------|
 | GET | `/health` | Health check |
 | GET | `/api/v1/status` | Trạng thái app + LLM |
-| POST | `/api/v1/auth/register` | Đăng ký tài khoản, nhận JWT |
-| POST | `/api/v1/auth/login` | Đăng nhập, nhận JWT |
+| POST | `/api/v1/auth/register` | Đăng ký tài khoản |
+| POST | `/api/v1/auth/login` | Đăng nhập, nhận HttpOnly cookie |
+| GET | `/api/v1/auth/me` | User hiện tại |
 | POST | `/api/v1/auth/logout` | Đăng xuất |
 | GET | `/api/v1/templates` | Danh sách khung giáo án (CV 5512) |
 | GET | `/api/v1/projects` | Danh sách project |

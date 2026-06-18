@@ -65,6 +65,18 @@ class Settings(BaseSettings):
     jwt_secret_key: str = "edudraft-dev-jwt-secret-change-me"
     jwt_algorithm: Literal["HS256"] = "HS256"
     jwt_expires_minutes: int = Field(default=60 * 24, ge=1, le=60 * 24 * 30)
+    auth_cookie_name: str = "edudraft_token"
+    auth_cookie_secure: bool | None = None
+    auth_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
+    auth_cookie_domain: str = ""
+    auth_cookie_path: str = "/"
+
+    @property
+    def resolved_auth_cookie_secure(self) -> bool:
+        """Bật Secure mặc định ở production; local HTTP vẫn chạy được."""
+        if self.auth_cookie_secure is not None:
+            return self.auth_cookie_secure
+        return self.app_env == "production"
 
     @property
     def resolved_model(self) -> str:

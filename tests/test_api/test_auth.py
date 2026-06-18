@@ -1,10 +1,10 @@
-"""Auth API tests: register, JWT login, and token validation."""
+"""Auth API tests: register, HttpOnly cookie login, and token validation."""
 
 from src.config import get_settings
 from src.services.security import create_access_token
 
 
-async def test_register_returns_jwt_and_allows_access(client):
+async def test_register_creates_user_without_logging_in(client):
     payload = {
         "email": "new.teacher@example.com",
         "password": "secret123",
@@ -15,16 +15,11 @@ async def test_register_returns_jwt_and_allows_access(client):
 
     assert res.status_code == 201, res.text
     body = res.json()
-    assert body["token_type"] == "bearer"
-    assert len(body["token"].split(".")) == 3
     assert body["user"]["email"] == "new.teacher@example.com"
     assert body["user"]["display_name"] == "Cô giáo mới"
 
-    projects = await client.get(
-        "/api/v1/projects",
-        headers={"Authorization": f"Bearer {body['token']}"},
-    )
-    assert projects.status_code == 200
+    me = await client.get("/api/v1/auth/me")
+    assert me.status_code == 401
 
 
 async def test_register_duplicate_email_returns_409(client):
@@ -40,7 +35,8 @@ async def test_register_duplicate_email_returns_409(client):
     assert second.status_code == 409
 
 
-async def test_registered_user_can_login_with_jwt(client):
+async def test_registered_user_can_login_with_http_only_cookie(client):
+    settings = get_settings()
     payload = {
         "email": "login.teacher@example.com",
         "password": "secret123",
@@ -54,9 +50,34 @@ async def test_registered_user_can_login_with_jwt(client):
         json={"email": "login.teacher@example.com", "password": "secret123"},
     )
     assert logged_in.status_code == 200, logged_in.text
-    assert logged_in.json()["token_type"] == "bearer"
-    assert len(logged_in.json()["token"].split(".")) == 3
     assert logged_in.json()["user"]["display_name"] == "login.teacher"
+    assert logged_in.cookies.get(settings.auth_cookie_name)
+    assert "httponly" in logged_in.headers["set-cookie"].lower()
+
+    me = await client.get("/api/v1/auth/me")
+    assert me.status_code == 200
+    assert me.json()["email"] == "login.teacher@example.com"
+
+    projects = await client.get("/api/v1/projects")
+    assert projects.status_code == 200
+
+
+async def test_logout_clears_auth_cookie(client):
+    res = await client.post(
+        "/api/v1/auth/login",
+        json={"email": "demo@edudraft.ai", "password": "demo123"},
+    )
+    assert res.status_code == 200, res.text
+
+    me = await client.get("/api/v1/auth/me")
+    assert me.status_code == 200
+
+    logged_out = await client.post("/api/v1/auth/logout")
+    assert logged_out.status_code == 200
+    assert logged_out.json() == {"status": "ok"}
+
+    me_again = await client.get("/api/v1/auth/me")
+    assert me_again.status_code == 401
 
 
 async def test_invalid_jwt_is_rejected(client):

@@ -10,7 +10,7 @@ EduDraft AI là một ứng dụng 3 tầng: **React/Vite frontend** ↔ **FastA
 graph TB
     subgraph FE["Frontend — React + Vite"]
         UI["Pages: Login · Dashboard · LessonForm · Editor<br/>Components: Shell · Checklist · Icon"]
-        APIJS["api.js — REST client<br/>(Bearer token ở localStorage, auto-logout 401)"]
+        APIJS["api.js — REST client<br/>(HttpOnly cookie, auto-logout 401)"]
         UI --> APIJS
     end
 
@@ -21,7 +21,7 @@ graph TB
         LESSON["lesson_routes<br/>projects CRUD · documents · classify<br/>generate · draft · checklist · export.docx"]
         DOC["document_routes<br/>POST /documents/extract-pdf"]
         TPL["template_routes<br/>GET /templates (CV 5512)"]
-        DEPS["deps — Bearer token + DB session"]
+        DEPS["deps — JWT cookie/Bearer fallback + DB session"]
 
         subgraph SVC["services"]
             GEN["generator — LLM theo nhóm + mock"]
@@ -31,7 +31,7 @@ graph TB
             DOCX["export_docx · chem"]
             TPLS["templates"]
             LLMSVC["llm — call_json / call_vision"]
-            SEC["security — hash + token"]
+            SEC["security — hash + JWT"]
             RET["retrieval (adapter)"]
         end
 
@@ -51,7 +51,7 @@ graph TB
     LLM["OpenAI-compatible LLM<br/>(chat + vision)"]
     CHROMA[("ChromaDB persist dir")]
 
-    APIJS -->|"HTTP/REST + Bearer"| ROUTES
+    APIJS -->|"HTTP/REST + cookie"| ROUTES
     ROUTES --> AUTH & LESSON & DOC & TPL
     AUTH --> SEC
     AUTH & LESSON & DOC & TPL --> DEPS
@@ -80,12 +80,12 @@ graph TB
 ### 1. Frontend (React + Vite)
 - **Mục đích:** giao diện cho giáo viên — đăng nhập, tạo/sửa project bài học, chạy sinh nháp, sửa từng module, export DOCX.
 - **Pages:** `Dashboard` (danh sách project), `LessonForm` (nhập bối cảnh), `Editor` (xem/sửa draft + checklist).
-- **State:** token + user lưu ở `localhost`; gọi API qua `frontend/src/api.js` (client REST mỏng). 401 → tự dọn phiên và chuyển về `/login`.
+- **State:** user giữ trong React state; JWT nằm trong HttpOnly cookie do backend set. 401 → dọn dữ liệu auth cũ và chuyển về `/login`.
 - **Dev:** Vite proxy `/api` và `/health` → backend `:8000`. Prod: đặt `VITE_API_URL`.
 
 ### 2. Backend (FastAPI)
 - **API Design:** RESTful, mọi route dưới prefix `/api/v1` (xem [`docs/API.md`](docs/API.md)).
-- **Auth:** token demo (không phải JWT). `POST /auth/login` trả `token`, lưu vào cột `users.demo_token`; các route khác yêu cầu header `Authorization: Bearer <token>` (xử lý ở `src/api/deps.py`).
+- **Auth:** `POST /auth/login` verify password rồi set JWT vào HttpOnly cookie; `GET /auth/me` khôi phục user; `POST /auth/logout` xóa cookie. `src/api/deps.py` đọc cookie và vẫn giữ Bearer fallback cho API client thủ công.
 - **CORS:** cấu hình từ `CORS_ORIGINS`.
 - **Lifespan:** khi khởi động gọi `init_db()` để tạo bảng + seed tài khoản demo.
 - **Validation:** toàn bộ I/O qua Pydantic schemas (`src/models/schemas.py`).
@@ -132,7 +132,7 @@ graph LR
 - **Type:** SQLite mặc định (`data/edudraft.db`), có thể chuyển Postgres qua `DATABASE_URL` (service `db` trong `docker-compose.yml`).
 - **ORM:** SQLAlchemy 2.0 (`src/models/db_models.py`), tạo bảng tự động lúc khởi động (chưa dùng Alembic ở MVP).
 - **Tables:**
-  - `users` — tài khoản (email, password_hash, `demo_token`).
+  - `users` — tài khoản (email, password_hash; `demo_token` là cột legacy không còn dùng trong flow hiện tại).
   - `lesson_projects` — bối cảnh bài học + `status` (draft/reviewed/exported).
   - `documents` — tài liệu nguồn cho RAG (1 project : N document).
   - `drafts` — kết quả sinh (1 project : 1 draft): `content_json`, `checklist_json`, `source_chunks_json`.
@@ -159,8 +159,8 @@ sequenceDiagram
 
     T->>FE: Đăng nhập
     FE->>API: POST /auth/login
-    API->>DB: verify + cấp demo_token
-    API-->>FE: token (lưu localStorage)
+    API->>DB: verify password
+    API-->>FE: Set-Cookie HttpOnly + user
 
     Note over T,DB: (Tùy chọn) nạp tài liệu nguồn — RAG
     T->>FE: Upload PDF
@@ -206,7 +206,7 @@ sequenceDiagram
 
 ### Chi tiết — sinh một giáo án (`/generate`)
 
-1. Frontend gọi `POST /api/v1/projects/{id}/generate` (kèm Bearer token).
+1. Frontend gọi `POST /api/v1/projects/{id}/generate` (kèm cookie đăng nhập).
 2. `lesson_routes.generate` xác thực chủ sở hữu (`owner_id`), gom documents, dựng `context` qua `_build_context`.
 3. Gọi `run_generator(context, documents)` → chạy LangGraph: validate → (retrieve) → core → (safety loop) → materials → quiz → merge → checklist → (regen loop).
 4. Kết quả (`draft`, `checklist`, `source_chunks`, `warnings`, `used_mock`) được **upsert vào bảng `drafts`**; nếu project đang `exported` thì hạ về `draft`.
@@ -235,9 +235,9 @@ graph LR
 
 - API keys chỉ ở `.env` (không commit) — `.env.example` chỉ chứa placeholder.
 - Input validation qua Pydantic.
-- Xác thực bằng Bearer token demo; mọi route lesson kiểm tra `owner_id` để cô lập dữ liệu giữa người dùng.
+- Xác thực bằng JWT trong HttpOnly cookie; mọi route lesson kiểm tra `owner_id` để cô lập dữ liệu giữa người dùng.
 - CORS giới hạn theo `CORS_ORIGINS`.
-- ⚠️ *Giới hạn MVP:* token demo không hết hạn và auth ở mức tối thiểu — không dùng cho production thật.
+- ⚠️ *Giới hạn MVP:* chưa có refresh token/revocation server-side; production cần `JWT_SECRET_KEY` mạnh và `AUTH_COOKIE_SECURE=true`.
 
 ## Design Decisions
 
