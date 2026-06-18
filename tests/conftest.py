@@ -17,7 +17,7 @@ from src.main import app  # noqa: E402
 from src.storage.database import init_db  # noqa: E402
 
 
-@pytest_asyncio.fixture(scope="session")
+@pytest_asyncio.fixture
 async def client():
     init_db()
     transport = httpx.ASGITransport(app=app)
@@ -30,16 +30,13 @@ async def client():
 
 @pytest_asyncio.fixture
 async def auth_client(client):
-    """Client đã đăng nhập demo, gắn sẵn header Authorization."""
+    """Client đã đăng nhập demo, giữ auth bằng cookie HttpOnly."""
     res = await client.post(
         "/api/v1/auth/login",
         json={"email": "demo@edudraft.ai", "password": "demo123"},
     )
     assert res.status_code == 200, res.text
-    token = res.json()["token"]
-    client.headers.update({"Authorization": f"Bearer {token}"})
     yield client
-    client.headers.pop("Authorization", None)
 
 
 @pytest_asyncio.fixture

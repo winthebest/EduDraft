@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from src.config import get_settings
 from src.models.schemas import LessonTemplate
 from src.services import mock_data
 from src.services.llm import LLMError, call_json
@@ -106,7 +107,7 @@ def generate_core(
         "chemical_equations nên có phương trình liên quan."
     )
     try:
-        return call_json(_SYSTEM, prompt), False
+        return call_json(_SYSTEM, prompt, model=get_settings().resolved_generator_model), False
     except LLMError:
         return mock_data.mock_core(context, template), True
 
@@ -126,7 +127,7 @@ def generate_materials(
         '"slide_outline": [str], "homework": str}'
     )
     try:
-        return call_json(_SYSTEM, prompt), False
+        return call_json(_SYSTEM, prompt, model=get_settings().resolved_generator_model), False
     except LLMError:
         return mock_data.mock_materials(context, core), True
 
@@ -147,6 +148,6 @@ def generate_quiz(
         "Yêu cầu: 5-10 câu, MỖI câu phải có 1 mục đáp án tương ứng theo id."
     )
     try:
-        return call_json(_SYSTEM, prompt), False
+        return call_json(_SYSTEM, prompt, model=get_settings().resolved_generator_model), False
     except LLMError:
         return mock_data.mock_quiz(context, core), True

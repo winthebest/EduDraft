@@ -7,11 +7,13 @@ from __future__ import annotations
 
 import base64
 import io
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
+from src.config import get_settings
 from src.services.llm import LLMError, call_vision, llm_available
 
 MAX_PDF_BYTES = 10 * 1024 * 1024  # 10 MB
@@ -107,14 +109,28 @@ def ocr_pdf(data: bytes) -> PdfExtractResult:
         raise PdfIngestError("Không mở được PDF để OCR.") from exc
 
     total_pages = doc.page_count
-    pages: list[str] = []
-    for i in range(min(total_pages, MAX_OCR_PAGES)):
-        pix = doc[i].get_pixmap(dpi=OCR_RENDER_DPI)
-        b64 = base64.b64encode(pix.tobytes("png")).decode("ascii")
-        page_text = call_vision(_OCR_PROMPT, [b64], system=_OCR_SYSTEM).strip()
-        if page_text:
-            pages.append(page_text)
+    n = min(total_pages, MAX_OCR_PAGES)
 
+    # Render từng trang -> PNG base64. Bước này CPU-bound và nhanh nên làm tuần tự.
+    images_b64: list[str] = []
+    for i in range(n):
+        pix = doc[i].get_pixmap(dpi=OCR_RENDER_DPI)
+        images_b64.append(base64.b64encode(pix.tobytes("png")).decode("ascii"))
+
+    def _ocr_page(b64: str) -> str:
+        return call_vision(_OCR_PROMPT, [b64], system=_OCR_SYSTEM).strip()
+
+    # Gọi vision song song để giảm độ trễ với PDF nhiều trang; giới hạn concurrency
+    # để tránh rate-limit. ThreadPoolExecutor.map giữ đúng thứ tự trang và ném lỗi
+    # (LLMError) ngay khi gặp -> caller fallback như cũ.
+    max_workers = max(1, min(get_settings().ocr_max_concurrency, n))
+    if max_workers <= 1:
+        page_texts = [_ocr_page(b64) for b64 in images_b64]
+    else:
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            page_texts = list(pool.map(_ocr_page, images_b64))
+
+    pages = [t for t in page_texts if t]
     text = "\n\n".join(pages).strip()
     return PdfExtractResult(
         text=text,

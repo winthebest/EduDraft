@@ -1,6 +1,7 @@
 """Lesson routes (mục 9): projects CRUD, documents, generate, draft, checklist, export."""
 from __future__ import annotations
 
+import logging
 import time
 
 from fastapi import APIRouter, HTTPException, Response, status
@@ -23,6 +24,8 @@ from src.services.checklist import run_checklist
 from src.services.classify import classify_lesson_type
 from src.services.export_docx import build_docx
 from src.storage import repositories
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -162,6 +165,13 @@ async def generate(project_id: int, db: DbDep, user: UserDep) -> GenerateRespons
     started = time.perf_counter()
     result = run_generator(_build_context(project), documents)
     elapsed = round(time.perf_counter() - started, 2)
+    logger.info(
+        "generate: project=%d trong %.2fs (used_mock=%s, %d nguồn)",
+        project_id,
+        elapsed,
+        result["used_mock"],
+        len(documents),
+    )
 
     repositories.upsert_draft(
         db,
