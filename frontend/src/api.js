@@ -2,12 +2,7 @@
 // Dev: Vite proxy /api -> :8000. Prod: đặt VITE_API_URL.
 const BASE = import.meta.env.VITE_API_URL || "";
 
-function authHeader() {
-  const token = localStorage.getItem("edudraft_token");
-  return token ? { Authorization: `Bearer ${token}` } : {};
-}
-
-// Token hết hạn / không hợp lệ: xóa phiên và đưa về trang đăng nhập (token cũ tự lành).
+// Token hết hạn / không hợp lệ: xóa dữ liệu auth cũ và đưa về trang đăng nhập.
 function handleUnauthorized() {
   localStorage.removeItem("edudraft_token");
   localStorage.removeItem("edudraft_user");
@@ -17,10 +12,11 @@ function handleUnauthorized() {
 }
 
 async function request(path, { method = "GET", body, auth = true } = {}) {
-  const headers = { "Content-Type": "application/json", ...(auth ? authHeader() : {}) };
+  const headers = body !== undefined ? { "Content-Type": "application/json" } : {};
   const res = await fetch(`${BASE}${path}`, {
     method,
     headers,
+    credentials: "include",
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   if (!res.ok) {
@@ -48,7 +44,8 @@ export const api = {
     }),
   login: (email, password) =>
     request("/api/v1/auth/login", { method: "POST", body: { email, password }, auth: false }),
-  logout: () => request("/api/v1/auth/logout", { method: "POST" }),
+  me: () => request("/api/v1/auth/me", { auth: false }),
+  logout: () => request("/api/v1/auth/logout", { method: "POST", auth: false }),
 
   listTemplates: () => request("/api/v1/templates"),
 
@@ -67,7 +64,7 @@ export const api = {
     form.append("file", file);
     const res = await fetch(`${BASE}/api/v1/documents/extract-pdf`, {
       method: "POST",
-      headers: authHeader(), // KHÔNG set Content-Type để browser tự thêm boundary
+      credentials: "include",
       body: form,
     });
     if (!res.ok) {
@@ -93,10 +90,10 @@ export const api = {
   recomputeChecklist: (id) =>
     request(`/api/v1/projects/${id}/checklist`, { method: "POST" }),
 
-  // Export cần header auth nên tải dạng blob rồi trigger download.
+  // Export cần cookie auth nên tải dạng blob rồi trigger download.
   async exportDocx(id) {
     const res = await fetch(`${BASE}/api/v1/projects/${id}/export.docx`, {
-      headers: authHeader(),
+      credentials: "include",
     });
     if (res.status === 401) {
       handleUnauthorized();

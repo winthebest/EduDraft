@@ -7,8 +7,9 @@ import LessonForm from "./pages/LessonForm.jsx";
 import Editor from "./pages/Editor.jsx";
 
 function ProtectedLayout() {
-  const { token } = useAuth();
-  if (!token) return <Navigate to="/login" replace />;
+  const { user, loading } = useAuth();
+  if (loading) return null;
+  if (!user) return <Navigate to="/login" replace />;
   return (
     <Shell>
       <Outlet />
