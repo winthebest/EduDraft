@@ -35,6 +35,14 @@ class Settings(BaseSettings):
     default_model: str = ""  # đọc DEFAULT_MODEL từ .env nếu có
     # Model vision để OCR PDF scan ảnh (FR-02). gpt-4o-mini không đủ -> mặc định gpt-4o.
     vision_model: str = "gpt-4o"
+    # Số trang OCR gọi vision song song cùng lúc. >1 để giảm độ trễ với PDF nhiều
+    # trang; giữ thấp để tránh rate-limit của nhà cung cấp.
+    ocr_max_concurrency: int = Field(default=5, ge=1, le=20)
+    # Model theo tác vụ (để trống -> dùng resolved_model). Cho phép định tuyến
+    # tác vụ nhẹ (classify) và nặng (generator) sang model khác nhau, vd:
+    # CLASSIFY_MODEL=gemini-2.5-flash, GENERATOR_MODEL=gemini-2.5-pro.
+    classify_model: str = ""
+    generator_model: str = ""
     llm_temperature: float = Field(default=0.4, ge=0.0, le=2.0)
     llm_timeout_seconds: int = 60
     # Số lần tối đa graph regenerate khi checklist còn fail sửa được
@@ -74,6 +82,16 @@ class Settings(BaseSettings):
     def resolved_model(self) -> str:
         """Ưu tiên DEFAULT_MODEL trong .env nếu set, không thì model_name."""
         return self.default_model.strip() or self.model_name
+
+    @property
+    def resolved_classify_model(self) -> str:
+        """Model cho FR-18 phân loại; trống -> dùng resolved_model."""
+        return self.classify_model.strip() or self.resolved_model
+
+    @property
+    def resolved_generator_model(self) -> str:
+        """Model cho generator (core/materials/quiz); trống -> dùng resolved_model."""
+        return self.generator_model.strip() or self.resolved_model
 
     @property
     def llm_available(self) -> bool:

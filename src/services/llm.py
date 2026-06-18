@@ -22,17 +22,19 @@ def llm_available() -> bool:
     return get_settings().llm_available
 
 
-def get_llm(temperature: float | None = None):
+def get_llm(temperature: float | None = None, model: str | None = None):
     """Khởi tạo ChatOpenAI (lazy import để test không cần network).
 
     ``temperature`` ghi đè cấu hình mặc định — dùng cho tác vụ cần tất định
     (vd phân loại loại bài FR-18 nên đặt ≈ 0).
+    ``model`` ghi đè model mặc định — cho phép định tuyến model theo tác vụ
+    (classify vs generator) khi vẫn dùng chung 1 provider/base_url.
     """
     from langchain_openai import ChatOpenAI
 
     s = get_settings()
     kwargs: dict = {
-        "model": s.resolved_model,
+        "model": model or s.resolved_model,
         "api_key": s.openai_api_key,
         "temperature": s.llm_temperature if temperature is None else temperature,
         "timeout": s.llm_timeout_seconds,
@@ -106,9 +108,11 @@ def call_json(
     user_prompt: str,
     max_retries: int = 1,
     temperature: float | None = None,
+    model: str | None = None,
 ) -> dict:
     """Gọi LLM, ép JSON object. Retry tối đa `max_retries` lần khi lỗi.
 
+    ``model`` ghi đè model mặc định (định tuyến theo tác vụ).
     Raise LLMError nếu không có key thật hoặc thất bại sau khi retry.
     """
     if not llm_available():
@@ -116,7 +120,7 @@ def call_json(
 
     from langchain_core.messages import HumanMessage, SystemMessage
 
-    llm = get_llm(temperature=temperature)
+    llm = get_llm(temperature=temperature, model=model)
     messages = [SystemMessage(content=system_prompt), HumanMessage(content=user_prompt)]
 
     last_err: Exception | None = None

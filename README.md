@@ -45,6 +45,18 @@ LangGraph generator ────────────────────
         └──► checklist rule-based (13 tiêu chí) ──► export DOCX
 ```
 
+### 📐 Sơ đồ kiến trúc
+
+**Components — các thành phần & quan hệ:**
+
+![Sơ đồ components](docs/diagrams/01-components.png)
+
+**Data flow — luồng dữ liệu tạo & sinh nháp giáo án:**
+
+![Sơ đồ data flow](docs/diagrams/02-dataflow.png)
+
+> Xem thêm: [LangGraph agent graph](docs/diagrams/03-agent-graph.png) · [Deployment](docs/diagrams/04-deployment.png). Nguồn mermaid (`.mmd`) nằm trong [`docs/diagrams/`](docs/diagrams/).
+
 Chi tiết: xem [`ARCHITECTURE.md`](ARCHITECTURE.md), [`docs/API.md`](docs/API.md) và [`docs/RAG.md`](docs/RAG.md).
 
 ---
@@ -115,6 +127,8 @@ Dev server proxy `/api` và `/health` sang backend `:8000` — không cần cấ
 pytest                    # test API, graph, services
 ruff check src tests      # lint
 ```
+
+**Bằng chứng đánh giá thủ công (Eval Evidences):** xem [`eval/EVAL_EVIDENCES.md`](eval/EVAL_EVIDENCES.md) — 5 manual test case (happy path, xử lý lỗi PDF/OCR, mock fallback, phân loại FR-18, export DOCX). Screenshot lưu tại `eval/screenshots/`.
 
 ---
 

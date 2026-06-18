@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from src.config import get_settings
 from src.services.llm import LLMError, call_json
 
 THEORY = "ly_thuyet"
@@ -107,7 +108,10 @@ def classify_lesson_type(
         '"confidence": số thực 0..1, "reason": "lý do ngắn gọn tiếng Việt"}'
     )
     try:
-        raw = call_json(_SYSTEM, prompt, temperature=0.0)
+        raw = call_json(
+            _SYSTEM, prompt, temperature=0.0,
+            model=get_settings().resolved_classify_model,
+        )
         return _normalize(raw, fallback), False
     except LLMError:
         return fallback, True
