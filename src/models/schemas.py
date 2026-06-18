@@ -31,9 +31,7 @@ class UserOut(BaseModel):
     display_name: str
 
 
-class LoginResponse(BaseModel):
-    token: str
-    token_type: str = "bearer"
+class AuthResponse(BaseModel):
     user: UserOut
 
 

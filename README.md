@@ -25,7 +25,7 @@
 ## 🏗 Kiến trúc tổng quan
 
 ```
-Frontend (React + Vite)  ── api.js, Bearer token @ localStorage
+Frontend (React + Vite)  ── api.js, HttpOnly cookie auth
         │  HTTP/REST  (/api/v1)
         ▼
 FastAPI  routes.py ── auth · lesson · document · template ──────────────┐
@@ -102,6 +102,8 @@ Dev server proxy `/api` và `/health` sang backend `:8000` — không cần cấ
 | `MAX_REGENERATE` | `2` | Số lần tối đa graph regenerate khi checklist còn fail. |
 | `DATABASE_URL` | `sqlite:///./data/edudraft.db` | DB connection string. |
 | `CORS_ORIGINS` | `http://localhost:5173,...` | Origin được phép (phân tách bằng dấu phẩy). |
+| `AUTH_COOKIE_SECURE` | `false` dev / `true` production | Bật cờ Secure cho cookie đăng nhập. |
+| `AUTH_COOKIE_SAMESITE` | `lax` | Đặt `none` khi frontend/backend khác site và dùng HTTPS. |
 
 > Endpoint `GET /api/v1/status` cho biết `model` đang dùng và `llm_available`.
 
@@ -125,7 +127,7 @@ src/
 │   ├── lesson_routes.py   # projects, documents, classify, generate, draft, checklist, export
 │   ├── document_routes.py # POST /documents/extract-pdf (trích text PDF, chưa lưu)
 │   ├── template_routes.py # GET /templates (khung CV 5512)
-│   ├── deps.py            # DB session + current user (Bearer token)
+│   ├── deps.py            # DB session + current user (JWT cookie/Bearer fallback)
 │   └── routes.py          # gộp router dưới /api/v1 + GET /status
 ├── agents/          # LangGraph generator
 │   ├── graph.py           # build graph + run_generator()
@@ -142,7 +144,7 @@ src/
 │   ├── export_docx.py     # render giáo án ra .docx
 │   ├── chem.py            # format công thức hóa học (subscript)
 │   ├── llm.py             # client LLM (call_json / call_vision)
-│   └── security.py        # hash password + token demo
+│   └── security.py        # hash password + JWT helpers
 ├── rag/             # RAG semantic: chunking, embeddings, vector_store (Chroma), retriever
 ├── models/          # schemas.py (Pydantic) + db_models.py (SQLAlchemy)
 ├── storage/         # database.py + repositories.py
