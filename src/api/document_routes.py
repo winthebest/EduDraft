@@ -5,11 +5,16 @@ Giáo viên sửa text rồi mới lưu nguồn qua POST /projects/{id}/document
 """
 from __future__ import annotations
 
+import logging
+import time
+
 from fastapi import APIRouter, File, HTTPException, UploadFile, status
 
 from src.api.deps import UserDep
 from src.models.schemas import PdfExtractOut
 from src.services.ingest import PdfIngestError, extract_pdf_smart
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -25,12 +30,22 @@ async def extract_pdf(user: UserDep, file: UploadFile = File(...)) -> PdfExtract
         )
 
     data = await file.read()
+    started = time.perf_counter()
     try:
         result = extract_pdf_smart(data)
     except PdfIngestError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
         ) from exc
+    elapsed = round(time.perf_counter() - started, 2)
+    logger.info(
+        "extract-pdf: %s (%d pages, %d KB) trong %.2fs (ocr=%s)",
+        name,
+        result.num_pages,
+        len(data) // 1024,
+        elapsed,
+        result.used_ocr,
+    )
 
     return PdfExtractOut(
         filename=name,
