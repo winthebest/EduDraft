@@ -1,0 +1,38 @@
+# Render Blueprint cho backend EduDraft (FastAPI).
+# Frontend deploy riêng trên Vercel (root: frontend/, xem frontend/vercel.json).
+# Dùng: Render Dashboard -> New -> Blueprint -> trỏ vào repo này.
+services:
+  - type: web
+    name: edudraft-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    # Các biến bí mật (đánh dấu sync:false) nhập tay trong Render Dashboard,
+    # KHÔNG commit giá trị thật vào repo.
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: CORS_ORIGINS
+        sync: false          # https://<app>.vercel.app
+      - key: AUTH_COOKIE_SAMESITE
+        value: none
+      - key: AUTH_COOKIE_SECURE
+        value: "true"
+      - key: JWT_SECRET_KEY
+        generateValue: true  # Render tự sinh chuỗi ngẫu nhiên mạnh
+      - key: DATABASE_URL
+        sync: false          # Supabase Postgres connection string
+      - key: EMBEDDING_PROVIDER
+        value: voyage
+      - key: VOYAGE_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_BASE_URL
+        sync: false
+      - key: DEFAULT_MODEL
+        sync: false
+      - key: AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT
+        sync: false
+      - key: AZURE_DOCUMENT_INTELLIGENCE_KEY
+        sync: false
