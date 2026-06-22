@@ -8,9 +8,9 @@ from fastapi import APIRouter, HTTPException, Response, status
 from fastapi.concurrency import run_in_threadpool
 
 from src.agents.graph import run_generator
-from src.meminfo import peak_rss_mb
 from src.api.deps import DbDep, UserDep
 from src.config import get_settings
+from src.meminfo import peak_rss_mb
 from src.models.db_models import LessonProject
 from src.models.schemas import (
     ClassifyOut,
