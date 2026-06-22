@@ -5,6 +5,7 @@ services:
   - type: web
     name: edudraft-api
     runtime: docker
+    plan: free
     dockerfilePath: ./Dockerfile
     healthCheckPath: /health
     # Các biến bí mật (đánh dấu sync:false) nhập tay trong Render Dashboard,
