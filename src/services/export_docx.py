@@ -7,7 +7,7 @@ from typing import Any
 
 from docx import Document as DocxDocument
 from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.shared import Pt
+from docx.shared import Inches, Pt
 
 from src.services.chem import formula_runs
 
@@ -40,6 +40,33 @@ def _labeled(doc, label: str, value: str, chem: bool = True) -> None:
         _add_chem(p, str(value))
     else:
         p.add_run(str(value))
+
+
+def _fill_cell(cell, text: str) -> None:
+    """Đổ text nhiều dòng vào 1 ô bảng, mỗi dòng 1 paragraph, có subscript công thức."""
+    lines = str(text).split("\n")
+    para = cell.paragraphs[0]
+    for i, line in enumerate(lines):
+        if i:
+            para = cell.add_paragraph()
+        _add_chem(para, line)
+
+
+def _activity_table(doc, to_chuc: str, san_pham: str) -> None:
+    """Bảng 2 cột CV 5512: 'Hoạt động của GV và HS' | 'Dự kiến sản phẩm'."""
+    table = doc.add_table(rows=2, cols=2)
+    table.style = "Table Grid"
+    table.autofit = False
+    widths = (Inches(3.6), Inches(2.6))
+    hdr = table.rows[0].cells
+    for cell, text in zip(hdr, ("Hoạt động của giáo viên và học sinh", "Dự kiến sản phẩm")):
+        cell.paragraphs[0].add_run(text).bold = True
+    body = table.rows[1].cells
+    _fill_cell(body[0], to_chuc or "")
+    _fill_cell(body[1], san_pham or "")
+    for row in table.rows:
+        for cell, w in zip(row.cells, widths):
+            cell.width = w
 
 
 def _objectives_dict(objs: Any) -> dict[str, list[str]]:
@@ -103,20 +130,16 @@ def build_docx(
             doc.add_paragraph("……")
 
     # --- II. THIẾT BỊ DẠY HỌC VÀ HỌC LIỆU ---
+    # Đúng chuẩn CV 5512: mục II CHỈ liệt kê thiết bị dạy học & học liệu.
+    # key_concepts / chemical_equations / safety_notes vẫn nằm trong draft để phục vụ
+    # RAG query, ép an toàn (safety_gate) và checklist — chỉ KHÔNG in vào document nữa.
     _heading(doc, "II. THIẾT BỊ DẠY HỌC VÀ HỌC LIỆU")
     if draft.get("materials"):
         _bullets(doc, draft["materials"], chem=True)
-    if draft.get("key_concepts"):
-        doc.add_paragraph("Kiến thức trọng tâm:").bold = True
-        _bullets(doc, draft["key_concepts"], chem=True)
-    if draft.get("chemical_equations"):
-        doc.add_paragraph("Phương trình / công thức liên quan:").bold = True
-        _bullets(doc, draft["chemical_equations"], chem=True)
-    if draft.get("safety_notes"):
-        doc.add_paragraph("Lưu ý an toàn:").bold = True
-        _bullets(doc, draft["safety_notes"])
 
     # --- III. TIẾN TRÌNH DẠY HỌC ---
+    # Mỗi hoạt động: Mục tiêu (a) + Nội dung (b) dạng đoạn; Tổ chức thực hiện (d) + Sản
+    # phẩm (c) gộp thành BẢNG 2 cột "Hoạt động GV–HS | Dự kiến sản phẩm" theo format 5512.
     _heading(doc, "III. TIẾN TRÌNH DẠY HỌC")
     for idx, step in enumerate(draft.get("procedure", []) or [], start=1):
         phase = str(step.get("phase", "")) or f"Hoạt động {idx}"
@@ -124,15 +147,21 @@ def build_docx(
         doc.add_paragraph(
             f"{phase} ({mins} phút)" if mins != "" else phase, style="Heading 3"
         )
-        for key, label in (
-            ("muc_tieu", "a) Mục tiêu"),
-            ("noi_dung", "b) Nội dung"),
-            ("san_pham", "c) Sản phẩm"),
-            ("to_chuc_thuc_hien", "d) Tổ chức thực hiện"),
-        ):
-            if step.get(key):
-                _labeled(doc, label, step[key])
-        # Tương thích ngược draft shape cũ (teacher/student)
+        if step.get("muc_tieu"):
+            _labeled(doc, "a) Mục tiêu", step["muc_tieu"])
+        if step.get("noi_dung"):
+            _labeled(doc, "b) Nội dung", step["noi_dung"])
+
+        to_chuc = step.get("to_chuc_thuc_hien")
+        san_pham = step.get("san_pham")
+        if to_chuc or san_pham:
+            doc.add_paragraph("c) Tổ chức thực hiện:").runs[0].bold = True
+            _activity_table(doc, to_chuc or "", san_pham or "")
+        # Phiếu học tập của hoạt động (nằm TRONG III, gắn đúng hoạt động dùng nó)
+        if step.get("phieu_hoc_tap"):
+            doc.add_paragraph("Phiếu học tập:").runs[0].bold = True
+            _bullets(doc, step["phieu_hoc_tap"], chem=True)
+        # Tương thích ngược draft shape cũ (teacher/student) — không có bảng thì xếp đoạn
         for key, label in (
             ("teacher_activity", "Hoạt động GV"),
             ("student_activity", "Hoạt động HS"),
@@ -149,19 +178,12 @@ def build_docx(
                 _labeled(doc, label, diff[key], chem=False)
 
     # --- PHỤ LỤC: học liệu bổ sung (ngoài khung CV 5512) ---
+    # Phiếu học tập KHÔNG còn ở đây — đã render trong từng hoạt động ở mục III (hướng A).
     has_appendix = any(
-        draft.get(k) for k in ("worksheet", "quiz", "answer_key", "slide_outline", "homework")
+        draft.get(k) for k in ("quiz", "answer_key", "slide_outline", "homework")
     )
     if has_appendix:
         _heading(doc, "PHỤ LỤC — HỌC LIỆU & ĐÁNH GIÁ")
-
-        if draft.get("worksheet"):
-            _heading(doc, "Phiếu học tập", level=2)
-            for sec in draft["worksheet"]:
-                doc.add_paragraph(sec.get("section", ""), style="Heading 3")
-                if sec.get("instructions"):
-                    doc.add_paragraph(sec["instructions"]).italic = True
-                _bullets(doc, sec.get("items", []), chem=True)
 
         if draft.get("quiz"):
             _heading(doc, "Câu hỏi kiểm tra nhanh", level=2)

@@ -93,12 +93,36 @@ def test_checklist_13_items_and_duration():
     assert duration_item["status"] == "pass"
 
 
+def test_checklist_warmup_recognizes_mo_dau():
+    # Phase "Xác định vấn đề / Mở đầu" (chuẩn CV5512) phải được nhận là warm-up -> pass.
+    draft, ctx = _full_draft()
+    items = run_checklist(draft, ctx)
+    warmup = next(i for i in items if i["key"] == "warmup")
+    assert warmup["status"] == "pass"
+
+
 def test_checklist_flags_missing_safety_for_experiment():
     draft, ctx = _full_draft()
     draft["safety_notes"] = []  # bài thí nghiệm mà thiếu an toàn
     items = run_checklist(draft, ctx)
     safety = next(i for i in items if i["key"] == "safety")
     assert safety["status"] == "fail"
+
+
+# ---- mục II: thiết bị/học liệu do AI đề xuất (giáo viên sửa) ----
+def test_generate_draft_includes_ai_materials():
+    from src.agents.graph import run_generator
+
+    ctx = {
+        "title": "Bài Axit",
+        "unit_topic": "Axit",
+        "duration_minutes": 45,
+        "available_materials": ["Quỳ tím"],
+    }
+    result = run_generator(ctx)
+    mats = result["draft"]["materials"]
+    # Mục II do AI/mock đề xuất -> là list không rỗng (không còn nhập cứng từ user).
+    assert isinstance(mats, list) and mats
 
 
 # ---- export ----
@@ -108,3 +132,67 @@ def test_build_docx_returns_bytes():
     data = build_docx({"title": "Bài Axit", "grade_level": 9}, draft, items)
     assert isinstance(data, bytes)
     assert data[:2] == b"PK"  # DOCX là file zip
+
+
+def test_build_docx_procedure_uses_two_column_table():
+    """III. Tiến trình render mỗi hoạt động thành bảng 'GV-HS | Dự kiến sản phẩm'."""
+    import io
+
+    from docx import Document
+
+    draft, ctx = _full_draft()
+    data = build_docx({"title": "X", "grade_level": 9}, draft, [])
+    doc = Document(io.BytesIO(data))
+    headers = [cell.text for tbl in doc.tables for cell in tbl.rows[0].cells]
+    assert "Dự kiến sản phẩm" in headers
+    assert "Hoạt động của giáo viên và học sinh" in headers
+
+
+def test_merge_node_clears_warmup_phieu():
+    """HĐ Khởi động/Mở đầu KHÔNG có phiếu — merge_node xóa nếu LLM lỡ sinh."""
+    from src.agents.nodes.lesson_nodes import merge_node
+
+    state = {
+        "context": {},
+        "core": {
+            "procedure": [
+                {"phase": "Hoạt động 1: Khởi động", "phieu_hoc_tap": ["X"]},
+                {"phase": "Hoạt động 2: Hình thành kiến thức", "phieu_hoc_tap": ["Y"]},
+            ]
+        },
+        "materials": {},
+        "quiz": {},
+    }
+    proc = merge_node(state)["draft"]["procedure"]
+    assert proc[0]["phieu_hoc_tap"] == []  # warmup -> xóa
+    assert proc[1]["phieu_hoc_tap"] == ["Y"]  # giữ
+
+
+def test_phieu_hoc_tap_renders_in_section_iii():
+    """Hướng A: phiếu học tập nằm TRONG hoạt động III, không ở Phụ lục."""
+    import io
+
+    from docx import Document
+
+    draft, ctx = _full_draft()
+    assert any(s.get("phieu_hoc_tap") for s in draft["procedure"])  # mock gắn phiếu cho HĐ
+    assert "worksheet" not in draft  # Call 2 (mock_materials) không còn sinh worksheet
+    data = build_docx({"title": "X", "grade_level": 9}, draft, [])
+    doc = Document(io.BytesIO(data))
+    text = "\n".join(p.text for p in doc.paragraphs)
+    assert "Phiếu học tập:" in text  # render kèm hoạt động trong III
+
+
+def test_section_ii_only_has_materials():
+    """Mục II chỉ liệt kê thiết bị/học liệu — không in kiến thức/phương trình/an toàn."""
+    import io
+
+    from docx import Document
+
+    draft, ctx = _full_draft()
+    data = build_docx({"title": "X", "grade_level": 9}, draft, [])
+    doc = Document(io.BytesIO(data))
+    text = "\n".join(p.text for p in doc.paragraphs)
+    assert "Kiến thức trọng tâm:" not in text
+    assert "Phương trình / công thức liên quan:" not in text
+    assert "Lưu ý an toàn:" not in text

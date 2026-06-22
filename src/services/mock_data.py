@@ -57,7 +57,10 @@ def _mock_activity(label: str, topic: str, minutes: int) -> dict[str, Any]:
         "noi_dung": f"Học sinh thực hiện nhiệm vụ học tập liên quan đến {topic}.",
         "san_pham": "Câu trả lời / kết quả nhiệm vụ học sinh hoàn thành.",
         "to_chuc_thuc_hien": (
-            "GV giao nhiệm vụ → HS thực hiện → báo cáo, thảo luận → GV nhận xét, kết luận."
+            "Bước 1: Chuyển giao nhiệm vụ — GV giao nhiệm vụ học tập.\n"
+            "Bước 2: Thực hiện nhiệm vụ — HS thực hiện, GV quan sát và hỗ trợ.\n"
+            "Bước 3: Báo cáo, thảo luận — HS trình bày, nhóm khác nhận xét, bổ sung.\n"
+            "Bước 4: Kết luận, đánh giá — GV nhận xét, chuẩn kiến thức."
         ),
     }
 
@@ -77,10 +80,17 @@ def mock_core(
     activities = (schema.get("tien_trinh") or {}).get("activities") or _DEFAULT_ACTIVITIES
     target = int(ctx.get("duration_minutes") or 45)
     durations = _split_durations(target, len(activities))
-    procedure = [
-        _mock_activity(a.get("label", a.get("key", f"Hoạt động {i + 1}")), topic, durations[i])
-        for i, a in enumerate(activities)
-    ]
+    procedure = []
+    for i, a in enumerate(activities):
+        label = a.get("label", a.get("key", f"Hoạt động {i + 1}"))
+        step = _mock_activity(label, topic, durations[i])
+        low = label.lower()
+        if "hình thành" in low or "luyện tập" in low:
+            step["phieu_hoc_tap"] = [
+                f"Trình bày khái niệm trọng tâm của {topic}.",
+                f"Hoàn thành bài tập vận dụng liên quan đến {topic}.",
+            ]
+        procedure.append(step)
     objectives = {
         "kien_thuc": list(objectives_input),
         "nang_luc": [
@@ -128,27 +138,9 @@ def mock_core(
 
 
 def mock_materials(ctx: dict[str, Any], core: dict[str, Any] | None = None) -> dict[str, Any]:
+    # Phiếu học tập KHÔNG ở đây nữa — nằm trong procedure (hướng A). Chỉ còn slide + BTVN.
     topic = ctx.get("unit_topic") or ctx.get("title") or "bài học"
     return {
-        "worksheet": [
-            {
-                "section": "Phiếu học tập",
-                "instructions": "Hoàn thành các yêu cầu sau vào phiếu.",
-                "items": [
-                    f"Nêu khái niệm trọng tâm của {topic}.",
-                    "Cho 2 ví dụ minh họa.",
-                    "Hoàn thành bảng phân loại/so sánh theo mẫu.",
-                ],
-            },
-            {
-                "section": "Câu hỏi củng cố",
-                "instructions": "Trả lời ngắn gọn.",
-                "items": [
-                    "Kiến thức nào quan trọng nhất trong bài?",
-                    "Liên hệ một ứng dụng thực tế.",
-                ],
-            },
-        ],
         "slide_outline": [
             f"Slide 1: Tên bài — {topic}",
             "Slide 2: Mục tiêu bài học",

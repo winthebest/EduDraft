@@ -84,6 +84,12 @@ export const api = {
   classify: (id) => request(`/api/v1/projects/${id}/classify`, { method: "POST" }),
 
   generate: (id) => request(`/api/v1/projects/${id}/generate`, { method: "POST" }),
+  // FR-10: sinh lại đúng 1 cột của draft, giữ nguyên các cột khác.
+  regenerateField: (id, payload) =>
+    request(`/api/v1/projects/${id}/regenerate-field`, { method: "POST", body: payload }),
+  // Sinh phiếu học tập cho 1 hoạt động (từ editor).
+  generatePhieu: (id, payload) =>
+    request(`/api/v1/projects/${id}/generate-phieu`, { method: "POST", body: payload }),
   getDraft: (id) => request(`/api/v1/projects/${id}/draft`),
   updateDraft: (id, payload) =>
     request(`/api/v1/projects/${id}/draft`, { method: "PUT", body: payload }),

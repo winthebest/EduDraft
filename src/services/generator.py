@@ -1,11 +1,18 @@
 """Generator 3 nhóm call (mục 10). Mỗi nhóm tự fallback mock khi LLM lỗi.
 
 - Call 1 (core): overview, objectives, key_concepts, chemical_equations,
-  procedure, materials, safety_notes, differentiation.
-- Call 2 (học liệu): worksheet, slide_outline, homework.
+  procedure (mỗi hoạt động kèm phieu_hoc_tap nếu có), materials, safety_notes,
+  differentiation.
+- Call 2 (học liệu): slide_outline, homework. (Phiếu học tập KHÔNG ở đây — nằm trong
+  procedure của Call 1 để gắn đúng hoạt động, hết lệch.)
 - Call 3 (quiz): quiz, answer_key.
 
-Call 2/3 nhận output Call 1 làm context để bám sát procedure.
+Call 2/3 nhận output Call 1 + nguồn SGK (sources) để học liệu/quiz bám SGK trực tiếp.
+
+``materials`` (mục II — Thiết bị dạy học & học liệu) do AI đề xuất từ bài học + nguồn
+SGK, ưu tiên thiết bị/hóa chất giáo viên đã khai trong context; giáo viên rà & sửa ở
+editor. Call 2 dùng chính ``materials`` của core làm ràng buộc để học liệu bám đồ trong
+giáo án.
 """
 from __future__ import annotations
 
@@ -14,7 +21,7 @@ from typing import Any
 
 from src.config import get_settings
 from src.models.schemas import LessonTemplate
-from src.services import mock_data
+from src.services import exemplars, mock_data
 from src.services.llm import LLMError, call_json
 from src.services.templates import get_template
 
@@ -53,16 +60,26 @@ def _context_block(context: dict[str, Any], sources: list[dict[str, Any]] | None
     ]
     block = "THÔNG TIN BÀI HỌC:\n" + "\n".join(ctx_lines)
     if sources:
+        def _label(s: dict[str, Any]) -> str:
+            # content_type (nếu có) cho LLM biết nguồn này thuộc loại nào (kiến thức / bài
+            # tập / khởi động...) để dùng đúng mục giáo án.
+            ctype = s.get("content_type", "")
+            tag = f" · {ctype}" if ctype else ""
+            return f"({s.get('filename', '')} — {s.get('heading', '')}{tag})"
+
         src = "\n\n".join(
-            f"[{i + 1}] ({s.get('filename', '')} — {s.get('heading', '')})\n{s.get('text', '')}"
-            for i, s in enumerate(sources)
+            f"[{i + 1}] {_label(s)}\n{s.get('text', '')}" for i, s in enumerate(sources)
         )
         block += "\n\nTÀI LIỆU NGUỒN (ưu tiên bám sát, không bịa thông tin trái nguồn):\n" + src
     return block
 
 
-def _template_block(template: LessonTemplate) -> str:
-    """Khối 'KHUNG GIÁO ÁN BẮT BUỘC' + exemplar (few-shot) cho prompt (FR-03)."""
+def _template_block(template: LessonTemplate, exemplar: Any = None) -> str:
+    """Khối 'KHUNG GIÁO ÁN BẮT BUỘC' + exemplar (few-shot) cho prompt (FR-03).
+
+    ``exemplar``: mẫu chọn động từ ``resources/exemplars/`` (cùng loại bài, đã né bài
+    trùng). Không truyền -> dùng exemplar tĩnh trong template (cv5512.json).
+    """
     schema = template.section_schema or {}
     activities = (schema.get("tien_trinh") or {}).get("activities") or []
     act_lines = "\n".join(
@@ -75,11 +92,12 @@ def _template_block(template: LessonTemplate) -> str:
         "Mục tiêu / Nội dung / Sản phẩm / Tổ chức thực hiện):\n"
         f"{act_lines}"
     )
-    if template.exemplar:
+    chosen = exemplar if exemplar is not None else template.exemplar
+    if chosen:
         block += (
             "\n\nVÍ DỤ THAM KHẢO (chỉ học CẤU TRÚC và văn phong, TUYỆT ĐỐI KHÔNG "
             "copy nội dung vào output):\n"
-            + json.dumps(template.exemplar, ensure_ascii=False)
+            + json.dumps(chosen, ensure_ascii=False)
         )
     return block
 
@@ -90,19 +108,32 @@ def generate_core(
     template: LessonTemplate | None = None,
 ) -> tuple[dict[str, Any], bool]:
     template = template or get_template(context.get("template_id"))
+    exemplar = exemplars.select_exemplar(context)
     target = int(context.get("duration_minutes") or 45)
     prompt = (
         _context_block(context, sources)
-        + _template_block(template)
+        + _template_block(template, exemplar=exemplar)
         + "\n\nTạo phần LÕI giáo án bám đúng khung trên. Trả JSON đúng các khóa sau:\n"
         '{"lesson_overview": str, '
         '"objectives": {"kien_thuc": [str], "nang_luc": [str], "pham_chat": [str]}, '
         '"key_concepts": [str], "chemical_equations": [str], '
         '"procedure": [{"phase": str, "duration_minutes": int, "muc_tieu": str, '
-        '"noi_dung": str, "san_pham": str, "to_chuc_thuc_hien": str}], '
+        '"noi_dung": str, "san_pham": str, "to_chuc_thuc_hien": str, '
+        '"phieu_hoc_tap": [str]}], '
         '"materials": [str], "safety_notes": [str], '
         '"differentiation": {"basic": str, "standard": str, "advanced": str}}\n'
         f"Yêu cầu: tổng duration_minutes của procedure ≈ {target} phút. "
+        "Mỗi hoạt động: to_chuc_thuc_hien trình bày theo 4 BƯỚC, mỗi bước XUỐNG DÒNG "
+        "(dùng ký tự \\n): 'Bước 1: Chuyển giao nhiệm vụ', 'Bước 2: Thực hiện nhiệm vụ', "
+        "'Bước 3: Báo cáo, thảo luận', 'Bước 4: Kết luận, đánh giá'; còn san_pham là dự "
+        "kiến sản phẩm/đáp án mong đợi của HS. "
+        "phieu_hoc_tap: hoạt động Hình thành kiến thức và Luyện tập BẮT BUỘC có "
+        "phieu_hoc_tap KHÔNG rỗng (2-4 câu hỏi/nhiệm vụ CỤ THỂ bám nội dung hoạt động + "
+        "nguồn SGK); hoạt động Khởi động/Mở đầu KHÔNG dùng phiếu (phieu_hoc_tap=[]); "
+        "Vận dụng tùy chọn. "
+        "materials (mục II) liệt kê thiết bị dạy học & học liệu cần cho bài, ƯU TIÊN "
+        "thiết bị/hóa chất giáo viên đã khai trong THÔNG TIN BÀI HỌC, không kê thiết bị "
+        "xa lạ trường khó có. "
         "Nếu bài có thí nghiệm/hóa chất thì safety_notes BẮT BUỘC không rỗng và "
         "chemical_equations nên có phương trình liên quan."
     )
@@ -113,18 +144,38 @@ def generate_core(
 
 
 def generate_materials(
-    context: dict[str, Any], core: dict[str, Any]
+    context: dict[str, Any],
+    core: dict[str, Any],
+    sources: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], bool]:
+    materials = core.get("materials") or []
+    materials_block = (
+        "\n\nTHIẾT BỊ & HỌC LIỆU CỦA BÀI (mục II — chỉ dựng học liệu dựa trên các thứ "
+        "này, KHÔNG đòi hỏi thiết bị ngoài danh sách):\n- "
+        + "\n- ".join(str(m) for m in materials)
+        if materials
+        else ""
+    )
     prompt = (
-        _context_block(context, None)
+        _context_block(context, sources)
         + "\n\nPHẦN LÕI ĐÃ TẠO (bám sát để làm học liệu):\n"
         + json.dumps(
-            {k: core.get(k) for k in ("objectives", "key_concepts", "procedure")},
+            {
+                k: core.get(k)
+                for k in (
+                    "objectives",
+                    "key_concepts",
+                    "procedure",
+                    "chemical_equations",
+                    "safety_notes",
+                )
+            },
             ensure_ascii=False,
         )
-        + "\n\nTạo HỌC LIỆU. Trả JSON đúng các khóa:\n"
-        '{"worksheet": [{"section": str, "instructions": str, "items": [str]}], '
-        '"slide_outline": [str], "homework": str}'
+        + materials_block
+        + "\n\nTạo HỌC LIỆU (KHÔNG sinh phiếu học tập — phiếu đã nằm trong từng hoạt "
+        "động ở procedure). Trả JSON đúng các khóa:\n"
+        '{"slide_outline": [str], "homework": str}'
     )
     try:
         return call_json(_SYSTEM, prompt, model=get_settings().resolved_generator_model), False
@@ -133,13 +184,18 @@ def generate_materials(
 
 
 def generate_quiz(
-    context: dict[str, Any], core: dict[str, Any]
+    context: dict[str, Any],
+    core: dict[str, Any],
+    sources: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], bool]:
     prompt = (
-        _context_block(context, None)
+        _context_block(context, sources)
         + "\n\nPHẦN LÕI ĐÃ TẠO (bám sát để ra đề):\n"
         + json.dumps(
-            {k: core.get(k) for k in ("objectives", "key_concepts", "chemical_equations")},
+            {
+                k: core.get(k)
+                for k in ("objectives", "key_concepts", "procedure", "chemical_equations")
+            },
             ensure_ascii=False,
         )
         + "\n\nTạo QUIZ + ĐÁP ÁN. Trả JSON đúng các khóa:\n"
@@ -151,3 +207,122 @@ def generate_quiz(
         return call_json(_SYSTEM, prompt, model=get_settings().resolved_generator_model), False
     except LLMError:
         return mock_data.mock_quiz(context, core), True
+
+
+def generate_phieu(
+    context: dict[str, Any],
+    step: dict[str, Any],
+    sources: list[dict[str, Any]] | None = None,
+) -> tuple[list[str], bool]:
+    """Sinh phiếu học tập cho MỘT hoạt động (gọi từ editor). Trả ``(items, used_mock)``."""
+    prompt = (
+        _context_block(context, sources)
+        + "\n\nHOẠT ĐỘNG CẦN SOẠN PHIẾU HỌC TẬP:\n"
+        + json.dumps(
+            {k: step.get(k) for k in ("phase", "muc_tieu", "noi_dung", "san_pham")},
+            ensure_ascii=False,
+        )
+        + "\n\nTạo PHIẾU HỌC TẬP cho hoạt động trên. Trả JSON đúng dạng:\n"
+        '{"phieu_hoc_tap": [str]}\n'
+        "Mỗi phần tử là 1 câu hỏi/nhiệm vụ cụ thể cho HS, bám nội dung hoạt động + nguồn SGK."
+    )
+    try:
+        data = call_json(_SYSTEM, prompt, model=get_settings().resolved_generator_model)
+        items = data.get("phieu_hoc_tap")
+        if not isinstance(items, list):
+            raise LLMError("Output thiếu phieu_hoc_tap")
+        return [str(x) for x in items], False
+    except LLMError:
+        topic = context.get("unit_topic") or context.get("title") or "bài học"
+        return (
+            [
+                f"Trình bày khái niệm trọng tâm của {topic}.",
+                f"Hoàn thành bài tập vận dụng liên quan đến {topic}.",
+            ],
+            True,
+        )
+
+
+# --------------------------------------------------------------------------- #
+# Sinh lại từng cột (per-field regenerate) — giữ nguyên các cột khác
+# --------------------------------------------------------------------------- #
+
+# Dạng JSON của từng field (trùng với các call gốc) để LLM trả đúng shape.
+_FIELD_SHAPES: dict[str, str] = {
+    "lesson_overview": '"lesson_overview": str',
+    "objectives": '"objectives": {"kien_thuc": [str], "nang_luc": [str], "pham_chat": [str]}',
+    "key_concepts": '"key_concepts": [str]',
+    "chemical_equations": '"chemical_equations": [str]',
+    "procedure": (
+        '"procedure": [{"phase": str, "duration_minutes": int, "muc_tieu": str, '
+        '"noi_dung": str, "san_pham": str, "to_chuc_thuc_hien": str, '
+        '"phieu_hoc_tap": [str]}]'
+    ),
+    "materials": '"materials": [str]',
+    "safety_notes": '"safety_notes": [str]',
+    "differentiation": '"differentiation": {"basic": str, "standard": str, "advanced": str}',
+    "slide_outline": '"slide_outline": [str]',
+    "homework": '"homework": str',
+    "quiz": '"quiz": [{"id": int, "question": str, "options": [str], "type": "multiple_choice"}]',
+    "answer_key": '"answer_key": [{"id": int, "answer": str, "explanation": str}]',
+}
+
+# Nhóm generator sở hữu field -> dùng cho mock fallback khi LLM lỗi.
+_FIELD_GROUP: dict[str, str] = {
+    "lesson_overview": "core", "objectives": "core", "key_concepts": "core",
+    "chemical_equations": "core", "procedure": "core", "materials": "core",
+    "safety_notes": "core", "differentiation": "core",
+    "slide_outline": "materials", "homework": "materials",
+    "quiz": "quiz", "answer_key": "quiz",
+}
+
+SUPPORTED_FIELDS = frozenset(_FIELD_SHAPES)
+
+
+def _mock_field(field: str, context: dict[str, Any], draft: dict[str, Any]) -> Any:
+    group = _FIELD_GROUP[field]
+    if group == "core":
+        data = mock_data.mock_core(context, get_template(context.get("template_id")))
+    elif group == "materials":
+        data = mock_data.mock_materials(context, draft)
+    else:
+        data = mock_data.mock_quiz(context, draft)
+    return data.get(field)
+
+
+def generate_field(
+    field: str,
+    context: dict[str, Any],
+    draft: dict[str, Any],
+    sources: list[dict[str, Any]] | None = None,
+) -> tuple[Any, str, bool]:
+    """Sinh lại DUY NHẤT một field, giữ nhất quán với phần còn lại của draft.
+
+    Trả ``(value, citation, used_mock)``. ``citation`` là trích dẫn ngắn từ tài liệu
+    nguồn làm căn cứ (rỗng nếu nguồn không đề cập). LLM lỗi -> mock của nhóm sở hữu.
+    """
+    if field not in _FIELD_SHAPES:
+        raise ValueError(f"Field không hỗ trợ sinh lại: {field}")
+
+    # Tóm tắt draft hiện tại để LLM bám phong cách/nội dung các cột khác.
+    context_keys = ("objectives", "key_concepts", "procedure", "chemical_equations")
+    draft_summary = json.dumps(
+        {k: draft.get(k) for k in context_keys if draft.get(k)}, ensure_ascii=False
+    )
+    shape = _FIELD_SHAPES[field]
+    prompt = (
+        _context_block(context, sources)
+        + "\n\nCÁC PHẦN ĐÃ CÓ CỦA GIÁO ÁN (giữ nhất quán, KHÔNG sửa các phần này):\n"
+        + draft_summary
+        + f'\n\nChỉ sinh lại mục "{field}". Trả JSON đúng dạng:\n'
+        + "{" + shape + ', "citation": str}\n'
+        + 'citation = trích dẫn NGẮN (1 câu) từ "TÀI LIỆU NGUỒN" làm căn cứ cho mục '
+        + 'này; nếu nguồn không đề cập thì để "". Không bịa nguồn.'
+    )
+    try:
+        data = call_json(_SYSTEM, prompt, model=get_settings().resolved_generator_model)
+        if field not in data:
+            raise LLMError("Output thiếu field yêu cầu")
+        return data[field], str(data.get("citation") or ""), False
+    except LLMError:
+        return _mock_field(field, context, draft), "", True

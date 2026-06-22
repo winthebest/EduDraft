@@ -96,7 +96,7 @@ def run_checklist(draft: dict[str, Any], context: dict[str, Any]) -> list[dict[s
     warm = next(
         (s for s in procedure if any(
             k in (s.get("phase", "").lower())
-            for k in ("warm", "khởi động", "mở bài", "ổn định")
+            for k in ("warm", "khởi động", "mở đầu", "mở bài", "xác định vấn đề", "ổn định")
         )),
         None,
     )

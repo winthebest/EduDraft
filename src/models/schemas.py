@@ -221,6 +221,7 @@ class ProcedureStep(BaseModel):
     noi_dung: str = ""           # b) Nội dung
     san_pham: str = ""           # c) Sản phẩm
     to_chuc_thuc_hien: str = ""  # d) Tổ chức thực hiện
+    phieu_hoc_tap: list[str] = Field(default_factory=list)  # Phiếu học tập của HĐ (nếu có)
 
 
 class LessonObjectives(BaseModel):
@@ -330,3 +331,31 @@ class DraftUpdate(BaseModel):
     draft: dict[str, Any] = Field(default_factory=dict)
     recompute_checklist: bool = True
     status: ProjectStatus | None = None
+
+
+class RegenerateFieldRequest(BaseModel):
+    """Sinh lại một cột (field) của draft, gửi kèm draft hiện tại để giữ nhất quán."""
+
+    field: str = Field(..., min_length=1, max_length=64)
+    draft: dict[str, Any] = Field(default_factory=dict)
+
+
+class RegenerateFieldResponse(BaseModel):
+    field: str
+    value: Any = None
+    citation: str = ""
+    used_mock: bool = False
+
+
+class GeneratePhieuRequest(BaseModel):
+    """Sinh phiếu học tập cho 1 hoạt động (từ editor) — gửi thông tin hoạt động."""
+
+    phase: str = ""
+    muc_tieu: str = ""
+    noi_dung: str = ""
+    san_pham: str = ""
+
+
+class GeneratePhieuResponse(BaseModel):
+    items: list[str] = Field(default_factory=list)
+    used_mock: bool = False

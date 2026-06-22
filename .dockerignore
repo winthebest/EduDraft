@@ -14,3 +14,13 @@ eval/
 .dockerignore
 Dockerfile
 docker-compose.yml
+
+# Frontend deploy riêng trên Vercel — không cần trong image backend.
+frontend/
+node_modules/
+# Dữ liệu runtime (Chroma/SQLite) — không bake vào image; dùng Supabase/volume.
+data/
+# Artifact rác ở root
+*.pdf
+*.docx
+.ai-log/

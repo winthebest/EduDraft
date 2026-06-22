@@ -1,16 +1,112 @@
 """Document chunking utilities for RAG.
 
-The first implementation mirrors the current RAG-lite behavior: split Markdown
-sources by headings and paragraphs. The max/overlap arguments are reserved for
-the next pass when long sections need sliding-window chunks.
+Chunk theo mục (heading Markdown) + gộp đoạn tới ~max_chars có overlap, lọc nhiễu
+Markdown và gắn content_type cho mỗi chunk. Thiết kế cho OCR prebuilt-layout của SGK
+(nhiều dòng trống, tag <figure>, comment trang) — tránh băm vụn như bản RAG-lite cũ.
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from typing import Any
 
 from src.rag.ids import stable_chunk_id
 from src.rag.schemas import RagChunk, RagDocument
+
+# Marker do OCR chèn cho trang không trích được (xem ingest.ocr_pdf_azure). Không
+# nên nhúng vào vector store -> bỏ qua khi chunk để RAG không trả về dòng rác này.
+_OCR_FAIL_MARKER_RE = re.compile(
+    r"^\s*\[Trang\s+\d+:.*?(?:không trích được|cần nhập tay).*?\]\s*$",
+    re.IGNORECASE,
+)
+
+# --- Lọc nhiễu Markdown do prebuilt-layout sinh ra (xem Bài_2_ocr.md) ---
+# Comment trang (PageHeader/PageFooter/PageBreak) và tag <figure>/</figure> đứng riêng:
+# không phải nội dung học -> bỏ trước khi chunk.
+_HTML_COMMENT_RE = re.compile(r"^\s*<!--.*-->\s*$")
+_FIGURE_TAG_RE = re.compile(r"^\s*</?figure>\s*$", re.IGNORECASE)
+# <figcaption>...</figcaption>: giữ phần text bên trong (thường là "Hình x.y ..."), bỏ tag.
+_FIGCAPTION_RE = re.compile(r"<figcaption>(.*?)</figcaption>", re.IGNORECASE | re.DOTALL)
+
+# Luật gắn content_type cho từng chunk (rule-based trên heading Markdown + đầu đoạn).
+# Giá trị khớp ContentType trong schema.py để sau này nối thẳng. Khớp đầu tiên thắng;
+# không khớp -> "core_knowledge" (mặc định cho nội dung kiến thức). Nhãn sai vẫn an toàn
+# vì retrieval lọc content_type theo kiểu mềm + fallback (xem vector_store.query_chunks).
+_CONTENT_TYPE_RULES: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"mục\s*tiêu|học\s*xong\s*bài", re.IGNORECASE), "objectives"),
+    (re.compile(r"bài\s*tập|luyện\s*tập|vận\s*dụng|thực\s*hành", re.IGNORECASE), "exercise"),
+    (re.compile(r"khởi\s*động|mở\s*đầu|xác\s*định\s*vấn\s*đề|dẫn\s*nhập", re.IGNORECASE), "warmup"),
+    (re.compile(r"ghi\s*nhớ|tóm\s*tắt|kết\s*luận|em\s*đã\s*học", re.IGNORECASE), "summary"),
+    (re.compile(r"em\s*có\s*biết|mở\s*rộng|tìm\s*hiểu\s*thêm", re.IGNORECASE), "enrichment"),
+    (re.compile(r"câu\s*hỏi", re.IGNORECASE), "activity_question"),
+    (re.compile(r"ví\s*dụ", re.IGNORECASE), "example"),
+]
+# Trang bài tập: các mục "Bài 1.", "Bài 2:" ... (khác tiêu đề bài học "Bài 2" không dấu câu).
+_EXERCISE_ITEM_RE = re.compile(r"^\s*Bài\s+\d+\s*[.:]", re.IGNORECASE | re.MULTILINE)
+# Caption hình: dòng bắt đầu bằng "Hình 4.1 ..." (rule rất ổn định với SGK).
+_FIGURE_CAPTION_RE = re.compile(r"^\s*hình\s+\d", re.IGNORECASE)
+
+# Dòng quảng cáo do nguồn web chèn (cào từ kenhgiaovien/fidutech...) -> bỏ khi làm sạch.
+_AD_LINE_RE = re.compile(
+    r"kenhgiaovien|fidutech|zalo|"
+    r"giáo\s*án\s*(word|powerpoint|điện\s*tử)|"
+    r"^\s*=>.*giáo\s*án|^\s*có\s*giáo\s*án\s*điện\s*tử",
+    re.IGNORECASE,
+)
+
+
+def clean_ocr_text(text: str) -> str:
+    """Làm sạch text OCR trước khi chunk/ingest.
+
+    Tái dùng bộ lọc của ``chunk_documents`` (marker trang lỗi, comment trang, tag
+    ``<figure>``, giữ text trong figcaption) + bỏ dòng quảng cáo nguồn web. Gộp nhiều
+    dòng trống liên tiếp. Dùng cho luồng INGEST persistent (cũng dùng được cho ephemeral).
+    """
+    out: list[str] = []
+    for raw in text.splitlines():
+        stripped = raw.strip()
+        if _OCR_FAIL_MARKER_RE.match(raw):
+            continue
+        if _FIGURE_TAG_RE.match(stripped) or _HTML_COMMENT_RE.match(stripped):
+            continue
+        if _AD_LINE_RE.search(stripped):
+            continue
+        out.append(_FIGCAPTION_RE.sub(lambda m: m.group(1), raw))
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()
+
+_DEFAULT_CONTENT_TYPE = "core_knowledge"
+
+
+def _clean_heading(raw_heading: str) -> str | None:
+    """Chuẩn hoá text heading; trả None nếu là rác (icon OCR đọc nhầm: '8', '88', '?').
+
+    SGK scan có nhiều ô icon/câu hỏi bị OCR thành heading vô nghĩa -> loại để không tạo
+    ranh giới chunk giả và không thành heading rác.
+    """
+    text = raw_heading.lstrip("#").strip()
+    if sum(c.isalpha() for c in text) < 2:
+        return None
+    return text
+
+
+def classify_content_type(heading: str, text: str) -> str:
+    """Gắn nhãn loại nội dung cho 1 chunk từ heading + nội dung.
+
+    Tín hiệu mạnh nhất là heading (prebuilt-layout xuất heading thành '#'); ngoài ra dò
+    "Bài N." (trang bài tập) trong toàn text và "Hình x.y" ở đầu (caption).
+    """
+    head = heading.strip()
+    body = text.strip()
+    first_line = body.splitlines()[0] if body else ""
+    if _FIGURE_CAPTION_RE.match(head) or _FIGURE_CAPTION_RE.match(first_line):
+        return "figure_caption"
+    if _EXERCISE_ITEM_RE.search(body):
+        return "exercise"
+    probe = f"{head}\n{body[:200]}"
+    for pattern, content_type in _CONTENT_TYPE_RULES:
+        if pattern.search(probe):
+            return content_type
+    return _DEFAULT_CONTENT_TYPE
 
 
 def document_from_dict(data: dict[str, Any]) -> RagDocument:
@@ -24,30 +120,50 @@ def document_from_dict(data: dict[str, Any]) -> RagDocument:
     )
 
 
+def _overlap_tail(text: str, overlap: int) -> str:
+    """Lấy đuôi ~overlap ký tự của chunk để vắt sang chunk sau (giữ mạch ngữ cảnh)."""
+    if overlap <= 0 or len(text) <= overlap:
+        return text if overlap > 0 else ""
+    tail = text[-overlap:]
+    # cắt gọn về ranh giới từ để không đứt giữa chữ
+    space = tail.find(" ")
+    return tail[space + 1 :] if 0 <= space < len(tail) - 1 else tail
+
+
 def chunk_documents(
     documents: Iterable[RagDocument | dict[str, Any]],
     *,
     max_chars: int = 800,
     overlap: int = 120,
 ) -> list[RagChunk]:
-    """Split documents into chunks by Markdown heading and blank-line paragraph."""
-    del max_chars, overlap  # Reserved for sliding-window chunking.
+    """Chunk theo MỤC (heading Markdown) + gộp đoạn tới ~max_chars, có overlap.
 
+    Khác bản RAG-lite cũ (cắt ở mỗi dòng trống -> chunk vụn): gộp các đoạn trong cùng một
+    mục cho tới khi đạt ``max_chars`` rồi mới chốt, vắt ``overlap`` ký tự sang chunk sau.
+    Heading mới là ranh giới cứng (chốt chunk, không vắt overlap qua mục) để giữ tín hiệu
+    heading -> content_type. Lọc nhiễu Markdown (comment trang, tag <figure>, heading rác).
+    """
     chunks: list[RagChunk] = []
 
     for doc_like in documents:
         doc = document_from_dict(doc_like) if isinstance(doc_like, dict) else doc_like
         heading = ""
-        buf: list[str] = []
         chunk_index = 0
+        buf_parts: list[str] = []   # các đoạn của chunk đang gom
+        buf_len = 0
+        para_lines: list[str] = []  # các dòng của đoạn đang đọc
 
-        def flush() -> None:
-            nonlocal chunk_index
-
-            text = "\n".join(buf).strip()
+        def flush(*, carry_overlap: bool) -> None:
+            nonlocal chunk_index, buf_parts, buf_len
+            text = "\n\n".join(buf_parts).strip()
             if not text:
+                buf_parts, buf_len = [], 0
                 return
 
+            chunk_metadata = {
+                **(doc.metadata or {}),
+                "content_type": classify_content_type(heading, text),
+            }
             chunk_data = {
                 "project_id": doc.project_id,
                 "doc_id": doc.id,
@@ -55,28 +171,48 @@ def chunk_documents(
                 "heading": heading,
                 "text": text,
                 "chunk_index": chunk_index,
-                "metadata": doc.metadata,
+                "metadata": chunk_metadata,
             }
-
-            chunk = RagChunk(
-                id=stable_chunk_id(chunk_data),
-                **chunk_data,
-            )
-
-            chunks.append(chunk)
+            chunks.append(RagChunk(id=stable_chunk_id(chunk_data), **chunk_data))
             chunk_index += 1
 
-        for line in doc.content.splitlines():
-            if line.lstrip().startswith("#"):
-                flush()
-                buf = []
-                heading = line.lstrip("#").strip()
-            elif line.strip() == "" and buf:
-                flush()
-                buf = []
-            else:
-                buf.append(line)
+            tail = _overlap_tail(text, overlap) if carry_overlap else ""
+            buf_parts = [tail] if tail else []
+            buf_len = len(tail)
 
-        flush()
+        def end_paragraph() -> None:
+            nonlocal buf_parts, buf_len, para_lines
+            para = "\n".join(para_lines).strip()
+            para_lines = []
+            if not para:
+                return
+            # đoạn mới làm chunk vượt ngưỡng -> chốt chunk hiện tại trước (giữ overlap)
+            if buf_len and buf_len + len(para) > max_chars:
+                flush(carry_overlap=True)
+            buf_parts.append(para)
+            buf_len += len(para) + 2
+
+        for raw in doc.content.splitlines():
+            if _OCR_FAIL_MARKER_RE.match(raw):
+                continue  # bỏ marker trang OCR lỗi
+            stripped = raw.strip()
+            if _FIGURE_TAG_RE.match(stripped) or _HTML_COMMENT_RE.match(stripped):
+                continue  # bỏ tag <figure>/</figure> và comment trang
+            line = _FIGCAPTION_RE.sub(lambda m: m.group(1), raw)  # giữ text trong figcaption
+
+            if line.lstrip().startswith("#"):
+                cleaned = _clean_heading(line)
+                if cleaned is None:
+                    continue  # heading rác (icon OCR) -> bỏ, không tạo ranh giới giả
+                end_paragraph()
+                flush(carry_overlap=False)  # sang mục mới -> không vắt overlap
+                heading = cleaned
+            elif stripped == "":
+                end_paragraph()
+            else:
+                para_lines.append(line)
+
+        end_paragraph()
+        flush(carry_overlap=False)
 
     return chunks

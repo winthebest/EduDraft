@@ -24,6 +24,9 @@ export default function LessonForm() {
   const [sourceName, setSourceName] = useState("");
   const [extracting, setExtracting] = useState(false);
   const [lowConfidence, setLowConfidence] = useState(false);
+  const [usedOcr, setUsedOcr] = useState(false);
+  // Khi OCR sạch, ẩn ô text thô (rà text dài vô nghĩa); cho phép mở khi cần sửa.
+  const [showSource, setShowSource] = useState(false);
   const [templates, setTemplates] = useState([]);
   const [f, setF] = useState({
     title: "",
@@ -69,6 +72,8 @@ export default function LessonForm() {
     if (!file) return;
     setError("");
     setLowConfidence(false);
+    setUsedOcr(false);
+    setShowSource(false);
 
     // PDF: gửi backend trích text (FR-02). Text đổ vào ô bên dưới để giáo viên rà.
     if (/\.pdf$/i.test(file.name)) {
@@ -78,13 +83,13 @@ export default function LessonForm() {
         setF((prev) => ({ ...prev, source_text: res.text || "" }));
         setSourceName(file.name + (res.used_ocr ? " (OCR scan)" : ""));
         setLowConfidence(Boolean(res.low_confidence));
+        setUsedOcr(Boolean(res.used_ocr));
+        // Không bắt rà text thô nữa — đối chiếu nguồn diễn ra ở bước rà giáo án.
+        // Ô sửa luôn ẩn; chỉ cảnh báo khi có trang OCR lỗi cần bổ sung.
+        setShowSource(false);
         if (res.low_confidence) {
           setError(
-            "PDF scan ảnh nhưng chưa OCR được (thiếu API key vision?). Vui lòng nhập tay nội dung bên dưới.",
-          );
-        } else if (res.used_ocr) {
-          setError(
-            "PDF scan ảnh — đã OCR tự động. Vui lòng rà lại text trích ra (có thể sai chính tả/công thức) trước khi lưu.",
+            "PDF scan có trang chưa trích được — bấm “Xem / sửa nội dung trích” để bổ sung, hoặc kiểm tra lại ở bước rà giáo án.",
           );
         }
       } catch (err) {
@@ -271,10 +276,15 @@ export default function LessonForm() {
                 <input id="safety" value={f.safety_constraints} onChange={set("safety_constraints")} placeholder="VD: chỉ dùng dung dịch loãng" />
               </div>
               <div className="col">
-                <label htmlFor="mat">Vật liệu khác (mỗi dòng 1)</label>
-                <textarea id="mat" rows={2} value={f.available_materials} onChange={set("available_materials")} />
+                <label htmlFor="mat">Học liệu / vật liệu sẵn có (gợi ý — mỗi dòng 1)</label>
+                <textarea id="mat" rows={2} value={f.available_materials} onChange={set("available_materials")} placeholder="VD: Phiếu học tập, Slide bài giảng, Video thí nghiệm, SGK" />
               </div>
             </div>
+            <p className="muted small">
+              Thiết bị, hóa chất và học liệu ở đây là <b>gợi ý</b> để AI đề xuất <b>mục II —
+              Thiết bị dạy học &amp; học liệu</b> sát với lớp bạn (ưu tiên đồ bạn đã có). AI
+              sinh nháp mục này, bạn rà &amp; sửa lại ở bước soạn giáo án.
+            </p>
           </div>
         )}
 
@@ -310,33 +320,58 @@ export default function LessonForm() {
             <div className="source-review">
               <div className="source-review-head">
                 <span className="source-review-title">
-                  <Icon name="file" /> {sourceName ? "Rà soát nội dung trích" : "Nội dung nguồn"}
+                  <Icon name="file" /> {sourceName ? "Nội dung trích từ nguồn" : "Nội dung nguồn"}
                 </span>
                 <span className="source-badges">
                   {sourceName && (
-                    <span className="src-badge ok">
-                      <Icon name="check" /> {sourceName}
+                    <span className={`src-badge ${lowConfidence ? "warn" : "ok"}`}>
+                      <Icon name={lowConfidence ? "warning" : "check"} /> {sourceName}
                     </span>
                   )}
-                  {lowConfidence && <span className="src-badge warn">⚠ Cần rà kỹ</span>}
+                  {lowConfidence ? (
+                    <span className="src-badge warn">⚠ Có trang chưa trích được — cần bổ sung</span>
+                  ) : (
+                    usedOcr && <span className="src-badge warn">⚠ OCR scan — nên rà công thức</span>
+                  )}
                 </span>
               </div>
-              <p className="muted small source-hint">
-                {sourceName
-                  ? "Chỉ nội dung này được dùng cho RAG — rà lại cho khớp SGK trước khi lưu."
-                  : "Dán nội dung SGK / mẫu giáo án (Markdown có heading càng tốt), hoặc upload file ở trên."}
-              </p>
-              <textarea
-                id="src"
-                className="source-textarea"
-                value={f.source_text}
-                onChange={set("source_text")}
-                placeholder={"# Tiêu đề\nNội dung..."}
-              />
-              <div className="source-meta">
-                {f.source_text.length.toLocaleString("vi-VN")} ký tự ·{" "}
-                {f.source_text ? f.source_text.split("\n").length : 0} dòng
-              </div>
+
+              {/* OCR sạch (text-layer): không bắt giáo viên đọc lại bức tường text;
+                  chỉ tóm tắt + nút mở khi muốn xem/sửa. Scan/lỗi -> mở sẵn. */}
+              {sourceName && !showSource ? (
+                <div className="source-collapsed">
+                  <p className="muted small source-hint">
+                    Đã trích {f.source_text.length.toLocaleString("vi-VN")} ký tự. Nội dung sẽ
+                    được đối chiếu lại khi rà giáo án — không cần đọc lại toàn bộ ở đây.
+                  </p>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost"
+                    onClick={() => setShowSource(true)}
+                  >
+                    <Icon name="file" /> Xem / sửa nội dung trích
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <p className="muted small source-hint">
+                    {sourceName
+                      ? "Chỉ nội dung này được dùng cho RAG — rà cho khớp SGK trước khi lưu. Dòng [Trang X: không trích được] sẽ tự bị bỏ khi index."
+                      : "Dán nội dung SGK / mẫu giáo án (Markdown có heading càng tốt), hoặc upload file ở trên."}
+                  </p>
+                  <textarea
+                    id="src"
+                    className="source-textarea"
+                    value={f.source_text}
+                    onChange={set("source_text")}
+                    placeholder={"# Tiêu đề\nNội dung..."}
+                  />
+                  <div className="source-meta">
+                    {f.source_text.length.toLocaleString("vi-VN")} ký tự ·{" "}
+                    {f.source_text ? f.source_text.split("\n").length : 0} dòng
+                  </div>
+                </>
+              )}
             </div>
           </div>
         )}

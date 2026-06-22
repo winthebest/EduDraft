@@ -5,7 +5,7 @@ from functools import lru_cache
 from typing import Any
 
 from src.config import get_settings
-from src.rag.embeddings import embed_texts
+from src.rag.embeddings import embed_documents, embed_query
 from src.rag.schemas import RagChunk, SearchResult
 
 
@@ -19,7 +19,7 @@ def get_collection():
 
     settings = get_settings()
     client = chromadb.PersistentClient(path=settings.chroma_persist_dir)
-    return client.get_or_create_collection(settings.rag_collection_name)
+    return client.get_or_create_collection(settings.resolved_collection_name)
 
 
 def upsert_chunks(chunks: list[RagChunk], *, scope_id: str | None = None) -> None:
@@ -32,7 +32,7 @@ def upsert_chunks(chunks: list[RagChunk], *, scope_id: str | None = None) -> Non
     collection.upsert(
         ids=[c.id for c in chunks],
         documents=texts,
-        embeddings=embed_texts(texts),
+        embeddings=embed_documents(texts),
         metadatas=[
             {
                 **c.metadata,
@@ -50,7 +50,10 @@ def upsert_chunks(chunks: list[RagChunk], *, scope_id: str | None = None) -> Non
 
 
 def _build_where(
-    *, scope_id: str | None = None, allowed_ids: set[str] | None = None
+    *,
+    scope_id: str | None = None,
+    allowed_ids: set[str] | None = None,
+    content_types: list[str] | None = None,
 ) -> dict[str, Any] | None:
     """Build a Chroma metadata filter so retrieval stays inside the current scope."""
     filters: list[dict[str, Any]] = []
@@ -58,6 +61,8 @@ def _build_where(
         filters.append({"scope_id": scope_id})
     if allowed_ids:
         filters.append({"chunk_id": {"$in": sorted(allowed_ids)}})
+    if content_types:
+        filters.append({"content_type": {"$in": sorted(content_types)}})
 
     if not filters:
         return None
@@ -72,8 +77,14 @@ def query_chunks(
     top_k: int,
     scope_id: str | None = None,
     allowed_ids: set[str] | None = None,
+    content_types: list[str] | None = None,
 ) -> list[SearchResult]:
-    """Semantic search over the configured Chroma collection."""
+    """Semantic search over the configured Chroma collection.
+
+    ``content_types`` lọc theo nhãn nội dung (vd ["exercise", "quiz_seed"]) cho retrieval
+    theo mục 5512. Lọc kiểu MỀM: nếu lọc xong rỗng (nhãn sai/hiếm) thì tự query lại KHÔNG
+    lọc content_type để tránh trả về rỗng.
+    """
     if not query.strip():
         return []
 
@@ -87,11 +98,13 @@ def query_chunks(
         return []
 
     query_kwargs: dict[str, Any] = {
-        "query_embeddings": embed_texts([query]),
+        "query_embeddings": [embed_query(query)],
         "n_results": n_results,
         "include": ["documents", "metadatas", "distances"],
     }
-    where = _build_where(scope_id=scope_id, allowed_ids=allowed_ids)
+    where = _build_where(
+        scope_id=scope_id, allowed_ids=allowed_ids, content_types=content_types
+    )
     if where:
         query_kwargs["where"] = where
 
@@ -120,4 +133,10 @@ def query_chunks(
         )
         if len(out) >= top_k:
             break
+
+    # Fallback mềm: lọc content_type ra rỗng -> query lại bỏ lọc (giữ scope/allowed_ids).
+    if not out and content_types:
+        return query_chunks(
+            query, top_k=top_k, scope_id=scope_id, allowed_ids=allowed_ids
+        )
     return out
