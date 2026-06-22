@@ -38,6 +38,15 @@ class Settings(BaseSettings):
     # Số trang OCR gọi vision song song cùng lúc. >1 để giảm độ trễ với PDF nhiều
     # trang; giữ thấp để tránh rate-limit của nhà cung cấp.
     ocr_max_concurrency: int = Field(default=5, ge=1, le=20)
+
+    # Engine OCR cho PDF scan (FR-02). "azure" = Azure Document Intelligence (OCR
+    # chuyên dụng, không bị RECITATION như Gemini); "gemini" = vision LLM cũ.
+    ocr_engine: Literal["azure", "gemini"] = "azure"
+    azure_document_intelligence_endpoint: str = ""
+    azure_document_intelligence_key: str = ""
+    # Gói Free F0 của Azure chỉ xử lý 2 trang/tài liệu -> tách PDF gửi từng cụm
+    # tối đa N trang. Gói trả phí (S0) có thể tăng lên hoặc đặt cao để gửi nguyên file.
+    azure_max_pages_per_call: int = Field(default=2, ge=1, le=2000)
     # Model theo tác vụ (để trống -> dùng resolved_model). Cho phép định tuyến
     # tác vụ nhẹ (classify) và nặng (generator) sang model khác nhau, vd:
     # CLASSIFY_MODEL=gemini-2.5-flash, GENERATOR_MODEL=gemini-2.5-pro.
@@ -55,6 +64,12 @@ class Settings(BaseSettings):
     chroma_persist_dir: str = "./data/chroma"
     rag_collection_name: str = "edudraft_sources"
     embedding_model_name: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+    # Nhà cung cấp embedding: "local" = SentenceTransformers (offline, miễn phí);
+    # "voyage" = Voyage AI API (cần VOYAGE_API_KEY). Thiếu key -> tự về local.
+    embedding_provider: Literal["local", "voyage"] = "local"
+    voyage_api_key: str = ""
+    voyage_model: str = "voyage-4"
+    embedding_dimension: int = 1024
     rag_top_k: int = 4
     rag_chunk_size: int = 800
     rag_chunk_overlap: int = 120
@@ -92,6 +107,33 @@ class Settings(BaseSettings):
     def resolved_generator_model(self) -> str:
         """Model cho generator (core/materials/quiz); trống -> dùng resolved_model."""
         return self.generator_model.strip() or self.resolved_model
+
+    @property
+    def resolved_embedding_provider(self) -> str:
+        """'voyage' khi chọn voyage VÀ có key thật; ngược lại 'local' (fallback an toàn)."""
+        if self.embedding_provider == "voyage" and self.voyage_api_key.strip():
+            return "voyage"
+        return "local"
+
+    @property
+    def resolved_collection_name(self) -> str:
+        """Tên collection Chroma mang theo model embedding. Chroma cố định số chiều theo
+        collection -> mỗi model dùng collection riêng, tránh lỗi dimension mismatch khi
+        đổi model (vd local MiniLM 384 -> bge-m3 1024). Quan trọng cho kho PERSISTENT."""
+        if self.resolved_embedding_provider == "voyage":
+            return f"{self.rag_collection_name}_voyage_{self.embedding_dimension}"
+        slug = (
+            self.embedding_model_name.split("/")[-1].lower().replace("-", "_").replace(".", "_")
+        )
+        return f"{self.rag_collection_name}_{slug}"
+
+    @property
+    def azure_ocr_available(self) -> bool:
+        """True khi đã cấu hình endpoint + key Azure Document Intelligence."""
+        return bool(
+            self.azure_document_intelligence_endpoint.strip()
+            and self.azure_document_intelligence_key.strip()
+        )
 
     @property
     def llm_available(self) -> bool:

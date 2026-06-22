@@ -8,7 +8,7 @@ const linesToArr = (s) => s.split("\n").map((x) => x.trim()).filter(Boolean);
 const arrToLines = (a) => (Array.isArray(a) ? a.join("\n") : "");
 
 // Module phức tạp chỉnh qua JSON textarea (editor đơn giản — mục 6.7).
-const JSON_FIELDS = ["worksheet", "quiz", "answer_key"];
+const JSON_FIELDS = ["quiz", "answer_key"];
 
 const LESSON_TYPE_LABEL = {
   ly_thuyet: "Lý thuyết",
@@ -36,6 +36,10 @@ export default function Editor() {
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
   const [error, setError] = useState("");
+  // FR-10: cột đang sinh lại (rỗng = không có); citations lưu trong draft.
+  const [regenBusy, setRegenBusy] = useState("");
+  // Hoạt động đang sinh phiếu học tập (-1 = không có).
+  const [phieuBusy, setPhieuBusy] = useState(-1);
 
   const syncJsonText = useCallback((d) => {
     const next = {};
@@ -126,6 +130,72 @@ export default function Editor() {
     return out;
   }
 
+  // FR-10: sinh lại đúng 1 cột, giữ nguyên các cột khác. Gửi draft hiện tại (kèm
+  // sửa tay chưa lưu) để LLM bám nhất quán; ghép value + citation vào state, giáo
+  // viên rà rồi tự lưu như thường.
+  async function regenField(fieldKey, label) {
+    setError("");
+    setMsg("");
+    let curDraft;
+    try {
+      curDraft = buildDraftPayload();
+    } catch (e) {
+      setError(e.message);
+      return;
+    }
+    setRegenBusy(fieldKey);
+    try {
+      const res = await api.regenerateField(id, { field: fieldKey, draft: curDraft });
+      setDraft((d) => ({
+        ...d,
+        [fieldKey]: res.value,
+        citations: { ...(d.citations || {}), [fieldKey]: res.citation || "" },
+      }));
+      if (JSON_FIELDS.includes(fieldKey)) {
+        setJsonText((t) => ({ ...t, [fieldKey]: JSON.stringify(res.value ?? [], null, 2) }));
+      }
+      setMsg(
+        res.used_mock
+          ? `Đã sinh lại “${label}” (mock fallback — chưa có API key thật).`
+          : `Đã sinh lại “${label}”.`,
+      );
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setRegenBusy("");
+    }
+  }
+
+  // Sinh phiếu học tập cho 1 hoạt động (gọi AI), ghép vào procedure[i] để GV sửa tiếp.
+  async function genPhieu(i, step) {
+    setError("");
+    setMsg("");
+    setPhieuBusy(i);
+    try {
+      const res = await api.generatePhieu(id, {
+        phase: step.phase || "",
+        muc_tieu: step.muc_tieu || "",
+        noi_dung: step.noi_dung || "",
+        san_pham: step.san_pham || "",
+      });
+      setDraft((d) => ({
+        ...d,
+        procedure: (d.procedure || []).map((s, idx) =>
+          idx === i ? { ...s, phieu_hoc_tap: res.items } : s,
+        ),
+      }));
+      setMsg(
+        res.used_mock
+          ? "Đã sinh phiếu học tập (mock fallback — chưa có API key thật)."
+          : "Đã sinh phiếu học tập.",
+      );
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setPhieuBusy(-1);
+    }
+  }
+
   async function save(newStatus) {
     setBusy("save");
     setError("");
@@ -175,6 +245,15 @@ export default function Editor() {
   }
 
   const hasFail = checklist.some((c) => c.status === "fail");
+  const citations = (draft && draft.citations) || {};
+  // Props chung cho footer mỗi cột: nút sinh lại + nguồn đối chiếu + citation.
+  const fp = (key) => ({
+    fieldKey: key,
+    onRegen: regenField,
+    regenBusy,
+    sources,
+    citation: citations[key],
+  });
 
   return (
     <div>
@@ -269,40 +348,32 @@ export default function Editor() {
       ) : (
         <div className="editor-layout">
           <div className="editor-main">
-            <Field icon="file" label="Tổng quan">
+            <Field icon="file" label="Tổng quan" {...fp("lesson_overview")}>
               <textarea rows={3} value={draft.lesson_overview || ""} onChange={(e) => setField("lesson_overview", e.target.value)} />
             </Field>
 
-            <Field icon="check" label="Mục tiêu (CV 5512 — mỗi dòng 1)">
+            <Field icon="check" label="Mục tiêu (CV 5512 — mỗi dòng 1)" {...fp("objectives")}>
               <ObjectivesEditor value={draft.objectives} onChange={(v) => setField("objectives", v)} />
             </Field>
 
-            <Field icon="bulb" label="Kiến thức trọng tâm (mỗi dòng 1)">
-              <textarea rows={3} value={arrToLines(draft.key_concepts)} onChange={(e) => setField("key_concepts", linesToArr(e.target.value))} />
+            <Field icon="clock" label="Tiến trình (45 phút)" {...fp("procedure")}>
+              <ProcedureEditor value={draft.procedure || []} onChange={(v) => setField("procedure", v)} onGenPhieu={genPhieu} phieuBusy={phieuBusy} />
             </Field>
 
-            <Field icon="beaker" label="Phương trình / công thức (mỗi dòng 1)">
-              <textarea rows={2} value={arrToLines(draft.chemical_equations)} onChange={(e) => setField("chemical_equations", linesToArr(e.target.value))} />
-            </Field>
-
-            <Field icon="clock" label="Tiến trình (45 phút)">
-              <ProcedureEditor value={draft.procedure || []} onChange={(v) => setField("procedure", v)} />
-            </Field>
-
-            <Field icon="dashboard" label="Dụng cụ / hóa chất (mỗi dòng 1)">
+            <Field icon="dashboard" label="Thiết bị & học liệu — mục II (AI đề xuất, bạn sửa được; mỗi dòng 1)" {...fp("materials")}>
               <textarea rows={3} value={arrToLines(draft.materials)} onChange={(e) => setField("materials", linesToArr(e.target.value))} />
             </Field>
 
-            <Field icon="shield" label="Lưu ý an toàn (mỗi dòng 1)">
+            <Field icon="shield" label="Lưu ý an toàn (mỗi dòng 1)" {...fp("safety_notes")}>
               <textarea rows={3} value={arrToLines(draft.safety_notes)} onChange={(e) => setField("safety_notes", linesToArr(e.target.value))} />
             </Field>
 
-            <Field icon="dashboard" label="Phân hóa">
+            <Field icon="dashboard" label="Phân hóa" {...fp("differentiation")}>
               <DiffEditor value={draft.differentiation || {}} onChange={(v) => setField("differentiation", v)} />
             </Field>
 
             {JSON_FIELDS.map((k) => (
-              <Field key={k} icon="file" label={`${k} (JSON)`}>
+              <Field key={k} icon="file" label={`${k} (JSON)`} {...fp(k)}>
                 <textarea
                   className={jsonErr[k] ? "json json-bad" : "json"}
                   rows={8}
@@ -321,11 +392,11 @@ export default function Editor() {
               </Field>
             ))}
 
-            <Field icon="dashboard" label="Slide outline (mỗi dòng 1)">
+            <Field icon="dashboard" label="Slide outline (mỗi dòng 1)" {...fp("slide_outline")}>
               <textarea rows={4} value={arrToLines(draft.slide_outline)} onChange={(e) => setField("slide_outline", linesToArr(e.target.value))} />
             </Field>
 
-            <Field icon="file" label="Bài tập về nhà">
+            <Field icon="file" label="Bài tập về nhà" {...fp("homework")}>
               <textarea rows={2} value={draft.homework || ""} onChange={(e) => setField("homework", e.target.value)} />
             </Field>
           </div>
@@ -359,12 +430,26 @@ export default function Editor() {
 
             {sources.length > 0 && (
               <div className="card">
-                <h3>Source chunks đã dùng</h3>
+                <h3>
+                  <Icon name="file" /> Đối chiếu nguồn (SGK)
+                </h3>
+                <p className="muted small">
+                  Các đoạn SGK đã dùng để sinh giáo án. Đối chiếu công thức, số liệu, định nghĩa
+                  trong giáo án với đoạn gốc trước khi duyệt.
+                </p>
                 <ul className="src-list">
                   {sources.map((s, i) => (
                     <li key={i} className="src-item">
-                      <b>{s.heading || s.filename}</b> <span className="muted small">({s.score})</span>
-                      <p className="src-text">{s.text.slice(0, 160)}…</p>
+                      <details>
+                        <summary>
+                          <b>{s.heading || s.filename || `Đoạn ${i + 1}`}</b>{" "}
+                          <span className="muted small">
+                            {s.filename && s.heading ? `· ${s.filename} ` : ""}
+                            ({Number(s.score).toFixed(2)})
+                          </span>
+                        </summary>
+                        <p className="src-text">{s.text}</p>
+                      </details>
                     </li>
                   ))}
                 </ul>
@@ -377,13 +462,62 @@ export default function Editor() {
   );
 }
 
-function Field({ icon, label, children }) {
+function Field({ icon, label, children, fieldKey, onRegen, regenBusy, sources, citation }) {
   return (
     <div className="field-block card">
       <p className="field-label">
         <Icon name={icon} /> {label}
       </p>
       {children}
+      {fieldKey && (
+        <FieldFooter
+          fieldKey={fieldKey}
+          label={label}
+          onRegen={onRegen}
+          regenBusy={regenBusy}
+          sources={sources}
+          citation={citation}
+        />
+      )}
+    </div>
+  );
+}
+
+// Footer mỗi cột: sinh lại riêng cột + nguồn SGK để đối chiếu + citation của AI.
+function FieldFooter({ fieldKey, label, onRegen, regenBusy, sources, citation }) {
+  const busy = regenBusy === fieldKey;
+  const hasSources = Array.isArray(sources) && sources.length > 0;
+  return (
+    <div className="field-foot">
+      <div className="field-foot-actions">
+        <button
+          type="button"
+          className="btn btn-sm btn-ghost"
+          disabled={Boolean(regenBusy)}
+          onClick={() => onRegen(fieldKey, label)}
+        >
+          {busy ? <Icon name="clock" className="spin" /> : <Icon name="sparkles" />}
+          {busy ? "Đang sinh…" : "Sinh lại mục này"}
+        </button>
+      </div>
+      {citation && (
+        <p className="field-citation">
+          <Icon name="file" /> <b>AI trích nguồn:</b> {citation}
+        </p>
+      )}
+      {hasSources && (
+        <details className="field-src">
+          <summary>Nguồn SGK để đối chiếu ({sources.length})</summary>
+          <ul className="src-list">
+            {sources.map((s, i) => (
+              <li key={i} className="src-item">
+                <b>{s.heading || s.filename || `Đoạn ${i + 1}`}</b>
+                <p className="src-text">{s.text}</p>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </div>
   );
 }
@@ -419,7 +553,14 @@ const PROC_PARTS = [
   ["to_chuc_thuc_hien", "d) Tổ chức thực hiện"],
 ];
 
-function ProcedureEditor({ value, onChange }) {
+// Hoạt động Khởi động/Mở đầu không dùng phiếu học tập -> ẩn ô phiếu.
+const WARMUP_KW = ["khởi động", "mở đầu", "mở bài", "xác định vấn đề", "ổn định", "warm"];
+const isWarmupPhase = (phase) => {
+  const low = (phase || "").toLowerCase();
+  return WARMUP_KW.some((k) => low.includes(k));
+};
+
+function ProcedureEditor({ value, onChange, onGenPhieu, phieuBusy }) {
   const update = (i, k, v) => {
     const next = value.map((s, idx) => (idx === i ? { ...s, [k]: v } : s));
     onChange(next);
@@ -428,7 +569,7 @@ function ProcedureEditor({ value, onChange }) {
   const add = () =>
     onChange([
       ...value,
-      { phase: "", duration_minutes: 0, muc_tieu: "", noi_dung: "", san_pham: "", to_chuc_thuc_hien: "" },
+      { phase: "", duration_minutes: 0, muc_tieu: "", noi_dung: "", san_pham: "", to_chuc_thuc_hien: "", phieu_hoc_tap: [] },
     ]);
 
   return (
@@ -444,15 +585,37 @@ function ProcedureEditor({ value, onChange }) {
             </button>
           </div>
           {PROC_PARTS.map(([k, label]) => (
-            <textarea
-              key={k}
-              rows={2}
-              placeholder={label}
-              value={s[k] || ""}
-              onChange={(e) => update(i, k, e.target.value)}
-              aria-label={label}
-            />
+            <div key={k} className="proc-field">
+              <label className="small">{label}</label>
+              <textarea
+                rows={2}
+                value={s[k] || ""}
+                onChange={(e) => update(i, k, e.target.value)}
+                aria-label={label}
+              />
+            </div>
           ))}
+          {!isWarmupPhase(s.phase) && (
+            <div className="proc-field">
+              <label className="small">Phiếu học tập (mỗi dòng 1 câu/nhiệm vụ)</label>
+              <textarea
+                rows={2}
+                placeholder="Để trống nếu hoạt động không dùng phiếu"
+                value={arrToLines(s.phieu_hoc_tap)}
+                onChange={(e) => update(i, "phieu_hoc_tap", linesToArr(e.target.value))}
+                aria-label="Phiếu học tập"
+              />
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                disabled={phieuBusy === i}
+                onClick={() => onGenPhieu(i, s)}
+              >
+                {phieuBusy === i ? <Icon name="clock" className="spin" /> : <Icon name="sparkles" />}
+                {phieuBusy === i ? "Đang sinh…" : "Sinh phiếu học tập"}
+              </button>
+            </div>
+          )}
         </div>
       ))}
       <button type="button" className="btn btn-sm" onClick={add}>

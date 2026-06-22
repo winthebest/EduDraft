@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import base64
 import io
+import logging
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
@@ -15,6 +17,8 @@ from pypdf.errors import PdfReadError
 
 from src.config import get_settings
 from src.services.llm import LLMError, call_vision, llm_available
+
+logger = logging.getLogger(__name__)
 
 MAX_PDF_BYTES = 10 * 1024 * 1024  # 10 MB
 # Dưới ngưỡng này coi như trích được quá ít text (PDF scan/ảnh) -> low_confidence
@@ -140,16 +144,128 @@ def ocr_pdf(data: bytes) -> PdfExtractResult:
     )
 
 
+def _azure_analyze(client, pdf_bytes: bytes, retries: int = 2):
+    """Gọi prebuilt-layout (output Markdown) với retry/backoff (F0 hay bị throttle 429).
+
+    Dùng prebuilt-layout thay prebuilt-read để giữ cấu trúc trang: tiêu đề -> heading
+    Markdown (#), bảng -> bảng Markdown, bớt số trang/footer rác. ``result.content`` trả
+    về Markdown của cả cụm trang gửi lên.
+    """
+    from azure.ai.documentintelligence.models import DocumentContentFormat
+
+    last_err: Exception | None = None
+    for attempt in range(retries + 1):
+        try:
+            poller = client.begin_analyze_document(
+                "prebuilt-layout",
+                body=pdf_bytes,
+                content_type="application/pdf",
+                output_content_format=DocumentContentFormat.MARKDOWN,
+            )
+            return poller.result()
+        except Exception as exc:  # noqa: BLE001 - gom để retry
+            last_err = exc
+            if attempt < retries:
+                time.sleep(2 * (attempt + 1))
+    raise last_err  # type: ignore[misc]
+
+
+def ocr_pdf_azure(data: bytes) -> PdfExtractResult:
+    """OCR PDF scan bằng Azure Document Intelligence (FR-02, engine chuyên dụng).
+
+    Không bị filter RECITATION như vision LLM. Gói Free F0 chỉ xử lý 2 trang/tài
+    liệu nên tách PDF thành từng cụm ``azure_max_pages_per_call`` trang. Một trang
+    lỗi không làm hỏng cả file; trang trống được đánh dấu để giáo viên nhập tay.
+
+    Raises:
+        PdfIngestError: thiếu PyMuPDF hoặc PDF không mở được.
+        LLMError: chưa cấu hình endpoint/key Azure.
+    """
+    s = get_settings()
+    if not s.azure_ocr_available:
+        raise LLMError("Chưa cấu hình Azure Document Intelligence (endpoint/key).")
+
+    try:
+        import fitz  # PyMuPDF
+    except ImportError as exc:  # pragma: no cover - phụ thuộc môi trường
+        raise PdfIngestError("Thiếu thư viện pymupdf (pip install pymupdf).") from exc
+
+    from azure.ai.documentintelligence import DocumentIntelligenceClient
+    from azure.core.credentials import AzureKeyCredential
+
+    try:
+        src = fitz.open(stream=data, filetype="pdf")
+    except Exception as exc:  # noqa: BLE001
+        raise PdfIngestError("Không mở được PDF để OCR.") from exc
+
+    total_pages = src.page_count
+    n = min(total_pages, MAX_OCR_PAGES)
+    client = DocumentIntelligenceClient(
+        s.azure_document_intelligence_endpoint,
+        AzureKeyCredential(s.azure_document_intelligence_key),
+    )
+    step = max(1, s.azure_max_pages_per_call)
+
+    # prebuilt-layout trả Markdown cho cả cụm (result.content), không tách theo trang
+    # như prebuilt-read. Vì vậy gom theo cụm: cụm OK -> giữ Markdown; cụm lỗi/rỗng ->
+    # đánh dấu từng trang để giáo viên nhập tay (khớp _OCR_FAIL_MARKER_RE ở chunking.py).
+    parts: list[str] = []
+    failed: list[int] = []
+    any_text = False
+    for start in range(0, n, step):
+        end = min(start + step, n)  # exclusive, 0-based
+        chunk = fitz.open()
+        chunk.insert_pdf(src, from_page=start, to_page=end - 1)
+        md = ""
+        try:
+            result = _azure_analyze(client, chunk.tobytes())
+            md = (result.content or "").strip()
+        except Exception as exc:  # noqa: BLE001 - cả cụm lỗi -> đánh dấu trang, đi tiếp
+            logger.warning("Azure OCR lỗi trang %d-%d: %s", start + 1, end, exc)
+
+        if md:
+            any_text = True
+            parts.append(md)
+        else:
+            for page_no in range(start + 1, end + 1):
+                failed.append(page_no)
+                parts.append(f"[Trang {page_no}: không trích được — cần nhập tay]")
+
+    text = "\n\n".join(parts).strip()
+
+    # low_confidence nếu có trang fail hoặc rỗng hoàn toàn -> giáo viên rà kỹ
+    return PdfExtractResult(
+        text=text,
+        num_pages=total_pages,
+        low_confidence=bool(failed) or not any_text,
+        used_ocr=True,
+    )
+
+
 def extract_pdf_smart(data: bytes) -> PdfExtractResult:
     """Trích text PDF: ưu tiên text-layer (pypdf); nếu là scan ảnh (low_confidence)
-    và có API key thì OCR bằng vision. Không có key -> trả kết quả pypdf như cũ.
+    thì OCR bằng engine cấu hình (Azure mặc định, fallback vision LLM nếu cần).
+    Không engine nào khả dụng -> trả kết quả pypdf để giáo viên tự nhập tay.
     """
     result = extract_pdf_text(data)
-    if result.low_confidence and llm_available():
+    if not result.low_confidence:
+        return result
+
+    s = get_settings()
+    # Thứ tự thử theo engine cấu hình; engine còn lại làm fallback.
+    if s.ocr_engine == "azure":
+        order = [("azure", s.azure_ocr_available), ("gemini", llm_available())]
+    else:
+        order = [("gemini", llm_available()), ("azure", s.azure_ocr_available)]
+
+    for engine, available in order:
+        if not available:
+            continue
         try:
-            ocr = ocr_pdf(data)
+            ocr = ocr_pdf_azure(data) if engine == "azure" else ocr_pdf(data)
             if ocr.text:
                 return ocr
-        except (PdfIngestError, LLMError):
-            pass  # OCR hỏng -> giữ kết quả pypdf để giáo viên tự nhập tay
-    return result
+        except (PdfIngestError, LLMError) as exc:
+            logger.warning("OCR engine %s lỗi: %s", engine, exc)
+
+    return result  # mọi engine hỏng/không có -> giữ kết quả pypdf

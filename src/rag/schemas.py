@@ -44,12 +44,17 @@ class SearchResult:
     metadata: dict[str, Any] = field(default_factory=dict)
 
     def to_source_chunk(self) -> dict[str, Any]:
-        """Match the existing SourceChunk shape used by the API/frontend."""
+        """Match the existing SourceChunk shape used by the API/frontend.
+
+        Giữ thêm ``content_type`` (nhãn bucket 5512) để generator gắn nhãn nguồn; SourceChunk
+        pydantic bỏ qua field thừa nên không ảnh hưởng API response.
+        """
         return {
             "doc_id": self.doc_id,
             "filename": self.filename,
             "heading": self.heading,
             "text": self.text,
             "score": self.score,
+            "content_type": (self.metadata or {}).get("content_type", ""),
         }
 

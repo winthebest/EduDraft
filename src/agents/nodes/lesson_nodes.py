@@ -1,15 +1,19 @@
 """Các node của generator graph (mục 10 / sơ đồ Agent Flow chapter-03)."""
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from src.agents.state import GenState
+from src.config import get_settings
 from src.services import generator, retrieval
 from src.services.checklist import (
     fixable_groups,
     lesson_needs_experiment,
     run_checklist,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _warn(state: GenState, msg: str) -> list[str]:
@@ -31,13 +35,22 @@ def validate_node(state: GenState) -> dict[str, Any]:
 
 
 def retrieve_node(state: GenState) -> dict[str, Any]:
-    """Đưa text tài liệu nguồn thẳng vào prompt (direct-injection, không RAG).
+    """Lấy nguồn cho prompt bằng RAG bucket theo mục 5512.
 
-    Đủ cho 1 bài SGK ngắn. Nếu sau này cần bám tài liệu lớn/nhiều thì đổi sang
-    ``retrieval.retrieve_documents`` (RAG ngữ nghĩa qua ChromaDB).
+    Chunk tài liệu (gắn content_type) -> vector search theo từng bucket (khởi động /
+    kiến thức / luyện tập) -> gộp + dedup. RAG lỗi (thiếu deps/embedding) -> trả rỗng để
+    generate vẫn chạy (LLM dựa vào lesson context), KHÔNG còn đổ thẳng text tài liệu.
     """
     documents = state.get("documents", []) or []
-    sources = retrieval.documents_as_sources(documents)
+    if not documents:
+        return {"sources": []}
+    try:
+        sources = retrieval.retrieve_documents(
+            documents, state.get("context", {}), top_k=get_settings().rag_top_k
+        )
+    except Exception as exc:  # noqa: BLE001 - RAG hỏng không nên làm gãy generate
+        logger.warning("RAG retrieve lỗi, sinh không kèm nguồn: %s", exc)
+        sources = []
     return {"sources": sources}
 
 
@@ -55,7 +68,7 @@ def gen_core_node(state: GenState) -> dict[str, Any]:
 
 def gen_materials_node(state: GenState) -> dict[str, Any]:
     materials, used_mock = generator.generate_materials(
-        state.get("context", {}), state.get("core", {})
+        state.get("context", {}), state.get("core", {}), state.get("sources")
     )
     updates: dict[str, Any] = {"materials": materials}
     if used_mock:
@@ -66,7 +79,7 @@ def gen_materials_node(state: GenState) -> dict[str, Any]:
 
 def gen_quiz_node(state: GenState) -> dict[str, Any]:
     quiz, used_mock = generator.generate_quiz(
-        state.get("context", {}), state.get("core", {})
+        state.get("context", {}), state.get("core", {}), state.get("sources")
     )
     updates: dict[str, Any] = {"quiz": quiz}
     if used_mock:
@@ -75,12 +88,26 @@ def gen_quiz_node(state: GenState) -> dict[str, Any]:
     return updates
 
 
+_WARMUP_PHASE_KW = ("warm", "khởi động", "mở đầu", "mở bài", "xác định vấn đề", "ổn định")
+
+
+def _is_warmup_phase(phase: str) -> bool:
+    low = (phase or "").lower()
+    return any(k in low for k in _WARMUP_PHASE_KW)
+
+
 def merge_node(state: GenState) -> dict[str, Any]:
-    """Gộp core + materials + quiz thành 1 draft (mục 10)."""
+    """Gộp core + materials + quiz thành 1 draft (mục 10).
+
+    Ép: hoạt động Khởi động/Mở đầu KHÔNG có phiếu học tập (xóa nếu LLM lỡ sinh).
+    """
     draft: dict[str, Any] = {}
     draft.update(state.get("core", {}) or {})
     draft.update(state.get("materials", {}) or {})
     draft.update(state.get("quiz", {}) or {})
+    for step in draft.get("procedure", []) or []:
+        if isinstance(step, dict) and _is_warmup_phase(step.get("phase", "")):
+            step["phieu_hoc_tap"] = []
     return {"draft": draft}
 
 
@@ -102,10 +129,14 @@ def regen_node(state: GenState) -> dict[str, Any]:
         if used_mock:
             updates["used_mock"] = True
     if "materials" in groups:
-        materials, _ = generator.generate_materials(context, updates.get("core") or state.get("core", {}))
+        materials, _ = generator.generate_materials(
+            context, updates.get("core") or state.get("core", {}), state.get("sources")
+        )
         updates["materials"] = materials
     if "quiz" in groups:
-        quiz, _ = generator.generate_quiz(context, updates.get("core") or state.get("core", {}))
+        quiz, _ = generator.generate_quiz(
+            context, updates.get("core") or state.get("core", {}), state.get("sources")
+        )
         updates["quiz"] = quiz
 
     warnings.append(f"Đã regenerate nhóm: {', '.join(groups)} (lần {updates['regen_count']}).")
