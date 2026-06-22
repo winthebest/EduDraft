@@ -60,13 +60,10 @@ class Settings(BaseSettings):
     # Database
     database_url: str = "sqlite:///./data/edudraft.db"
 
-    # Vector Store (RAG semantic — ChromaDB + SentenceTransformers; xem docs/RAG.md)
+    # Vector Store (RAG semantic — ChromaDB + Voyage AI; xem docs/RAG.md)
     chroma_persist_dir: str = "./data/chroma"
     rag_collection_name: str = "edudraft_sources"
-    embedding_model_name: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
-    # Nhà cung cấp embedding: "local" = SentenceTransformers (offline, miễn phí);
-    # "voyage" = Voyage AI API (cần VOYAGE_API_KEY). Thiếu key -> tự về local.
-    embedding_provider: Literal["local", "voyage"] = "local"
+    # Embedding all-in Voyage AI API (cần VOYAGE_API_KEY). Đường local đã bỏ.
     voyage_api_key: str = ""
     voyage_model: str = "voyage-4"
     embedding_dimension: int = 1024
@@ -109,23 +106,16 @@ class Settings(BaseSettings):
         return self.generator_model.strip() or self.resolved_model
 
     @property
-    def resolved_embedding_provider(self) -> str:
-        """'voyage' khi chọn voyage VÀ có key thật; ngược lại 'local' (fallback an toàn)."""
-        if self.embedding_provider == "voyage" and self.voyage_api_key.strip():
-            return "voyage"
-        return "local"
+    def voyage_configured(self) -> bool:
+        """True khi có VOYAGE_API_KEY thật. Thiếu -> embedding sẽ lỗi (RAG trả [])."""
+        return bool(self.voyage_api_key.strip())
 
     @property
     def resolved_collection_name(self) -> str:
         """Tên collection Chroma mang theo model embedding. Chroma cố định số chiều theo
-        collection -> mỗi model dùng collection riêng, tránh lỗi dimension mismatch khi
-        đổi model (vd local MiniLM 384 -> bge-m3 1024). Quan trọng cho kho PERSISTENT."""
-        if self.resolved_embedding_provider == "voyage":
-            return f"{self.rag_collection_name}_voyage_{self.embedding_dimension}"
-        slug = (
-            self.embedding_model_name.split("/")[-1].lower().replace("-", "_").replace(".", "_")
-        )
-        return f"{self.rag_collection_name}_{slug}"
+        collection -> đổi số chiều thì đổi tên, tránh lỗi dimension mismatch. Quan trọng
+        cho kho PERSISTENT."""
+        return f"{self.rag_collection_name}_voyage_{self.embedding_dimension}"
 
     @property
     def azure_ocr_available(self) -> bool:
