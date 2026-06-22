@@ -10,7 +10,6 @@ from src.rag.ids import stable_chunk_id
 from src.rag.schemas import RagChunk, SearchResult
 from src.rag.vector_store import query_chunks, upsert_chunks
 
-
 # Bucket retrieval theo mục giáo án 5512: mỗi bucket = nhóm content_type + gợi ý query
 # riêng. content_type khớp nhãn gắn ở chunking.classify_content_type. Lọc content_type là
 # MỀM (query_chunks tự fallback bỏ lọc khi rỗng) nên nhãn sai vẫn không trả về rỗng.
