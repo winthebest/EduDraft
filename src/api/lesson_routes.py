@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Response, status
 
 from src.agents.graph import run_generator
 from src.api.deps import DbDep, UserDep
+from src.config import get_settings
 from src.models.db_models import LessonProject
 from src.models.schemas import (
     ClassifyOut,
@@ -15,14 +16,20 @@ from src.models.schemas import (
     DocumentOut,
     DraftOut,
     DraftUpdate,
+    GeneratePhieuRequest,
+    GeneratePhieuResponse,
     GenerateResponse,
     ProjectCreate,
     ProjectOut,
     ProjectUpdate,
+    RegenerateFieldRequest,
+    RegenerateFieldResponse,
 )
+from src.services import generator
 from src.services.checklist import run_checklist
 from src.services.classify import classify_lesson_type
 from src.services.export_docx import build_docx
+from src.services.retrieval import retrieve_documents
 from src.storage import repositories
 
 logger = logging.getLogger(__name__)
@@ -192,6 +199,58 @@ async def generate(project_id: int, db: DbDep, user: UserDep) -> GenerateRespons
         used_mock=result["used_mock"],
         elapsed_seconds=elapsed,
     )
+
+
+@router.post("/{project_id}/regenerate-field", response_model=RegenerateFieldResponse)
+async def regenerate_field(
+    project_id: int, payload: RegenerateFieldRequest, db: DbDep, user: UserDep
+) -> RegenerateFieldResponse:
+    """Sinh lại đúng một cột của draft, giữ nguyên các cột còn lại (FR-10).
+
+    Không lưu DB — trả value + citation về để frontend ghép vào draft đang sửa, giáo
+    viên rà rồi tự lưu như thường.
+    """
+    project = _get_owned(db, project_id, user)
+    if payload.field not in generator.SUPPORTED_FIELDS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Không hỗ trợ sinh lại cột '{payload.field}'.",
+        )
+
+    documents = [
+        {"id": d.id, "filename": d.filename, "content": d.content}
+        for d in repositories.list_documents(db, project_id)
+    ]
+    context = _build_context(project)
+    sources = retrieve_documents(documents, context, top_k=get_settings().rag_top_k)
+    value, citation, used_mock = generator.generate_field(
+        payload.field, context, payload.draft, sources
+    )
+    logger.info(
+        "regenerate-field: project=%d field=%s (used_mock=%s)",
+        project_id,
+        payload.field,
+        used_mock,
+    )
+    return RegenerateFieldResponse(
+        field=payload.field, value=value, citation=citation, used_mock=used_mock
+    )
+
+
+@router.post("/{project_id}/generate-phieu", response_model=GeneratePhieuResponse)
+async def generate_phieu(
+    project_id: int, payload: GeneratePhieuRequest, db: DbDep, user: UserDep
+) -> GeneratePhieuResponse:
+    """Sinh phiếu học tập cho 1 hoạt động (từ editor) — không lưu, trả về để FE ghép."""
+    project = _get_owned(db, project_id, user)
+    documents = [
+        {"id": d.id, "filename": d.filename, "content": d.content}
+        for d in repositories.list_documents(db, project_id)
+    ]
+    context = _build_context(project)
+    sources = retrieve_documents(documents, context, top_k=get_settings().rag_top_k)
+    items, used_mock = generator.generate_phieu(context, payload.model_dump(), sources)
+    return GeneratePhieuResponse(items=items, used_mock=used_mock)
 
 
 @router.get("/{project_id}/draft", response_model=DraftOut)

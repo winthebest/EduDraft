@@ -9,6 +9,9 @@ if os.path.exists(_TMP_DB):
 os.environ["DATABASE_URL"] = f"sqlite:///{_TMP_DB}"
 os.environ["APP_ENV"] = "test"
 os.environ["OPENAI_API_KEY"] = ""  # ép dùng mock fallback trong test
+# Tắt OCR engine ngoài để test không chạm mạng (Azure Document Intelligence).
+os.environ["AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT"] = ""
+os.environ["AZURE_DOCUMENT_INTELLIGENCE_KEY"] = ""
 
 import httpx  # noqa: E402
 import pytest_asyncio  # noqa: E402

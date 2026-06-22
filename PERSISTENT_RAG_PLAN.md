@@ -1,0 +1,153 @@
+# Kế hoạch nâng RAG: Ephemeral → Persistent (Kho SGK tái dùng)
+
+> Mục tiêu: OCR + chunk + embed **một lần / tài liệu**, lưu **vĩnh viễn**, để **bài giáo án sau tái dùng chunk cũ** mà không phải nạp lại. Tách hẳn bước **Ingest** khỏi bước **Generate**.
+
+---
+
+## 1. Bối cảnh & lý do
+
+- App sinh giáo án CV 5512 từ SGK. Mỗi bài hiện = 1 file PDF (~5–6 trang OCR ghép).
+- **Hiện trạng RAG = ephemeral**: `retriever.retrieve_sources` chunk lại tài liệu mỗi request, upsert Chroma với `scope_id` riêng của request, rồi **chỉ query trong scope đó** (`scope_id` + `allowed_ids`). → Chunk cũ **không được tái dùng**.
+- Hệ quả: đang trả **chi phí phức tạp của RAG** (classify, bucket, embedding) **mà không có lợi ích tái dùng** → "kẹt giữa".
+- Định hướng: xây **kho SGK dùng chung** — ingest 1 lần, mọi bài sau retrieve từ kho.
+
+---
+
+## 2. Hiện trạng vs Đích
+
+| Khía cạnh | Hiện tại (ephemeral) | Đích (persistent) |
+|---|---|---|
+| Thời điểm chunk/embed | Mỗi lần `/generate` | **1 lần khi ingest tài liệu** |
+| Phạm vi retrieve | `scope_id` của riêng file vừa upload | **Cả corpus**, lọc theo metadata (bộ sách/khối/bài) |
+| Tái dùng chunk cũ | ❌ Không | ✅ Có |
+| Nạp trùng | Chunk lại mỗi lần | ✅ Dedup, bỏ qua nếu đã nạp |
+| Metadata | `content_type` + heading | + `subject/grade/textbook/lesson_no/(page)` để lọc |
+| Embedding model | Có thể đổi tùy ý | **Khóa cố định** (đổi = re-embed toàn bộ) |
+| OCR | Mỗi lần generate (nếu chưa có doc) | 1 lần khi ingest |
+
+---
+
+## 3. Quyết định cần CHỐT trước khi code
+
+| # | Quyết định | Khuyến nghị |
+|---|---|---|
+| Q1 | **Embedding model cố định** (lock-in: đổi sau = re-embed hết) | **Voyage-4** (mạnh, API, đang bật) HOẶC **bge-m3** (mạnh tương đương, free/offline). Chốt 1, ghi vào config + tên collection |
+| Q2 | **Phạm vi retrieve** cho 1 bài mới | Lọc theo **`textbook_series` + `grade` + (chương/`lesson_no` lân cận)** — tránh kéo nhầm nội dung bài khác |
+| Q3 | **Trigger ingest** | Bước **riêng** (`POST /documents/ingest`), không nhét vào `/generate`. Upload → ingest async/blocking → đánh dấu `embedded` |
+| Q4 | **Giữ ephemeral mode song song?** | Có — cờ cho tài liệu user tự upload dùng-1-lần (không vào kho chung) |
+| Q5 | **Đơn vị dedup** | Hash nội dung file (hoặc `doc_id` ổn định) → đã ingest thì bỏ qua |
+
+> ⚠️ Q1 quan trọng nhất: corpus lớn + cố định → **chọn embedding kỹ ngay**, đổi về sau rất tốn.
+
+---
+
+## 4. Thiết kế đích
+
+### 4.1. Tách 2 luồng
+
+```
+LUỒNG INGEST (1 lần / tài liệu)
+  upload PDF → OCR (extract_pdf_smart) → clean nhiễu → chunk (gắn content_type
+  + metadata: subject/grade/textbook/lesson_no) → embed → upsert Chroma (KHÔNG scope_id)
+  → đánh dấu status: embedded
+
+LUỒNG GENERATE (mỗi bài)
+  context bài → retrieve TỪ KHO (query_chunks + where-filter metadata, KHÔNG allowed_ids)
+  → 4 bucket → nguồn → Call 1 (+ few-shot) → ... → export
+```
+
+### 4.2. Metadata chunk (mở rộng)
+
+Tận dụng taxonomy trong `schema.py` (mồ côi) cho phần **metadata lọc** (KHÔNG nối cả khung):
+```
+content_type   (đã có)
+subject        (vd "chemistry")
+grade          (vd 10)
+textbook_series(vd "CanhDieu")
+lesson_no      (vd 13)            ← để lọc theo bài/chương
+source_file, heading, chunk_index (đã có)
+page_start/end (nếu giữ được từ OCR — tùy chọn)
+```
+
+---
+
+## 5. Thay đổi theo file/module
+
+| File | Thay đổi |
+|---|---|
+| `src/services/ingest.py` | Thêm `clean_ocr_text()` (tái dùng bộ lọc nhiễu trong `chunking.py`); hàm/endpoint ingest pipeline (OCR→clean→chunk→embed→store) |
+| `src/rag/chunking.py` | Cho `chunk_documents` nhận thêm metadata tài liệu (subject/grade/textbook/lesson_no) để gắn vào mỗi chunk; (tùy) fix **xử lý bảng** (giữ bảng nguyên khối, lọc rác `<td>`) |
+| `src/rag/vector_store.py` | `upsert_chunks`: cho phép **không scope_id** (persistent); `_build_where`/`query_chunks`: filter theo metadata corpus (subject/grade/textbook/lesson_no) thay cho `allowed_ids` |
+| `src/rag/retriever.py` | `retrieve_sources`: thêm **chế độ persistent** — query cả kho với where-filter; giữ ephemeral làm tùy chọn |
+| `src/api/document_routes.py` | Endpoint `POST /.../ingest` (ingest 1 tài liệu vào kho) + trạng thái |
+| `src/storage/db_models.py` + `repositories.py` | Theo dõi tài liệu đã ingest (status `uploaded/ocr_done/chunked/embedded/failed`) + dedup |
+| `src/config.py` | Khóa `embedding_model`/`embedding_dimension`; tên collection gắn model (đã có `_voyage_1024`), thêm cho local nếu cần |
+| `src/api/lesson_routes.py` | `/generate`: retrieve từ kho (persistent) thay vì re-chunk document của project |
+
+---
+
+## 6. Lộ trình theo Phase (làm tăng dần, mỗi phase có test)
+
+### Phase 0 — Chốt quyết định (Q1–Q5) ✅ ĐÃ CHỐT
+- [x] Q1 Embedding: **bge-m3 (local, free), 1024 chiều** (lock-in).
+- [x] Q2 Phạm vi retrieve: **bộ sách + khối + bài lân cận**.
+- [x] Q3 Ingest: **endpoint riêng**.
+- [x] Q4: **giữ cả 2 chế độ** (persistent + ephemeral).
+- [x] Q5: **dedup theo hash nội dung file**.
+
+### Phase 1 — Ingest tách riêng + metadata
+- [x] `clean_ocr_text()` (bỏ quảng cáo, tag figure, comment trang, marker lỗi) — `rag/chunking.py`.
+- [x] Cô lập collection theo model local (`resolved_collection_name` gắn slug model) — sẵn cho bge-m3.
+- [ ] Đổi embedding sang bge-m3 (.env local + tải ~2GB) — làm khi bắt đầu Increment 2.
+- [ ] `chunk_documents` gắn metadata subject/grade/textbook/lesson_no (thực ra đã propagate qua `doc.metadata`; chỉ cần ingest set metadata).
+- [ ] Pipeline ingest: OCR → clean → chunk → embed → upsert (không scope_id).
+- [ ] Endpoint `POST /documents/ingest` + lưu status (Document model thêm cờ ingested/status).
+- [ ] Test: ingest 1 file → đếm chunk trong kho, metadata đúng.
+
+### Phase 2 — Retrieve từ kho + filter
+- [ ] `query_chunks` hỗ trợ where-filter theo metadata corpus (bỏ `allowed_ids` bắt buộc).
+- [ ] `retrieve_sources` chế độ persistent: query cả kho theo filter (textbook/grade/lesson_no).
+- [ ] `/generate` dùng retrieve-từ-kho.
+- [ ] Test: ingest bài A → generate bài B (cùng chương) → xác nhận lấy được chunk của A.
+
+### Phase 3 — Dedup + trạng thái
+- [ ] Hash/định danh tài liệu → đã ingest thì bỏ qua (không OCR/chunk lại).
+- [ ] Trạng thái `embedded` hiển thị; ingest lỗi → `failed` + báo.
+- [ ] Test: ingest cùng file 2 lần → không nhân đôi chunk.
+
+### Phase 4 — Chất lượng (tùy chọn, sau khi kho chạy)
+- [ ] Fix chunking **bảng** (giữ nguyên khối + lọc `<td>` rác).
+- [ ] Tinh chỉnh `classify_content_type` (giảm core_knowledge nuốt ~63%).
+- [ ] (Riêng) Web-search học liệu ngoài ở `generate_materials` (KHÔNG dùng RAG — tool Tavily/SerpAPI).
+
+---
+
+## 7. Rủi ro & lưu ý
+
+- **Embedding lock-in**: đổi model sau khi đã lưu = re-embed toàn bộ kho (lệch dimension). → chốt Q1 kỹ.
+- **Scope retrieve quá rộng**: corpus lớn mà không lọc → kéo nhầm nội dung bài khác. → filter metadata bắt buộc (Q2).
+- **Chất lượng phụ thuộc embedding mạnh hơn**: corpus lớn = nhiều "đối thủ" khi rank → cần model tốt (Voyage/bge-m3).
+- **OCR cost**: trả 1 lần khi ingest (rẻ hơn re-OCR mỗi generate).
+- **Bảng OCR vụn**: vẫn là nguồn nhiễu trong kho → nên fix ở Phase 4.
+- **Voyage/embedding API 429**: ingest nhiều file 1 lúc dễ chạm quota → ingest có retry/throttle.
+
+---
+
+## 8. Tiêu chí hoàn thành (Definition of Done)
+
+1. Ingest 1 tài liệu SGK → chunk + metadata vào kho, đánh dấu `embedded`.
+2. Sinh giáo án **bài mới** → retrieve được chunk từ **tài liệu đã ingest trước đó** (không cần upload lại).
+3. Ingest trùng → không nhân đôi chunk.
+4. Retrieve lọc đúng phạm vi (không kéo nhầm bài khác bộ sách/khối).
+5. Test xanh cho Phase 1–3.
+
+---
+
+## 9. Ngoài phạm vi (không làm ở đây)
+
+- **Web search học liệu** (video/mô phỏng/bài tập ngoài) = tool riêng (Tavily/SerpAPI), **không thuộc RAG** — làm độc lập.
+- Nối cả khung `schema.py` vào DB (chỉ lấy phần taxonomy/metadata cần).
+
+---
+
+_Tạo bởi quá trình rà soát flow RAG hiện tại. Bắt đầu từ **Phase 0** (chốt Q1–Q5) trước khi code Phase 1._

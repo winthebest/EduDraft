@@ -1,0 +1,97 @@
+{
+  "id": "bai13_oxh_khu",
+  "lesson_type": "ly_thuyet",
+  "grade_level": 10,
+  "title": "Phản ứng oxi hóa – khử",
+  "_note": "Exemplar few-shot cho generate_core. Đã ẩn danh + bỏ dòng quảng cáo nguồn web. CHỈ học cấu trúc & văn phong, KHÔNG copy nội dung.",
+  "draft": {
+    "lesson_overview": "Bài học giúp HS hiểu khái niệm số oxi hóa, phản ứng oxi hóa – khử, cách cân bằng theo phương pháp thăng bằng electron và ý nghĩa thực tiễn của phản ứng oxi hóa – khử.",
+    "objectives": {
+      "kien_thuc": [
+        "Nêu được khái niệm và xác định được số oxi hóa của nguyên tử các nguyên tố trong hợp chất.",
+        "Nêu được khái niệm về phản ứng oxi hóa – khử và ý nghĩa của phản ứng oxi hóa – khử.",
+        "Mô tả được một số phản ứng oxi hóa – khử quan trọng gắn liền với cuộc sống.",
+        "Cân bằng được phản ứng oxi hóa – khử bằng phương pháp thăng bằng electron."
+      ],
+      "nang_luc": [
+        "Tự chủ và tự học: vận dụng linh hoạt kiến thức, kĩ năng đã học để giải quyết vấn đề.",
+        "Giao tiếp và hợp tác: kết hợp ngôn ngữ với hình ảnh để trình bày, thảo luận; chủ động hoàn thành nhiệm vụ nhóm.",
+        "Sử dụng ngôn ngữ hóa học: hiểu và dùng đúng thuật ngữ, danh pháp, kí hiệu hóa học.",
+        "Tính toán hóa học: tính theo khối lượng chất tham gia và tạo thành sau phản ứng."
+      ],
+      "pham_chat": [
+        "Trách nhiệm: hoàn thành tốt nhiệm vụ được giao.",
+        "Chăm chỉ: tích cực tìm tòi, luyện tập.",
+        "Trung thực: ngay thẳng trong báo cáo kết quả."
+      ]
+    },
+    "key_concepts": [
+      "Số oxi hóa",
+      "Phản ứng oxi hóa – khử",
+      "Chất khử và chất oxi hóa",
+      "Quá trình oxi hóa và quá trình khử",
+      "Cân bằng theo phương pháp thăng bằng electron"
+    ],
+    "chemical_equations": [
+      "4Fe + 3O₂ → 2Fe₂O₃",
+      "4Al + 3O₂ → 2Al₂O₃",
+      "CH₄ + 2O₂ → CO₂ + 2H₂O"
+    ],
+    "procedure": [
+      {
+        "phase": "Hoạt động 1: Khởi động",
+        "duration_minutes": 5,
+        "muc_tieu": "Tạo tâm thế hứng thú, dẫn dắt HS vào bài qua một hiện tượng thực tế.",
+        "noi_dung": "Quan sát hiện tượng đinh sắt bị gỉ ngoài không khí; nhận xét nguyên tử nào nhường, nguyên tử nào nhận electron.",
+        "san_pham": "HS nhận ra Fe nhường electron, O nhận electron → có sự chuyển electron giữa các nguyên tử.",
+        "to_chuc_thuc_hien": "GV chiếu hình quá trình gỉ sắt và đặt câu hỏi → HS suy nghĩ, trả lời → GV nhận xét, dẫn vào bài 'Phản ứng oxi hóa – khử'."
+      },
+      {
+        "phase": "Hoạt động 2: Hình thành kiến thức mới",
+        "duration_minutes": 27,
+        "muc_tieu": "HS nêu được khái niệm và cách xác định số oxi hóa; khái niệm phản ứng oxi hóa – khử và cách cân bằng theo thăng bằng electron.",
+        "noi_dung": "Tìm hiểu: (1) khái niệm và 2 cách xác định số oxi hóa; (2) khái niệm chất khử/chất oxi hóa, quá trình oxi hóa/khử; (3) 4 bước cân bằng phản ứng oxi hóa – khử bằng phương pháp thăng bằng electron; (4) ý nghĩa của phản ứng oxi hóa – khử.",
+        "san_pham": "Số oxi hóa là điện tích giả định của nguyên tử khi coi hợp chất là hợp chất ion. Phản ứng oxi hóa – khử là phản ứng có thay đổi số oxi hóa của ít nhất một nguyên tố; chất khử nhường e, chất oxi hóa nhận e; nắm được 4 bước cân bằng theo thăng bằng electron.",
+        "to_chuc_thuc_hien": "GV chuyển giao nhiệm vụ (đọc SGK, phiếu học tập, ví dụ) → HS thảo luận nhóm thực hiện → đại diện HS báo cáo, nhóm khác bổ sung → GV đánh giá, chuẩn kiến thức và chuyển nội dung.",
+        "phieu_hoc_tap": [
+          "Xác định số oxi hóa của mỗi nguyên tử trong: NaCl, H₂SO₄, KMnO₄.",
+          "Chỉ ra chất khử, chất oxi hóa trong phản ứng: Fe + CuSO₄ → FeSO₄ + Cu.",
+          "Nêu 4 bước cân bằng phản ứng oxi hóa – khử theo phương pháp thăng bằng electron."
+        ]
+      },
+      {
+        "phase": "Hoạt động 3: Luyện tập",
+        "duration_minutes": 8,
+        "muc_tieu": "Củng cố, hệ thống kiến thức qua bài tập.",
+        "noi_dung": "HS làm bài tập: xác định số oxi hóa; xác định chất oxi hóa/chất khử và viết quá trình; cân bằng phản ứng oxi hóa – khử bằng thăng bằng electron.",
+        "san_pham": "Lời giải các bài tập xác định số oxi hóa và cân bằng phản ứng oxi hóa – khử.",
+        "to_chuc_thuc_hien": "GV trình chiếu câu hỏi → HS suy nghĩ, làm bài → GV chữa, nhận xét.",
+        "phieu_hoc_tap": [
+          "Cân bằng phản ứng: Al + O₂ → Al₂O₃ bằng phương pháp thăng bằng electron.",
+          "Xác định chất oxi hóa, chất khử và viết quá trình oxi hóa, quá trình khử."
+        ]
+      },
+      {
+        "phase": "Hoạt động 4: Vận dụng",
+        "duration_minutes": 5,
+        "muc_tieu": "Vận dụng kiến thức giải quyết vấn đề thực tiễn.",
+        "noi_dung": "Giải thích tính oxi hóa của nước oxi già H₂O₂: từ công thức H–O–O–H xác định số oxi hóa và viết quá trình khử minh họa.",
+        "san_pham": "Số oxi hóa của O là -1, của H là +1; nguyên tử O gây nên tính oxi hóa của H₂O₂.",
+        "to_chuc_thuc_hien": "GV giao bài tập vận dụng (BT4 SGK) → HS thực hiện, báo cáo → GV nhận xét, kết thúc bài."
+      }
+    ],
+    "materials": [
+      "SGK, SGV Hóa học 10",
+      "Tranh/hình ảnh minh họa (quá trình gỉ sắt, pin lithium-ion...)",
+      "Máy tính, máy chiếu",
+      "Phiếu học tập số 1"
+    ],
+    "safety_notes": [],
+    "differentiation": {
+      "basic": "Xác định số oxi hóa của hợp chất đơn giản theo quy tắc có sẵn.",
+      "standard": "Tự xác định số oxi hóa và cân bằng phản ứng oxi hóa – khử cơ bản.",
+      "advanced": "Cân bằng phản ứng phức tạp và giải thích ý nghĩa, liên hệ ứng dụng thực tiễn (pin, ăn mòn kim loại...)."
+    },
+    "homework": "Ôn tập và ghi nhớ kiến thức vừa học; hoàn thành bài tập trong SGK; tìm hiểu trước nội dung bài tiếp theo."
+  }
+}

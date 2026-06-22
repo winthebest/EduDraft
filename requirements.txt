@@ -23,10 +23,14 @@ pypdf>=5.0.0
 python-multipart>=0.0.9
 # Vision OCR cho PDF scan ảnh (render trang -> ảnh, không cần binary ngoài)
 pymupdf>=1.24.0
+# OCR chuyên dụng cho PDF scan (FR-02) — không bị filter RECITATION như vision LLM
+azure-ai-documentintelligence>=1.0.0
 
 # Vector Store (uncomment as needed)
 chromadb>=0.5.0
 sentence-transformers>=3.0.0
+# Embedding qua API (tuỳ chọn) — bật khi EMBEDDING_PROVIDER=voyage
+voyageai>=0.3.0
 
 # Dev tools
 ruff>=0.8.0
