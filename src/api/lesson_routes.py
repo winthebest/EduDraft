@@ -5,8 +5,10 @@ import logging
 import time
 
 from fastapi import APIRouter, HTTPException, Response, status
+from fastapi.concurrency import run_in_threadpool
 
 from src.agents.graph import run_generator
+from src.meminfo import peak_rss_mb
 from src.api.deps import DbDep, UserDep
 from src.config import get_settings
 from src.models.db_models import LessonProject
@@ -170,14 +172,18 @@ async def generate(project_id: int, db: DbDep, user: UserDep) -> GenerateRespons
     ]
 
     started = time.perf_counter()
-    result = run_generator(_build_context(project), documents)
+    logger.info("generate: project=%d BẮT ĐẦU, peak RSS = %.1f MB", project_id, peak_rss_mb())
+    # run_generator là blocking (OCR/embed/LLM). Đẩy ra threadpool để KHÔNG chặn
+    # event loop -> /health vẫn trả lời -> Render không tưởng nhầm app chết rồi kill (502).
+    result = await run_in_threadpool(run_generator, _build_context(project), documents)
     elapsed = round(time.perf_counter() - started, 2)
     logger.info(
-        "generate: project=%d trong %.2fs (used_mock=%s, %d nguồn)",
+        "generate: project=%d trong %.2fs (used_mock=%s, %d nguồn), peak RSS = %.1f MB",
         project_id,
         elapsed,
         result["used_mock"],
         len(documents),
+        peak_rss_mb(),
     )
 
     repositories.upsert_draft(

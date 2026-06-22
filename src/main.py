@@ -18,6 +18,16 @@ async def lifespan(app: FastAPI):
     )
     init_db()  # tạo bảng + seed demo account
     print(f"Starting {settings.app_name} in {settings.app_env} mode")
+    # In rõ provider embedding ĐÃ RESOLVE -> tránh "im lặng fallback về local"
+    # (local nạp sentence-transformers/torch -> OOM 512MB trên Render free -> 502).
+    print(
+        f"Embedding provider = {settings.resolved_embedding_provider} "
+        f"(cấu hình EMBEDDING_PROVIDER={settings.embedding_provider}, "
+        f"có VOYAGE_API_KEY={bool(settings.voyage_api_key.strip())})"
+    )
+    from src.meminfo import peak_rss_mb
+
+    print(f"RAM lúc startup: peak RSS = {peak_rss_mb()} MB (trần Render free = 512 MB)")
     yield
     print("Shutting down...")
 
