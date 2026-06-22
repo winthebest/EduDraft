@@ -376,7 +376,22 @@ textarea.json-bad { border-color: var(--fail); box-shadow: 0 0 0 2px var(--fail-
 .tb-user-info { text-align: left; }
 .tb-user-info strong { display: block; font-size: 14px; line-height: 1.1; color: #111827; }
 .tb-user-info span { display: block; font-size: 12px; color: #6b7280; margin-top: 4px; }
-.tb-chevron { width: 10px; height: 10px; border-right: 2px solid #111827; border-bottom: 2px solid #111827; transform: rotate(45deg) translateY(-2px); margin-left: 6px; }
+.tb-chevron { width: 10px; height: 10px; border-right: 2px solid #111827; border-bottom: 2px solid #111827; transform: rotate(45deg) translateY(-2px); margin-left: 6px; transition: transform 150ms; }
+.tb-chevron.open { transform: rotate(225deg) translateY(-2px); }
+
+/* Account dropdown */
+.tb-account { position: relative; }
+.tb-menu { position: absolute; right: 0; top: calc(100% + 10px); min-width: 232px; background: #fff; border: 1px solid rgba(15, 23, 42, 0.1); border-radius: 12px; box-shadow: 0 16px 40px rgba(15, 23, 42, 0.18); padding: 6px; z-index: 30; animation: tb-menu-in 120ms ease; }
+@keyframes tb-menu-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+.tb-menu-head { padding: 10px 12px 11px; }
+.tb-menu-head strong { display: block; font-size: 14px; color: #111827; line-height: 1.2; }
+.tb-menu-head span { display: block; font-size: 12px; color: #6b7280; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; }
+.tb-menu-sep { height: 1px; background: rgba(15, 23, 42, 0.08); margin: 6px 4px; }
+.tb-menu-item { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: transparent; border: 0; border-radius: 8px; cursor: pointer; font: inherit; font-size: 14px; color: #1f2937; text-align: left; transition: background 120ms; }
+.tb-menu-item:hover { background: #eef2f7; }
+.tb-menu-item svg { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tb-menu-item.danger { color: #b91c1c; }
+.tb-menu-item.danger:hover { background: #fee2e2; }
 
 .app-content { padding: 37px 48px 40px 43px; min-width: 0; }
 
