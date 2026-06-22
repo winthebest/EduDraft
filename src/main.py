@@ -30,9 +30,11 @@ app = FastAPI(
 )
 
 settings = get_settings()
+# Tách + strip để CORS_ORIGINS="https://a, https://b" (có khoảng trắng) vẫn khớp origin.
+_cors_origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origins.split(","),
+    allow_origins=_cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
