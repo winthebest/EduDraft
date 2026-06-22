@@ -11,18 +11,19 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-# Copy installed packages from builder
-COPY --from=builder /root/.local /root/.local
-ENV PATH=/root/.local/bin:$PATH
-
-# Security: run as non-root user
+# Tạo user non-root TRƯỚC để copy gói vào home của nó (tránh /root/.local mà
+# appuser không có quyền truy cập -> "uvicorn: Permission denied").
 RUN useradd -m appuser
+
+# Copy gói đã cài (pip --user) sang home appuser; PATH trỏ vào đó.
+COPY --from=builder /root/.local /home/appuser/.local
+ENV PATH=/home/appuser/.local/bin:$PATH
 
 # Copy application code
 COPY . .
 
-# Create data directory with correct ownership
-RUN mkdir -p /app/data && chown -R appuser:appuser /app
+# Tạo thư mục data + cấp quyền cho appuser (cả code lẫn gói trong home).
+RUN mkdir -p /app/data && chown -R appuser:appuser /app /home/appuser/.local
 
 USER appuser
 
