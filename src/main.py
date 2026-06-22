@@ -18,6 +18,14 @@ async def lifespan(app: FastAPI):
     )
     init_db()  # tạo bảng + seed demo account
     print(f"Starting {settings.app_name} in {settings.app_env} mode")
+    # Embedding all-in Voyage; in rõ đã cấu hình key chưa -> thiếu key thì RAG trả [].
+    print(
+        f"Embedding = Voyage ({settings.voyage_model}, dim={settings.embedding_dimension}), "
+        f"có VOYAGE_API_KEY={settings.voyage_configured}"
+    )
+    from src.meminfo import peak_rss_mb
+
+    print(f"RAM lúc startup: peak RSS = {peak_rss_mb()} MB (trần Render free = 512 MB)")
     yield
     print("Shutting down...")
 

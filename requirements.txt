@@ -26,10 +26,11 @@ pymupdf>=1.24.0
 # OCR chuyên dụng cho PDF scan (FR-02) — không bị filter RECITATION như vision LLM
 azure-ai-documentintelligence>=1.0.0
 
-# Vector Store (uncomment as needed)
+# Vector Store
 chromadb>=0.5.0
-sentence-transformers>=3.0.0
-# Embedding qua API (tuỳ chọn) — bật khi EMBEDDING_PROVIDER=voyage
+# Embedding all-in Voyage AI API (cần VOYAGE_API_KEY).
+# Đã bỏ sentence-transformers (embedding local) vì nó kéo torch + CUDA/nvidia (~2GB)
+# dù Render không có GPU -> phình image, dễ OOM 512MB.
 voyageai>=0.3.0
 
 # Dev tools
