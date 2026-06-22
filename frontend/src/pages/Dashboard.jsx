@@ -8,6 +8,8 @@ const STATUS = {
   exported: { label: "EXPORTED", cls: "exported", tone: "purple" },
 };
 
+const PAGE_SIZE = 8;
+
 const PlusIcon = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><path d="M12 8v8" /><path d="M8 12h8" /></svg>
 );
@@ -41,6 +43,7 @@ export default function Dashboard() {
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
   const [statusF, setStatusF] = useState("all");
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
     api
@@ -71,6 +74,19 @@ export default function Dashboard() {
       return matchQ && matchStatus;
     });
   }, [projects, q, statusF]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+
+  // Khi đổi từ khóa / bộ lọc thì quay về trang 1
+  useEffect(() => {
+    setPage(1);
+  }, [q, statusF]);
+
+  const paged = useMemo(
+    () => filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE),
+    [filtered, currentPage],
+  );
 
   async function handleDelete(e, p) {
     e.preventDefault();
@@ -174,7 +190,7 @@ export default function Dashboard() {
 
       {!loading && filtered.length > 0 && (
         <div className="proj-grid">
-          {filtered.map((p) => {
+          {paged.map((p) => {
             const st = STATUS[p.status] || STATUS.draft;
             return (
               <Link to={`/projects/${p.id}`} key={p.id} className="proj-card">
@@ -211,13 +227,35 @@ export default function Dashboard() {
         </div>
       )}
 
-      {!loading && filtered.length > 0 && (
+      {!loading && totalPages > 1 && (
         <nav className="dash-pagination" aria-label="Pagination">
-          <button className="page-btn muted" onClick={(e) => e.preventDefault()}>‹ Previous</button>
-          <button className="page-btn active">1</button>
-          <button className="page-btn" onClick={(e) => e.preventDefault()}>2</button>
-          <button className="page-btn" onClick={(e) => e.preventDefault()}>3</button>
-          <button className="page-btn muted" onClick={(e) => e.preventDefault()}>Next ›</button>
+          <button
+            type="button"
+            className="page-btn muted"
+            onClick={() => setPage((pg) => Math.max(1, pg - 1))}
+            disabled={currentPage === 1}
+          >
+            ‹ Previous
+          </button>
+          {Array.from({ length: totalPages }, (_, i) => i + 1).map((pg) => (
+            <button
+              type="button"
+              key={pg}
+              className={`page-btn${pg === currentPage ? " active" : ""}`}
+              onClick={() => setPage(pg)}
+              aria-current={pg === currentPage ? "page" : undefined}
+            >
+              {pg}
+            </button>
+          ))}
+          <button
+            type="button"
+            className="page-btn muted"
+            onClick={() => setPage((pg) => Math.min(totalPages, pg + 1))}
+            disabled={currentPage === totalPages}
+          >
+            Next ›
+          </button>
         </nav>
       )}
     </div>
