@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth.jsx";
 
@@ -22,6 +22,7 @@ const ic = {
   settings: <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.65 1.65 0 0 0 15 19.4a1.65 1.65 0 0 0-1 .6 1.65 1.65 0 0 0-.33 1.1V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-.6-1 1.65 1.65 0 0 0-1.1-.33H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-.6A1.65 1.65 0 0 0 10.33 3V3a2 2 0 1 1 4 0v.09A1.65 1.65 0 0 0 15 4.6a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.36.16.67.37 1 .6.31.23.7.33 1.1.33H21a2 2 0 1 1 0 4h-.09A1.65 1.65 0 0 0 19.4 15Z" /></svg>,
   help: <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M9.09 9a3 3 0 1 1 5.83 1c-.7 1.05-1.92 1.43-2.52 2.5" /><path d="M12 17h.01" /></svg>,
   logout: <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="m16 17 5-5-5-5" /><path d="M21 12H9" /></svg>,
+  profile: <svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>,
 };
 
 // label, icon, route (real) or null (static decoration)
@@ -42,11 +43,33 @@ export default function Shell({ children }) {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const accountRef = useRef(null);
 
   async function handleLogout() {
+    setMenuOpen(false);
     await logout();
     navigate("/login");
   }
+
+  // Close the account menu on outside click or Escape.
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    function onPointerDown(e) {
+      if (accountRef.current && !accountRef.current.contains(e.target)) {
+        setMenuOpen(false);
+      }
+    }
+    function onKeyDown(e) {
+      if (e.key === "Escape") setMenuOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuOpen]);
 
   return (
     <div className={`app-shell${open ? " sb-open" : ""}`}>
@@ -109,14 +132,45 @@ export default function Shell({ children }) {
             <button className="tb-icon" aria-label="Notifications" onClick={(e) => e.preventDefault()}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 7h18s-3 0-3-7" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></svg>
             </button>
-            <button className="tb-user" onClick={handleLogout} title="Sign out">
-              <span className="tb-avatar" aria-hidden="true" />
-              <span className="tb-user-info">
-                <strong>{user?.display_name || "Teacher"}</strong>
-                <span>{user?.email || ""}</span>
-              </span>
-              <span className="tb-chevron" aria-hidden="true" />
-            </button>
+            <div className="tb-account" ref={accountRef}>
+              <button
+                type="button"
+                className="tb-user"
+                onClick={() => setMenuOpen((v) => !v)}
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                title="Tài khoản"
+              >
+                <span className="tb-avatar" aria-hidden="true" />
+                <span className="tb-user-info">
+                  <strong>{user?.display_name || "Teacher"}</strong>
+                  <span>{user?.email || ""}</span>
+                </span>
+                <span className={`tb-chevron${menuOpen ? " open" : ""}`} aria-hidden="true" />
+              </button>
+
+              {menuOpen && (
+                <div className="tb-menu" role="menu">
+                  <div className="tb-menu-head">
+                    <strong>{user?.display_name || "Teacher"}</strong>
+                    <span>{user?.email || ""}</span>
+                  </div>
+                  <button type="button" className="tb-menu-item" role="menuitem" onClick={() => setMenuOpen(false)}>
+                    {ic.profile}
+                    <span>Hồ sơ</span>
+                  </button>
+                  <button type="button" className="tb-menu-item" role="menuitem" onClick={() => setMenuOpen(false)}>
+                    {ic.settings}
+                    <span>Cài đặt</span>
+                  </button>
+                  <div className="tb-menu-sep" />
+                  <button type="button" className="tb-menu-item danger" role="menuitem" onClick={handleLogout}>
+                    {ic.logout}
+                    <span>Đăng xuất</span>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 
