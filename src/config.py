@@ -67,6 +67,9 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./data/edudraft.db"
 
     # Vector Store (RAG semantic — ChromaDB + Voyage AI; xem docs/RAG.md)
+    # Backend: "chroma" (đĩa local — dev/test, reset khi Render ngủ) hoặc "pgvector"
+    # (Postgres/Supabase — cache SỐNG qua restart). Cùng interface trong rag/vector_store.
+    vector_backend: Literal["chroma", "pgvector"] = "chroma"
     chroma_persist_dir: str = "./data/chroma"
     rag_collection_name: str = "edudraft_sources"
     # Embedding all-in Voyage AI API (cần VOYAGE_API_KEY). Đường local đã bỏ.

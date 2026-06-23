@@ -117,7 +117,7 @@ page_start/end (nếu giữ được từ OCR — tùy chọn)
 
 - [x] Xóa project → dọn chunk: `vector_store.delete_project_chunks(project_id)` + `retrieval.purge_project` (nuốt lỗi) gọi trong route `DELETE /{id}`.
 
-**CÒN LẠI (ngoài Mức 1):** `Document.status` để hiển thị (Phase 3, observability); đường B = pgvector trên Supabase (cache sống qua restart — quyết định kiến trúc riêng, đã chọn A trước).
+**CÒN LẠI (ngoài Mức 1):** ~~`Document.status` để hiển thị~~ (XONG, Phase 1/3); ~~đường B = pgvector~~ **(XONG)** — backend switch `VECTOR_BACKEND=chroma|pgvector`: dispatcher `vector_store` uỷ quyền `vector_store_chroma` (dev/test) / `vector_store_pg` (Postgres/Supabase, cache **sống qua restart**). Adapter pgvector dùng psycopg2 + `::vector` (không thêm dep), bảng `rag_chunks` + index HNSW cosine; prod đặt `VECTOR_BACKEND=pgvector` (render.yaml). Test integration gated `PGVECTOR_TEST_URL` (verify với `pgvector/pgvector:pg16`). docker-compose đổi sang image pgvector.
 
 > **Mức 2 (GÁC LẠI):** kho SGK dựng sẵn + cross-lesson retrieve. Khi làm: thêm `chu_de`/`chuong`/`textbook_series` vào schema, filter "cùng chương → fallback cùng chủ đề" (KHÔNG lesson_no±1).
 
