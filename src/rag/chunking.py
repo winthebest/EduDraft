@@ -38,6 +38,11 @@ _TABLE_CELL_RE = re.compile(r"<t[dh]>(.*?)</t[dh]>", re.IGNORECASE | re.DOTALL)
 # Tag bảng đứng lẻ 1 dòng (bảng méo, thiếu </table> -> regex block không khớp) -> lọc fallback.
 _TABLE_TAG_RE = re.compile(r"^\s*</?(?:table|tr|td|th)\b[^>]*>\s*$", re.IGNORECASE)
 
+# Ký tự OCR render hỏng: ô checkbox ☐/☑/☒ thay cho ký hiệu/hình không đọc được (Bài 7: 29 lần,
+# tạo chunk rác "Ge As Se ☒ Br ☒ ☒..."). Dòng chỉ toàn ô này -> bỏ; lẫn trong câu -> gỡ.
+_BALLOT_ONLY_RE = re.compile(r"^[\s☐☑☒]+$")
+_BALLOT_INLINE_RE = re.compile(r"\s*[☐☑☒]+\s*")
+
 
 def _collapse_html_tables(text: str) -> str:
     """Gộp mỗi block ``<table>..</table>`` thành text gọn (giữ dữ liệu, bỏ rác tag).
@@ -75,6 +80,12 @@ _EXERCISE_ITEM_RE = re.compile(r"^\s*Bài\s+\d+\s*[.:]", re.IGNORECASE | re.MULT
 # Caption hình: dòng bắt đầu bằng "Hình 4.1 ..." (rule rất ổn định với SGK).
 _FIGURE_CAPTION_RE = re.compile(r"^\s*hình\s+\d", re.IGNORECASE)
 
+# Heading mục đánh số ("1 THÀNH PHẦN", "II KHỐI LƯỢNG", "2. Cấu trúc") -> kết thúc vùng MỞ ĐẦU.
+# Warm-up SGK là câu hỏi mở đầu NẰM TRƯỚC mục 1, thường không có heading riêng -> dò theo vị trí.
+_SECTION_HEADING_RE = re.compile(r"^\s*(?:\d+|[IVXLCDM]+)\b")
+# Tín hiệu câu hỏi/đề bài mở đầu (warm-up thường là yêu cầu "Hãy...", "Quan sát...", có dấu ?).
+_WARMUP_CUE_RE = re.compile(r"\bhãy\b|\?|quan\s*sát|em\s*có\s*nhận\s*xét", re.IGNORECASE)
+
 # Dòng quảng cáo do nguồn web chèn (cào từ kenhgiaovien/fidutech...) -> bỏ khi làm sạch.
 _AD_LINE_RE = re.compile(
     r"kenhgiaovien|fidutech|zalo|"
@@ -100,10 +111,13 @@ def clean_ocr_text(text: str) -> str:
             continue
         if _TABLE_TAG_RE.match(stripped):
             continue  # tag bảng sót (bảng méo) -> bỏ
+        if _BALLOT_ONLY_RE.match(stripped):
+            continue  # dòng chỉ toàn ô OCR hỏng ☒ -> bỏ
         if _AD_LINE_RE.search(stripped):
             continue
         line = _FIGCAPTION_RE.sub(lambda m: m.group(1), raw)
         line = _TABLE_CELL_RE.sub(lambda m: m.group(1), line)  # gỡ <td>X</td> sót -> X
+        line = _BALLOT_INLINE_RE.sub(" ", line)  # gỡ ☒ lẫn trong câu
         out.append(line)
     return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()
 
@@ -181,6 +195,7 @@ def chunk_documents(
     for doc_like in documents:
         doc = document_from_dict(doc_like) if isinstance(doc_like, dict) else doc_like
         heading = ""
+        intro_zone = True  # còn ở vùng mở đầu (trước mục đánh số 1) -> nơi có warm-up
         chunk_index = 0
         buf_parts: list[str] = []   # các đoạn của chunk đang gom
         buf_len = 0
@@ -193,9 +208,19 @@ def chunk_documents(
                 buf_parts, buf_len = [], 0
                 return
 
+            content_type = classify_content_type(heading, text)
+            # Warm-up SGK = câu hỏi mở đầu trước mục 1, thường không có heading -> classify ra
+            # mặc định core_knowledge. Ở vùng mở đầu + có tín hiệu câu hỏi -> đánh dấu warmup
+            # (không động tới objectives/exercise... đã nhận đúng để khỏi phá nhãn khác).
+            if (
+                intro_zone
+                and content_type == _DEFAULT_CONTENT_TYPE
+                and _WARMUP_CUE_RE.search(text)
+            ):
+                content_type = "warmup"
             chunk_metadata = {
                 **(doc.metadata or {}),
-                "content_type": classify_content_type(heading, text),
+                "content_type": content_type,
             }
             chunk_data = {
                 "project_id": doc.project_id,
@@ -234,8 +259,11 @@ def chunk_documents(
                 continue  # bỏ tag <figure>/</figure> và comment trang
             if _TABLE_TAG_RE.match(stripped):
                 continue  # tag bảng sót (bảng méo, thiếu </table>) -> bỏ rác
+            if _BALLOT_ONLY_RE.match(stripped):
+                continue  # dòng chỉ toàn ô OCR hỏng ☒ -> bỏ
             line = _FIGCAPTION_RE.sub(lambda m: m.group(1), raw)  # giữ text trong figcaption
             line = _TABLE_CELL_RE.sub(lambda m: m.group(1), line)  # gỡ <td>X</td> sót -> X
+            line = _BALLOT_INLINE_RE.sub(" ", line)  # gỡ ☒ lẫn trong câu
 
             if line.lstrip().startswith("#"):
                 cleaned = _clean_heading(line)
@@ -244,6 +272,8 @@ def chunk_documents(
                 end_paragraph()
                 flush(carry_overlap=False)  # sang mục mới -> không vắt overlap
                 heading = cleaned
+                if _SECTION_HEADING_RE.match(cleaned):
+                    intro_zone = False  # đã vào mục đánh số -> hết vùng mở đầu
             elif stripped == "":
                 end_paragraph()
             else:

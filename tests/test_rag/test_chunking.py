@@ -140,6 +140,34 @@ def test_chunk_filters_stray_table_tags_when_malformed():
     assert "X" in blob and "Y" in blob
 
 
+def test_chunk_strips_ocr_ballot_garbage():
+    # ☒ = ô OCR render hỏng (Bài 7); dòng chỉ toàn ☒ bị bỏ, ☒ lẫn trong câu bị gỡ
+    content = "# Mục A\n\nBán kính giảm dần ☒ ☒ rồi tăng.\n\n☒\n\nTiếp tục nội dung."
+    chunks = chunk_documents([{"id": 1, "filename": "x.md", "content": content}])
+    blob = "\n".join(c.text for c in chunks)
+    assert "☒" not in blob
+    assert "Bán kính giảm dần" in blob and "Tiếp tục nội dung" in blob
+
+
+def test_chunk_detects_standalone_warmup_question():
+    # Warm-up SGK = câu hỏi mở đầu (không heading riêng) TRƯỚC mục đánh số 1 -> gắn warmup.
+    content = (
+        "# Bài 5 Chất\n\nQuan sát Hình 5.1, hãy cho biết tên các hạt?\n\n"
+        "# 1. Khái niệm\n\nChất là vật chất tạo nên vật thể."
+    )
+    chunks = chunk_documents([{"id": 1, "filename": "x.md", "content": content}])
+    warmups = [c for c in chunks if c.metadata["content_type"] == "warmup"]
+    assert len(warmups) == 1
+    assert "hãy cho biết" in warmups[0].text.lower()
+
+
+def test_question_after_numbered_section_is_not_warmup():
+    # Câu hỏi NẰM SAU mục đánh số -> đã hết vùng mở đầu -> KHÔNG phải warmup.
+    content = "# 1. Khái niệm\n\nChất là vật chất.\n\nEm hãy cho một ví dụ?"
+    chunks = chunk_documents([{"id": 1, "filename": "x.md", "content": content}])
+    assert all(c.metadata["content_type"] != "warmup" for c in chunks)
+
+
 def test_chunk_documents_attaches_content_type():
     chunks = chunk_documents(
         [
