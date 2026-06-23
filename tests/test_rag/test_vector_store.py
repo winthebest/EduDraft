@@ -1,5 +1,5 @@
-"""Test bộ lọc metadata của vector store (hàm thuần, không cần ChromaDB)."""
-from src.rag.vector_store import _build_where
+"""Test bộ lọc metadata của vector store Chroma (hàm thuần, không cần ChromaDB)."""
+from src.rag.vector_store_chroma import _build_where
 
 
 def test_build_where_none_when_no_filters():

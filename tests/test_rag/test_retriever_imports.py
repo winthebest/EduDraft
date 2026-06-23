@@ -45,7 +45,7 @@ def test_retrieve_sources_empty_query_returns_empty(monkeypatch):
 
 
 def test_vector_store_builds_metadata_filter():
-    from src.rag.vector_store import _build_where
+    from src.rag.vector_store_chroma import _build_where
 
     assert _build_where(project_id=7) == {"project_id": 7}
     assert _build_where(content_types=["b", "a"]) == {"content_type": {"$in": ["a", "b"]}}

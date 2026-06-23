@@ -100,10 +100,10 @@ page_start/end (nếu giữ được từ OCR — tùy chọn)
 - [x] `clean_ocr_text()` (bỏ quảng cáo, tag figure, comment trang, marker lỗi) — `rag/chunking.py`.
 - [x] Cô lập collection theo embedding (`resolved_collection_name` = `..._voyage_<dim>`) — đổi số chiều thì đổi tên, tránh dimension mismatch.
 - [x] Embedding: all-in **Voyage-4** (đường local đã bỏ; không còn bước tải bge-m3 ~2GB).
-- [ ] `chunk_documents` gắn metadata subject/grade/textbook/lesson_no (thực ra đã propagate qua `doc.metadata`; chỉ cần ingest set metadata).
-- [ ] Pipeline ingest: OCR → clean → chunk → embed → upsert (không scope_id).
-- [ ] Endpoint `POST /documents/ingest` + lưu status (Document model thêm cờ ingested/status).
-- [ ] Test: ingest 1 file → đếm chunk trong kho, metadata đúng.
+- [ ] `chunk_documents` gắn metadata subject/grade/textbook/lesson_no (thực ra đã propagate qua `doc.metadata`; chỉ cần ingest set metadata) — **gác cùng Mức 2** (metadata phân cấp chỉ cần khi cross-lesson).
+- [x] Pipeline ingest: chunk → embed → upsert (không scope_id) — `retrieval.ingest_project` wrap `ensure_ingested`. (OCR vẫn ở bước upload riêng, không lặp lại khi ingest.)
+- [x] Endpoint `POST /projects/{id}/documents/ingest` + lưu status — chạy `run_in_threadpool`, `Document.status=embedded`, lỗi→`failed`+502. Thêm `GET /projects/{id}/documents` để FE hiện status.
+- [x] Test: `test_api/test_ingest.py` (ingest→embedded+chunk_count, rỗng→400, lỗi→failed+502, idempotent) + `test_retrieval_ingest.py` (gọi ensure_ingested toàn bộ docs + đếm chunk).
 
 ### Phase 2 — Persistent cache per-project (MỨC 1, BỎ EPHEMERAL) ✅ ĐÃ CODE (100 test xanh)
 - [x] `vector_store`: bỏ `scope_id`+`allowed_ids`; lọc bằng `project_id` (`is not None` để giữ project 0) + `content_types`. Thêm `existing_chunk_ids(project_id)` + `delete_chunks(ids)` cho guard.
@@ -117,14 +117,14 @@ page_start/end (nếu giữ được từ OCR — tùy chọn)
 
 - [x] Xóa project → dọn chunk: `vector_store.delete_project_chunks(project_id)` + `retrieval.purge_project` (nuốt lỗi) gọi trong route `DELETE /{id}`.
 
-**CÒN LẠI (ngoài Mức 1):** `Document.status` để hiển thị (Phase 3, observability); đường B = pgvector trên Supabase (cache sống qua restart — quyết định kiến trúc riêng, đã chọn A trước).
+**CÒN LẠI (ngoài Mức 1):** ~~`Document.status` để hiển thị~~ (XONG, Phase 1/3); ~~đường B = pgvector~~ **(XONG)** — backend switch `VECTOR_BACKEND=chroma|pgvector`: dispatcher `vector_store` uỷ quyền `vector_store_chroma` (dev/test) / `vector_store_pg` (Postgres/Supabase, cache **sống qua restart**). Adapter pgvector dùng psycopg2 + `::vector` (không thêm dep), bảng `rag_chunks` + index HNSW cosine; prod đặt `VECTOR_BACKEND=pgvector` (render.yaml). Test integration gated `PGVECTOR_TEST_URL` (verify với `pgvector/pgvector:pg16`). docker-compose đổi sang image pgvector.
 
 > **Mức 2 (GÁC LẠI):** kho SGK dựng sẵn + cross-lesson retrieve. Khi làm: thêm `chu_de`/`chuong`/`textbook_series` vào schema, filter "cùng chương → fallback cùng chủ đề" (KHÔNG lesson_no±1).
 
 ### Phase 3 — Dedup + trạng thái
-- [ ] Hash/định danh tài liệu → đã ingest thì bỏ qua (không OCR/chunk lại).
-- [ ] Trạng thái `embedded` hiển thị; ingest lỗi → `failed` + báo.
-- [ ] Test: ingest cùng file 2 lần → không nhân đôi chunk.
+- [x] Hash/định danh tài liệu — `Document.content_hash` (sha256) ghi lúc embed; dedup chunk đã đảm bảo bởi `ensure_ingested` (stable_chunk_id → không nhân đôi). *Tối ưu sau (tùy chọn):* dùng hash để bỏ qua cả bước chunk khi nội dung không đổi.
+- [x] Trạng thái `embedded` hiển thị (`GET /documents` trả status); ingest lỗi → `failed` + 502 báo người dùng.
+- [x] Test: ingest gọi 2 lần idempotent (status giữ embedded) + `test_persistent_cache.py` (embed-1-lần) đảm bảo không nhân đôi chunk.
 
 ### Phase 4 — Chất lượng (tùy chọn, sau khi kho chạy)
 - [ ] Fix chunking **bảng** (giữ nguyên khối + lọc `<td>` rác).

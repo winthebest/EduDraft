@@ -59,10 +59,31 @@ def _migrate_lesson_project_schema(bind=engine) -> None:
             conn.execute(text(f"ALTER TABLE lesson_projects ADD COLUMN {name} {ddl}"))
 
 
+def _migrate_document_schema(bind=engine) -> None:
+    """Thêm cột theo dõi nạp kho RAG (status/content_hash) cho DB có sẵn trước thay đổi này."""
+    inspector = inspect(bind)
+    if not inspector.has_table("documents"):
+        return
+
+    existing = {column["name"] for column in inspector.get_columns("documents")}
+    additions = {
+        "status": "VARCHAR(20) DEFAULT 'uploaded'",
+        "content_hash": "VARCHAR(64) DEFAULT ''",
+    }
+    missing = [(name, ddl) for name, ddl in additions.items() if name not in existing]
+    if not missing:
+        return
+
+    with bind.begin() as conn:
+        for name, ddl in missing:
+            conn.execute(text(f"ALTER TABLE documents ADD COLUMN {name} {ddl}"))
+
+
 def init_db() -> None:
     """Tạo bảng và seed demo account (idempotent)."""
     Base.metadata.create_all(bind=engine)
     _migrate_lesson_project_schema()
+    _migrate_document_schema()
     with SessionLocal() as db:
         existing = db.query(User).filter(User.email == _settings.demo_email).first()
         if existing is None:

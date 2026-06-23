@@ -23,6 +23,8 @@ services:
         generateValue: true  # Render tự sinh chuỗi ngẫu nhiên mạnh
       - key: DATABASE_URL
         sync: false          # Supabase Postgres connection string
+      - key: VECTOR_BACKEND
+        value: pgvector      # kho RAG trong Supabase Postgres -> cache sống qua restart
       - key: EMBEDDING_PROVIDER
         value: voyage
       - key: VOYAGE_API_KEY

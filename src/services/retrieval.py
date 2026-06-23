@@ -80,6 +80,19 @@ def retrieve_documents(
     return rag_retriever.retrieve_sources(context, project_id=project_id, top_k=top_k)
 
 
+def ingest_project(documents: list[dict[str, Any]], *, project_id: int) -> dict[str, int]:
+    """Nạp CHỦ ĐỘNG (chunk+embed) toàn bộ tài liệu của project vào kho persistent.
+
+    Tách bước ingest khỏi /generate (PERSISTENT_RAG_PLAN). Idempotent nhờ ``ensure_ingested``:
+    chỉ embed chunk THIẾU + dọn chunk thừa (nội dung đổi) -> gọi lại KHÔNG nhân đôi chunk.
+    Truyền TOÀN BỘ tài liệu của project để dọn-thừa tính đúng. Trả ``{chunk_count}`` = số
+    chunk của project trong kho sau khi nạp (để báo cáo/hiển thị). Lỗi embed -> raise cho
+    caller đánh dấu failed.
+    """
+    rag_retriever.ensure_ingested(documents, project_id=project_id)
+    return {"chunk_count": len(rag_vector_store.existing_chunk_ids(project_id))}
+
+
 def purge_project(project_id: int) -> None:
     """Dọn chunk của project khỏi vector store (gọi khi xóa project).
 
