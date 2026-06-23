@@ -56,3 +56,13 @@ def embed_query(query: str) -> list[float]:
     """Embed 1 câu truy vấn để TÌM (input_type='query')."""
     vectors = _embed([query], input_type="query")
     return vectors[0] if vectors else []
+
+
+def embed_queries(queries: list[str]) -> list[list[float]]:
+    """Embed NHIỀU câu query trong 1 request (input_type='query').
+
+    Gộp các câu (vd 4 bucket retrieve) vào 1 call Voyage thay vì N call -> tính 1 suất
+    trần RPM (Voyage đếm theo REQUEST, không theo số câu) + 1 round-trip mạng. Kết quả y
+    hệt embed từng câu (embedding mỗi câu độc lập). Trả list vector CÙNG THỨ TỰ đầu vào.
+    """
+    return _embed(queries, input_type="query")

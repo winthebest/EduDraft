@@ -1,12 +1,15 @@
 """ChromaDB vector-store adapter."""
 from __future__ import annotations
 
+import logging
 from functools import lru_cache
 from typing import Any
 
 from src.config import get_settings
 from src.rag.embeddings import embed_documents, embed_query
 from src.rag.schemas import RagChunk, SearchResult
+
+logger = logging.getLogger(__name__)
 
 
 @lru_cache
@@ -63,6 +66,9 @@ def existing_chunk_ids(project_id: int) -> set[str]:
     try:
         result = collection.get(where={"project_id": project_id}, include=[])
     except Exception:
+        # Nuốt để ensure_ingested coi như kho rỗng (sẽ nạp lại) — nhưng log traceback:
+        # nếu store thật sự hỏng, đây là lý do embed lặp lại mỗi lần (không im lặng).
+        logger.warning("existing_chunk_ids(project_id=%s) lỗi, coi như rỗng", project_id, exc_info=True)
         return set()
     return set(result.get("ids", []) or [])
 
@@ -104,6 +110,7 @@ def query_chunks(
     top_k: int,
     project_id: int | None = None,
     content_types: list[str] | None = None,
+    query_embedding: list[float] | None = None,
 ) -> list[SearchResult]:
     """Semantic search over the configured Chroma collection.
 
@@ -111,9 +118,14 @@ def query_chunks(
     một "ngăn"). ``content_types`` lọc theo nhãn nội dung cho retrieval theo mục 5512,
     kiểu MỀM: lọc xong rỗng (nhãn sai/hiếm) thì query lại KHÔNG lọc content_type (vẫn giữ
     project_id) để tránh trả về rỗng.
+
+    ``query_embedding``: vector câu query đã embed sẵn (vd retrieve_sources gộp embed 4
+    bucket trong 1 call) -> truyền vào để KHỎI embed lại từng câu. Không có -> tự embed.
     """
-    if not query.strip():
-        return []
+    if query_embedding is None:
+        if not query.strip():
+            return []
+        query_embedding = embed_query(query)
 
     collection = get_collection()
     n_results = top_k
@@ -125,7 +137,7 @@ def query_chunks(
         return []
 
     query_kwargs: dict[str, Any] = {
-        "query_embeddings": [embed_query(query)],
+        "query_embeddings": [query_embedding],
         "n_results": n_results,
         "include": ["documents", "metadatas", "distances"],
     }
@@ -158,6 +170,9 @@ def query_chunks(
             break
 
     # Fallback mềm: lọc content_type ra rỗng -> query lại bỏ lọc (vẫn giữ project_id).
+    # Dùng lại query_embedding -> không tốn thêm call embed.
     if not out and content_types:
-        return query_chunks(query, top_k=top_k, project_id=project_id)
+        return query_chunks(
+            query, top_k=top_k, project_id=project_id, query_embedding=query_embedding
+        )
     return out

@@ -2,11 +2,12 @@ import logging
 import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from src.api.routes import router
 from src.config import get_settings
+from src.observability import install_request_id_log_factory, new_request_id
 from src.storage.database import init_db
 
 # Thư viện ngoài log rất ồn -> ghim mức tối thiểu để log của app không bị chìm.
@@ -29,9 +30,10 @@ _request_logger = logging.getLogger("edudraft.request")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
+    install_request_id_log_factory()  # gắn request_id vào mọi log record (để trace)
     logging.basicConfig(
         level=settings.log_level,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        format="%(asctime)s %(levelname)s [%(request_id)s] %(name)s: %(message)s",
     )
     for name, level in _NOISY_LOGGERS.items():
         logging.getLogger(name).setLevel(level)
@@ -67,23 +69,46 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-@app.middleware("http")
-async def log_requests(request: Request, call_next):
-    """Log mọi request: METHOD /path -> status trong Xms. Bỏ qua /health (Render ping liên tục)."""
-    if request.url.path == "/health":
-        return await call_next(request)
-    start = time.perf_counter()
-    response = await call_next(request)
-    elapsed_ms = (time.perf_counter() - start) * 1000
-    _request_logger.info(
-        "%s %s -> %d trong %.0fms",
-        request.method,
-        request.url.path,
-        response.status_code,
-        elapsed_ms,
-    )
-    return response
+class ObservabilityMiddleware:
+    """Pure ASGI middleware: gắn request_id + log mọi request (kèm exception/traceback).
 
+    Dùng ASGI thuần (không BaseHTTPMiddleware) để contextvar request_id set ở đây LAN
+    chắc chắn xuống endpoint và ``run_in_threadpool`` (nơi /generate chạy) -> mọi dòng log
+    của cùng request mang cùng id, trace được. Exception chưa xử lý -> log traceback (lỗi
+    gì + ở file/dòng nào) rồi ném tiếp để FastAPI trả 500. Bỏ qua /health.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope.get("path") == "/health":
+            await self.app(scope, receive, send)
+            return
+
+        rid = new_request_id()
+        method, path = scope.get("method", "?"), scope.get("path", "?")
+        start = time.perf_counter()
+        status = {"code": 500}
+
+        async def send_wrapper(message):
+            if message["type"] == "http.response.start":
+                status["code"] = message["status"]
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_wrapper)
+        except Exception:
+            elapsed_ms = (time.perf_counter() - start) * 1000
+            _request_logger.exception(
+                "%s %s -> LỖI CHƯA XỬ LÝ sau %.0fms [rid=%s]", method, path, elapsed_ms, rid
+            )
+            raise
+        elapsed_ms = (time.perf_counter() - start) * 1000
+        _request_logger.info("%s %s -> %d trong %.0fms", method, path, status["code"], elapsed_ms)
+
+
+app.add_middleware(ObservabilityMiddleware)
 
 app.include_router(router, prefix="/api/v1")
 

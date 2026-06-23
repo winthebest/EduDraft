@@ -35,7 +35,7 @@ def test_extras_models_fall_back_to_generator_model():
     s = Settings(generator_model="gemini-2.5-pro", materials_model="", quiz_model="")
     assert s.resolved_materials_model == "gemini-2.5-pro"
     assert s.resolved_quiz_model == "gemini-2.5-pro"
-    # Set riêng -> ghi đè.
-    s2 = Settings(generator_model="gemini-2.5-pro", quiz_model="gemini-2.5-flash")
+    # Set riêng -> ghi đè (truyền materials_model="" để khỏi đọc .env của máy).
+    s2 = Settings(generator_model="gemini-2.5-pro", materials_model="", quiz_model="gemini-2.5-flash")
     assert s2.resolved_quiz_model == "gemini-2.5-flash"
     assert s2.resolved_materials_model == "gemini-2.5-pro"

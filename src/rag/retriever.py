@@ -5,6 +5,7 @@ from typing import Any
 
 from src.config import get_settings
 from src.rag.chunking import chunk_documents
+from src.rag.embeddings import embed_queries
 from src.rag.vector_store import (
     delete_chunks,
     existing_chunk_ids,
@@ -102,16 +103,22 @@ def retrieve_sources(
     if not base_query.strip():
         return []
 
+    buckets = list(_BUCKETS.values())
+    queries = [f"{base_query} {b['hint']}".strip() for b in buckets]
+    # GỘP embed 4 câu query bucket vào 1 call Voyage (thay vì 4): Voyage đếm trần theo
+    # REQUEST nên 1 call = 1 suất RPM + 1 round-trip; vector ra y hệt embed từng câu.
+    embeddings = embed_queries(queries)
+
     per_bucket_k = top_k or settings.rag_top_k
     seen: set[str] = set()
     sources: list[dict[str, Any]] = []
-    for bucket in _BUCKETS.values():
-        query = f"{base_query} {bucket['hint']}".strip()
+    for bucket, query, query_embedding in zip(buckets, queries, embeddings):
         results = query_chunks(
             query,
             top_k=per_bucket_k,
             project_id=project_id,
             content_types=bucket["content_types"],
+            query_embedding=query_embedding,
         )
         for result in results:
             if result.chunk_id in seen:

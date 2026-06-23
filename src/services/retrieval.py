@@ -6,12 +6,15 @@ whether retrieval is backed by keyword search, ChromaDB, or another vector DB.
 """
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Any
 
 from src.rag import retriever as rag_retriever
 from src.rag import vector_store as rag_vector_store
 from src.rag.chunking import chunk_documents as rag_chunk_documents
+
+logger = logging.getLogger(__name__)
 
 
 def load_source_documents(source_dir: str | Path, *, project_id: int | None = None) -> list[dict[str, Any]]:
@@ -85,4 +88,5 @@ def purge_project(project_id: int) -> None:
     try:
         rag_vector_store.delete_project_chunks(project_id)
     except Exception:  # noqa: BLE001 - dọn kho hỏng không nên chặn xóa project
-        pass
+        # Không chặn xóa project, nhưng để lại traceback để biết chunk có thể còn sót.
+        logger.warning("purge_project(%s) lỗi dọn vector store", project_id, exc_info=True)
