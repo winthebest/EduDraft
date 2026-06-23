@@ -171,7 +171,17 @@ class DocumentOut(BaseModel):
     project_id: int
     filename: str
     content: str
+    status: str = "uploaded"  # uploaded | embedded | failed (nạp kho RAG)
     created_at: datetime
+
+
+class IngestOut(BaseModel):
+    """Kết quả nạp tài liệu của project vào kho RAG (POST .../documents/ingest)."""
+
+    project_id: int
+    document_count: int
+    chunk_count: int
+    status: str  # embedded khi thành công, failed khi lỗi
 
 
 class PdfExtractOut(BaseModel):

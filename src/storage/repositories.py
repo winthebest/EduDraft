@@ -1,11 +1,18 @@
 """CRUD helpers mỏng trên ORM — tách query khỏi route."""
 from __future__ import annotations
 
+import hashlib
+
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from src.models.db_models import Document, Draft, LessonProject, User
+
+
+def content_hash(content: str) -> str:
+    """sha256 nội dung tài liệu -> định danh ổn định để dedup/phát hiện nội dung đổi."""
+    return hashlib.sha256((content or "").encode("utf-8")).hexdigest()
 
 
 # ---- users ----
@@ -86,6 +93,8 @@ def add_document(
         owner_id=owner_id,
         filename=filename,
         content=content,
+        content_hash=content_hash(content),
+        status="uploaded",
     )
     db.add(doc)
     db.commit()
@@ -97,6 +106,18 @@ def list_documents(db: Session, project_id: int) -> list[Document]:
     return list(
         db.scalars(select(Document).where(Document.project_id == project_id))
     )
+
+
+def set_documents_status(
+    db: Session, documents: list[Document], status: str, *, set_hash: bool = False
+) -> None:
+    """Cập nhật status nạp kho cho nhiều tài liệu (embedded/failed). ``set_hash`` ghi lại
+    content_hash hiện tại (đánh dấu nội dung này đã được embed) — dùng khi nạp thành công."""
+    for doc in documents:
+        doc.status = status
+        if set_hash:
+            doc.content_hash = content_hash(doc.content)
+    db.commit()
 
 
 # ---- drafts ----
