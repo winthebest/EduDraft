@@ -1,14 +1,16 @@
 """High-level RAG retriever orchestration."""
 from __future__ import annotations
 
-import hashlib
 from typing import Any
 
 from src.config import get_settings
 from src.rag.chunking import chunk_documents
-from src.rag.ids import stable_chunk_id
-from src.rag.schemas import RagChunk, SearchResult
-from src.rag.vector_store import query_chunks, upsert_chunks
+from src.rag.vector_store import (
+    delete_chunks,
+    existing_chunk_ids,
+    query_chunks,
+    upsert_chunks,
+)
 
 # Bucket retrieval theo mục giáo án 5512: mỗi bucket = nhóm content_type + gợi ý query
 # riêng. content_type khớp nhãn gắn ở chunking.classify_content_type. Lọc content_type là
@@ -52,74 +54,13 @@ def build_query(context: dict[str, Any]) -> str:
     return " ".join(p for p in parts if p).strip()
 
 
-def _coerce_chunk(chunk: RagChunk | dict[str, Any], index: int) -> RagChunk:
-    """Accept old dict chunks from the service adapter and convert to RagChunk."""
-    if isinstance(chunk, RagChunk):
-        return chunk
-    rag_chunk = RagChunk(
-        id=str(chunk.get("id") or ""),
-        project_id=chunk.get("project_id"),
-        doc_id=chunk.get("doc_id"),
-        filename=chunk.get("filename", ""),
-        heading=chunk.get("heading", ""),
-        text=chunk.get("text", ""),
-        chunk_index=int(chunk.get("chunk_index", index)),
-        metadata=chunk.get("metadata") or {},
-    )
-    if rag_chunk.id:
-        return rag_chunk
-    return RagChunk(
-        id=stable_chunk_id(rag_chunk),
-        project_id=rag_chunk.project_id,
-        doc_id=rag_chunk.doc_id,
-        filename=rag_chunk.filename,
-        heading=rag_chunk.heading,
-        text=rag_chunk.text,
-        chunk_index=rag_chunk.chunk_index,
-        metadata=rag_chunk.metadata,
-    )
+def ensure_ingested(documents: list[dict[str, Any]], *, project_id: int) -> None:
+    """Nạp chunk của project vào vector store MỘT LẦN (Mức 1 persistent cache).
 
-
-def _scope_id(chunks: list[RagChunk]) -> str:
-    """Identify the current retrieval document set for Chroma filtering."""
-    raw = "|".join(sorted(chunk.id for chunk in chunks))
-    return hashlib.sha1(raw.encode("utf-8")).hexdigest()
-
-
-def retrieve_from_chunks(
-    chunks: list[RagChunk | dict[str, Any]],
-    query: str,
-    *,
-    top_k: int | None = None,
-) -> list[SearchResult]:
-    """Index prepared chunks, then run semantic search over Chroma."""
-    if not chunks or not query.strip():
-        return []
-    settings = get_settings()
-    rag_chunks = [_coerce_chunk(chunk, i) for i, chunk in enumerate(chunks)]
-    scope_id = _scope_id(rag_chunks)
-    allowed_ids = {chunk.id for chunk in rag_chunks}
-    upsert_chunks(rag_chunks, scope_id=scope_id)
-    return query_chunks(
-        query,
-        top_k=top_k or settings.rag_top_k,
-        scope_id=scope_id,
-        allowed_ids=allowed_ids,
-    )
-
-
-def retrieve_sources(
-    documents: list[dict[str, Any]],
-    context: dict[str, Any],
-    *,
-    top_k: int | None = None,
-) -> list[dict[str, Any]]:
-    """Index project documents rồi retrieve THEO BUCKET 5512.
-
-    Mỗi bucket (warmup / knowledge / practice) chạy 1 query riêng (query nền + gợi ý) kèm
-    lọc content_type, để generator có đủ ngữ liệu cho từng mục giáo án thay vì chỉ top-k
-    chung. Gộp kết quả các bucket và dedup theo chunk_id; giữ list phẳng để không đổi hợp
-    đồng source_chunks với API/frontend.
+    Idempotent nhờ ``stable_chunk_id``: chỉ embed chunk CHƯA có trong store; chunk thừa
+    (tài liệu đã sửa/xóa -> id đổi) thì dọn. Soi sự tồn tại THẬT trong Chroma (không tin
+    cờ DB) nên tự lành sau khi store nguội (Render free FS ephemeral): generate đầu phiên
+    embed 1 lần, các request sau (regen/checklist) chỉ query lại.
     """
     settings = get_settings()
     chunks = chunk_documents(
@@ -127,14 +68,39 @@ def retrieve_sources(
         max_chars=settings.rag_chunk_size,
         overlap=settings.rag_chunk_overlap,
     )
-    base_query = build_query(context)
-    if not chunks or not base_query.strip():
-        return []
+    if not chunks:
+        return
 
-    rag_chunks = [_coerce_chunk(chunk, i) for i, chunk in enumerate(chunks)]
-    scope_id = _scope_id(rag_chunks)
-    allowed_ids = {chunk.id for chunk in rag_chunks}
-    upsert_chunks(rag_chunks, scope_id=scope_id)
+    fresh_ids = {c.id for c in chunks}
+    existing = existing_chunk_ids(project_id)
+
+    stale = existing - fresh_ids
+    if stale:
+        delete_chunks(stale)
+
+    to_add = [c for c in chunks if c.id not in existing]
+    if to_add:
+        upsert_chunks(to_add)
+
+
+def retrieve_sources(
+    context: dict[str, Any],
+    *,
+    project_id: int,
+    top_k: int | None = None,
+) -> list[dict[str, Any]]:
+    """Retrieve TỪ KHO theo BUCKET 5512 (không chunk/embed lại tài liệu).
+
+    Mỗi bucket (objectives / warmup / knowledge / practice) chạy 1 query riêng (query nền
+    + gợi ý) kèm lọc content_type + khóa ``project_id``, để generator có đủ ngữ liệu cho
+    từng mục giáo án. Gộp kết quả các bucket và dedup theo chunk_id; giữ list phẳng để
+    không đổi hợp đồng source_chunks với API/frontend. Chunk được nạp sẵn qua
+    ``ensure_ingested`` -> đây chỉ đọc, không tốn embed tài liệu.
+    """
+    settings = get_settings()
+    base_query = build_query(context)
+    if not base_query.strip():
+        return []
 
     per_bucket_k = top_k or settings.rag_top_k
     seen: set[str] = set()
@@ -144,8 +110,7 @@ def retrieve_sources(
         results = query_chunks(
             query,
             top_k=per_bucket_k,
-            scope_id=scope_id,
-            allowed_ids=allowed_ids,
+            project_id=project_id,
             content_types=bucket["content_types"],
         )
         for result in results:

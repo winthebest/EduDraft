@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from src.rag import retriever as rag_retriever
+from src.rag import vector_store as rag_vector_store
 from src.rag.chunking import chunk_documents as rag_chunk_documents
 
 
@@ -52,19 +53,36 @@ def build_query(context: dict[str, Any]) -> str:
     return rag_retriever.build_query(context)
 
 
-def retrieve(chunks: list[dict[str, Any]], query: str, top_k: int = 4) -> list[dict[str, Any]]:
-    """Compatibility wrapper: semantic search prepared chunks with real RAG."""
-    return [
-        result.to_source_chunk()
-        for result in rag_retriever.retrieve_from_chunks(chunks, query, top_k=top_k)
-    ]
-
-
 def retrieve_documents(
     documents: list[dict[str, Any]],
     context: dict[str, Any],
     *,
     top_k: int = 4,
 ) -> list[dict[str, Any]]:
-    """Preferred adapter for LangGraph nodes: documents + context -> source chunks."""
-    return rag_retriever.retrieve_sources(documents, context, top_k=top_k)
+    """Adapter cho LangGraph node: nạp-nếu-thiếu rồi retrieve từ kho persistent.
+
+    Mức 1: tài liệu được chunk+embed MỘT LẦN (``ensure_ingested``), sau đó retrieve chỉ
+    đọc kho theo ``project_id`` (các dict ``documents`` mang sẵn project_id từ route). Bài
+    mới / cache nguội -> ensure_ingested tự nạp; request sau trong phiên chỉ query lại.
+    """
+    if not documents:
+        return []
+    project_id = next(
+        (d.get("project_id") for d in documents if d.get("project_id") is not None),
+        None,
+    )
+    if project_id is None:
+        return []
+    rag_retriever.ensure_ingested(documents, project_id=project_id)
+    return rag_retriever.retrieve_sources(context, project_id=project_id, top_k=top_k)
+
+
+def purge_project(project_id: int) -> None:
+    """Dọn chunk của project khỏi vector store (gọi khi xóa project).
+
+    RAG là phụ trợ: thiếu deps/store lỗi KHÔNG được làm gãy việc xóa project -> nuốt lỗi.
+    """
+    try:
+        rag_vector_store.delete_project_chunks(project_id)
+    except Exception:  # noqa: BLE001 - dọn kho hỏng không nên chặn xóa project
+        pass

@@ -22,8 +22,13 @@ def get_collection():
     return client.get_or_create_collection(settings.resolved_collection_name)
 
 
-def upsert_chunks(chunks: list[RagChunk], *, scope_id: str | None = None) -> None:
-    """Embed and upsert chunks into Chroma."""
+def upsert_chunks(chunks: list[RagChunk]) -> None:
+    """Embed and upsert chunks into the PERSISTENT Chroma collection.
+
+    Không còn ``scope_id``: kho là persistent cache, mỗi chunk neo theo ``project_id``
+    (ổn định qua các request) thay vì hash-request dùng-1-lần. ``id`` ổn định
+    (stable_chunk_id) nên upsert lặp lại cùng nội dung = cập nhật, không nhân đôi.
+    """
     if not chunks:
         return
 
@@ -42,25 +47,47 @@ def upsert_chunks(chunks: list[RagChunk], *, scope_id: str | None = None) -> Non
                 "filename": c.filename,
                 "heading": c.heading,
                 "chunk_index": c.chunk_index,
-                "scope_id": scope_id or "",
             }
             for c in chunks
         ],
     )
 
 
+def existing_chunk_ids(project_id: int) -> set[str]:
+    """Trả tập chunk_id ĐANG có trong store cho 1 project (cho guard ensure-ingested).
+
+    Soi sự tồn tại THẬT trong Chroma (không tin cờ DB) -> tự lành sau khi store nguội
+    (Render free FS ephemeral): thiếu thì caller nạp lại.
+    """
+    collection = get_collection()
+    try:
+        result = collection.get(where={"project_id": project_id}, include=[])
+    except Exception:
+        return set()
+    return set(result.get("ids", []) or [])
+
+
+def delete_chunks(ids: set[str] | list[str]) -> None:
+    """Xóa chunk theo id (dọn chunk thừa khi tài liệu bị sửa/xóa)."""
+    ids = list(ids)
+    if ids:
+        get_collection().delete(ids=ids)
+
+
+def delete_project_chunks(project_id: int) -> None:
+    """Xóa toàn bộ chunk của 1 project khỏi store (dọn khi xóa project -> không để orphan)."""
+    get_collection().delete(where={"project_id": project_id})
+
+
 def _build_where(
     *,
-    scope_id: str | None = None,
-    allowed_ids: set[str] | None = None,
+    project_id: int | None = None,
     content_types: list[str] | None = None,
 ) -> dict[str, Any] | None:
-    """Build a Chroma metadata filter so retrieval stays inside the current scope."""
+    """Build a Chroma metadata filter: khóa theo project (persistent) + content_type."""
     filters: list[dict[str, Any]] = []
-    if scope_id:
-        filters.append({"scope_id": scope_id})
-    if allowed_ids:
-        filters.append({"chunk_id": {"$in": sorted(allowed_ids)}})
+    if project_id is not None:
+        filters.append({"project_id": project_id})
     if content_types:
         filters.append({"content_type": {"$in": sorted(content_types)}})
 
@@ -75,15 +102,15 @@ def query_chunks(
     query: str,
     *,
     top_k: int,
-    scope_id: str | None = None,
-    allowed_ids: set[str] | None = None,
+    project_id: int | None = None,
     content_types: list[str] | None = None,
 ) -> list[SearchResult]:
     """Semantic search over the configured Chroma collection.
 
-    ``content_types`` lọc theo nhãn nội dung (vd ["exercise", "quiz_seed"]) cho retrieval
-    theo mục 5512. Lọc kiểu MỀM: nếu lọc xong rỗng (nhãn sai/hiếm) thì tự query lại KHÔNG
-    lọc content_type để tránh trả về rỗng.
+    Lọc CỨNG theo ``project_id`` (kho persistent dùng chung 1 collection, mỗi project là
+    một "ngăn"). ``content_types`` lọc theo nhãn nội dung cho retrieval theo mục 5512,
+    kiểu MỀM: lọc xong rỗng (nhãn sai/hiếm) thì query lại KHÔNG lọc content_type (vẫn giữ
+    project_id) để tránh trả về rỗng.
     """
     if not query.strip():
         return []
@@ -102,9 +129,7 @@ def query_chunks(
         "n_results": n_results,
         "include": ["documents", "metadatas", "distances"],
     }
-    where = _build_where(
-        scope_id=scope_id, allowed_ids=allowed_ids, content_types=content_types
-    )
+    where = _build_where(project_id=project_id, content_types=content_types)
     if where:
         query_kwargs["where"] = where
 
@@ -117,8 +142,6 @@ def query_chunks(
 
     out: list[SearchResult] = []
     for chunk_id, text, meta, distance in zip(ids, documents, metadatas, distances):
-        if allowed_ids and chunk_id not in allowed_ids:
-            continue
         out.append(
             SearchResult(
                 chunk_id=chunk_id,
@@ -134,9 +157,7 @@ def query_chunks(
         if len(out) >= top_k:
             break
 
-    # Fallback mềm: lọc content_type ra rỗng -> query lại bỏ lọc (giữ scope/allowed_ids).
+    # Fallback mềm: lọc content_type ra rỗng -> query lại bỏ lọc (vẫn giữ project_id).
     if not out and content_types:
-        return query_chunks(
-            query, top_k=top_k, scope_id=scope_id, allowed_ids=allowed_ids
-        )
+        return query_chunks(query, top_k=top_k, project_id=project_id)
     return out

@@ -31,7 +31,7 @@ from src.services import generator
 from src.services.checklist import run_checklist
 from src.services.classify import classify_lesson_type
 from src.services.export_docx import build_docx
-from src.services.retrieval import retrieve_documents
+from src.services.retrieval import purge_project, retrieve_documents
 from src.storage import repositories
 
 logger = logging.getLogger(__name__)
@@ -119,6 +119,7 @@ async def delete_project(project_id: int, db: DbDep, user: UserDep) -> Response:
     """Xóa project (kèm draft + documents). Không thuộc quyền sở hữu -> 404."""
     project = _get_owned(db, project_id, user)
     repositories.delete_project(db, project)
+    purge_project(project_id)  # dọn chunk khỏi vector store -> không để orphan
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -167,7 +168,7 @@ async def generate(project_id: int, db: DbDep, user: UserDep) -> GenerateRespons
     """Chạy LangGraph generator (blocking) -> lưu draft + checklist."""
     project = _get_owned(db, project_id, user)
     documents = [
-        {"id": d.id, "filename": d.filename, "content": d.content}
+        {"id": d.id, "project_id": project_id, "filename": d.filename, "content": d.content}
         for d in repositories.list_documents(db, project_id)
     ]
 
@@ -224,7 +225,7 @@ async def regenerate_field(
         )
 
     documents = [
-        {"id": d.id, "filename": d.filename, "content": d.content}
+        {"id": d.id, "project_id": project_id, "filename": d.filename, "content": d.content}
         for d in repositories.list_documents(db, project_id)
     ]
     context = _build_context(project)
@@ -250,7 +251,7 @@ async def generate_phieu(
     """Sinh phiếu học tập cho 1 hoạt động (từ editor) — không lưu, trả về để FE ghép."""
     project = _get_owned(db, project_id, user)
     documents = [
-        {"id": d.id, "filename": d.filename, "content": d.content}
+        {"id": d.id, "project_id": project_id, "filename": d.filename, "content": d.content}
         for d in repositories.list_documents(db, project_id)
     ]
     context = _build_context(project)
