@@ -6,9 +6,13 @@ caller bắt `LLMError` và rơi về mock fallback của riêng nhóm module đ
 from __future__ import annotations
 
 import json
+import logging
 import re
+import time
 
 from src.config import get_settings
+
+logger = logging.getLogger(__name__)
 
 
 class LLMError(RuntimeError):
@@ -121,18 +125,34 @@ def call_json(
     from langchain_core.messages import HumanMessage, SystemMessage
 
     llm = get_llm(temperature=temperature, model=model)
+    used_model = model or get_settings().resolved_model
     messages = [SystemMessage(content=system_prompt), HumanMessage(content=user_prompt)]
 
     last_err: Exception | None = None
-    for _ in range(max_retries + 1):
+    for attempt in range(max_retries + 1):
+        start = time.perf_counter()
         try:
             resp = llm.invoke(messages)
             content = resp.content if isinstance(resp.content, str) else str(resp.content)
             data = _extract_json(content)
             if not isinstance(data, dict):
                 raise LLMError("Output JSON không phải object")
+            logger.info(
+                "LLM call_json model=%s trong %.2fs (lần %d, %d ký tự out)",
+                used_model,
+                time.perf_counter() - start,
+                attempt + 1,
+                len(content),
+            )
             return data
         except Exception as exc:  # noqa: BLE001 - gom mọi lỗi để retry/fallback
+            logger.warning(
+                "LLM call_json LỖI model=%s lần %d sau %.2fs: %s",
+                used_model,
+                attempt + 1,
+                time.perf_counter() - start,
+                exc,
+            )
             last_err = exc
             continue
     raise LLMError(f"Gọi LLM thất bại sau {max_retries + 1} lần: {last_err}")

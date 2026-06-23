@@ -178,7 +178,7 @@ def generate_materials(
         '{"slide_outline": [str], "homework": str}'
     )
     try:
-        return call_json(_SYSTEM, prompt, model=get_settings().resolved_generator_model), False
+        return call_json(_SYSTEM, prompt, model=get_settings().resolved_materials_model), False
     except LLMError:
         return mock_data.mock_materials(context, core), True
 
@@ -204,7 +204,7 @@ def generate_quiz(
         "Yêu cầu: 5-10 câu, MỖI câu phải có 1 mục đáp án tương ứng theo id."
     )
     try:
-        return call_json(_SYSTEM, prompt, model=get_settings().resolved_generator_model), False
+        return call_json(_SYSTEM, prompt, model=get_settings().resolved_quiz_model), False
     except LLMError:
         return mock_data.mock_quiz(context, core), True
 

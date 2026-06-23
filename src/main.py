@@ -1,12 +1,29 @@
 import logging
+import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from src.api.routes import router
 from src.config import get_settings
 from src.storage.database import init_db
+
+# Thư viện ngoài log rất ồn -> ghim mức tối thiểu để log của app không bị chìm.
+# Tách khỏi LOG_LEVEL của app. azure.*http_logging in cả headers mỗi lần poll OCR;
+# langsmith spam 403 khi tracing bật mà key hỏng -> đẩy lên ERROR.
+_NOISY_LOGGERS: dict[str, int] = {
+    "httpx": logging.WARNING,
+    "httpcore": logging.WARNING,
+    "openai": logging.WARNING,
+    "urllib3": logging.WARNING,
+    "chromadb": logging.WARNING,
+    "azure": logging.WARNING,
+    "azure.core.pipeline.policies.http_logging_policy": logging.WARNING,
+    "langsmith": logging.ERROR,
+}
+
+_request_logger = logging.getLogger("edudraft.request")
 
 
 @asynccontextmanager
@@ -16,6 +33,8 @@ async def lifespan(app: FastAPI):
         level=settings.log_level,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+    for name, level in _NOISY_LOGGERS.items():
+        logging.getLogger(name).setLevel(level)
     init_db()  # tạo bảng + seed demo account
     print(f"Starting {settings.app_name} in {settings.app_env} mode")
     # Embedding all-in Voyage; in rõ đã cấu hình key chưa -> thiếu key thì RAG trả [].
@@ -47,6 +66,24 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.middleware("http")
+async def log_requests(request: Request, call_next):
+    """Log mọi request: METHOD /path -> status trong Xms. Bỏ qua /health (Render ping liên tục)."""
+    if request.url.path == "/health":
+        return await call_next(request)
+    start = time.perf_counter()
+    response = await call_next(request)
+    elapsed_ms = (time.perf_counter() - start) * 1000
+    _request_logger.info(
+        "%s %s -> %d trong %.0fms",
+        request.method,
+        request.url.path,
+        response.status_code,
+        elapsed_ms,
+    )
+    return response
+
 
 app.include_router(router, prefix="/api/v1")
 
