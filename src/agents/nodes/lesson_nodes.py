@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from src.agents.state import GenState
 from src.config import get_settings
+from src.observability import timed
 from src.services import generator, retrieval
 from src.services.checklist import (
     fixable_groups,
@@ -45,9 +47,10 @@ def retrieve_node(state: GenState) -> dict[str, Any]:
     if not documents:
         return {"sources": []}
     try:
-        sources = retrieval.retrieve_documents(
-            documents, state.get("context", {}), top_k=get_settings().rag_top_k
-        )
+        with timed("node=retrieve"):
+            sources = retrieval.retrieve_documents(
+                documents, state.get("context", {}), top_k=get_settings().rag_top_k
+            )
     except Exception as exc:  # noqa: BLE001 - RAG hỏng không nên làm gãy generate
         logger.warning("RAG retrieve lỗi, sinh không kèm nguồn: %s", exc)
         sources = []
@@ -55,7 +58,8 @@ def retrieve_node(state: GenState) -> dict[str, Any]:
 
 
 def gen_core_node(state: GenState) -> dict[str, Any]:
-    core, used_mock = generator.generate_core(state.get("context", {}), state.get("sources"))
+    with timed("node=core"):
+        core, used_mock = generator.generate_core(state.get("context", {}), state.get("sources"))
     updates: dict[str, Any] = {
         "core": core,
         "core_attempts": state.get("core_attempts", 0) + 1,
@@ -66,25 +70,35 @@ def gen_core_node(state: GenState) -> dict[str, Any]:
     return updates
 
 
-def gen_materials_node(state: GenState) -> dict[str, Any]:
-    materials, used_mock = generator.generate_materials(
-        state.get("context", {}), state.get("core", {}), state.get("sources")
-    )
-    updates: dict[str, Any] = {"materials": materials}
-    if used_mock:
-        updates["used_mock"] = True
-        updates["warnings"] = _warn(state, "Nhóm 'học liệu' dùng mock fallback.")
-    return updates
+def gen_extras_node(state: GenState) -> dict[str, Any]:
+    """Sinh học liệu (Call 2) + quiz (Call 3) SONG SONG.
 
+    Hai call độc lập nhau (đều chỉ phụ thuộc core + sources) -> chạy đồng thời trong
+    threadpool để giảm độ trễ wall-clock: LLM là I/O-bound nên 2 call gối nhau thay vì
+    nối đuôi (tiết kiệm gần trọn thời gian của 1 call).
+    """
+    ctx = state.get("context", {})
+    core = state.get("core", {})
+    sources = state.get("sources")
+    with timed("node=extras(materials+quiz song song)"):
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f_mat = pool.submit(generator.generate_materials, ctx, core, sources)
+            f_quiz = pool.submit(generator.generate_quiz, ctx, core, sources)
+            materials, mat_mock = f_mat.result()
+            quiz, quiz_mock = f_quiz.result()
 
-def gen_quiz_node(state: GenState) -> dict[str, Any]:
-    quiz, used_mock = generator.generate_quiz(
-        state.get("context", {}), state.get("core", {}), state.get("sources")
-    )
-    updates: dict[str, Any] = {"quiz": quiz}
-    if used_mock:
+    updates: dict[str, Any] = {"materials": materials, "quiz": quiz}
+    warnings = list(state.get("warnings", []))
+    if mat_mock:
         updates["used_mock"] = True
-        updates["warnings"] = _warn(state, "Nhóm 'quiz + answer key' dùng mock fallback.")
+        if "Nhóm 'học liệu' dùng mock fallback." not in warnings:
+            warnings.append("Nhóm 'học liệu' dùng mock fallback.")
+    if quiz_mock:
+        updates["used_mock"] = True
+        if "Nhóm 'quiz + answer key' dùng mock fallback." not in warnings:
+            warnings.append("Nhóm 'quiz + answer key' dùng mock fallback.")
+    if mat_mock or quiz_mock:
+        updates["warnings"] = warnings
     return updates
 
 
@@ -122,6 +136,7 @@ def regen_node(state: GenState) -> dict[str, Any]:
     context = state.get("context", {})
     updates: dict[str, Any] = {"regen_count": state.get("regen_count", 0) + 1}
     warnings = list(state.get("warnings", []))
+    logger.info("node=regen nhóm=%s (lần %d)", ",".join(groups), updates["regen_count"])
 
     if "core" in groups:
         core, used_mock = generator.generate_core(context, state.get("sources"))

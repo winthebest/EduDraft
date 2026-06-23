@@ -1,7 +1,6 @@
 """Unit test cho services: chem subscript, retrieval, checklist, export."""
 from pathlib import Path
 
-from src.rag.schemas import SearchResult
 from src.services import retrieval
 from src.services.checklist import run_checklist, total_duration
 from src.services.chem import formula_runs, to_unicode_subscript
@@ -25,30 +24,57 @@ def test_formula_runs_marks_subscript():
 
 
 # ---- retrieval ----
-def test_chunk_and_retrieve(monkeypatch):
+def test_chunk_documents_splits_by_heading():
     docs = [
         {"id": 1, "filename": "a.md", "content": "# Axit\nAxit làm quỳ tím hóa đỏ.\n\n# Bazơ\nBazơ làm quỳ tím hóa xanh."}
     ]
     chunks = retrieval.chunk_documents(docs)
     assert len(chunks) == 2
 
-    def fake_retrieve_from_chunks(chunks, query, *, top_k):
-        assert top_k == 1
-        assert "axit" in query.lower()
-        return [
-            SearchResult(
-                text=chunks[0]["text"],
-                score=0.9,
-                doc_id=chunks[0]["doc_id"],
-                filename=chunks[0]["filename"],
-                heading=chunks[0]["heading"],
-            )
-        ]
 
-    monkeypatch.setattr(retrieval.rag_retriever, "retrieve_from_chunks", fake_retrieve_from_chunks)
-    hits = retrieval.retrieve(chunks, "axit quỳ tím", top_k=1)
-    assert len(hits) == 1
-    assert "xit" in hits[0]["text"].lower() or "axit" in hits[0]["heading"].lower()
+def test_retrieve_documents_ingests_once_then_queries(monkeypatch):
+    # Adapter: derive project_id -> ensure_ingested -> retrieve_sources(project_id).
+    calls = {}
+
+    def fake_ensure_ingested(documents, *, project_id):
+        calls["ingest_project"] = project_id
+
+    def fake_retrieve_sources(context, *, project_id, top_k):
+        calls["retrieve_project"] = project_id
+        calls["top_k"] = top_k
+        return [{"filename": "a.md", "text": "x", "content_type": "example"}]
+
+    monkeypatch.setattr(retrieval.rag_retriever, "ensure_ingested", fake_ensure_ingested)
+    monkeypatch.setattr(retrieval.rag_retriever, "retrieve_sources", fake_retrieve_sources)
+
+    docs = [{"id": 1, "project_id": 7, "filename": "a.md", "content": "# Axit\n..."}]
+    hits = retrieval.retrieve_documents(docs, {"title": "Axit"}, top_k=3)
+
+    assert calls == {"ingest_project": 7, "retrieve_project": 7, "top_k": 3}
+    assert hits[0]["content_type"] == "example"
+
+
+def test_retrieve_documents_no_project_id_returns_empty():
+    # Tài liệu thiếu project_id -> không filter được kho -> trả rỗng (không query toàn kho).
+    assert retrieval.retrieve_documents([{"id": 1, "content": "x"}], {"title": "Axit"}) == []
+
+
+def test_purge_project_delegates_to_vector_store(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(
+        retrieval.rag_vector_store, "delete_project_chunks", lambda pid: seen.setdefault("pid", pid)
+    )
+    retrieval.purge_project(9)
+    assert seen["pid"] == 9
+
+
+def test_purge_project_swallows_errors(monkeypatch):
+    # Store lỗi/thiếu deps KHÔNG được làm gãy việc xóa project.
+    def boom(pid):
+        raise RuntimeError("chromadb chưa cài")
+
+    monkeypatch.setattr(retrieval.rag_vector_store, "delete_project_chunks", boom)
+    retrieval.purge_project(9)  # không ném
 
 
 def test_load_source_documents_reads_markdown_files(tmp_path):

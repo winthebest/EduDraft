@@ -7,7 +7,7 @@ def test_build_where_none_when_no_filters():
 
 
 def test_build_where_single_filter_not_wrapped():
-    assert _build_where(scope_id="abc") == {"scope_id": "abc"}
+    assert _build_where(project_id=7) == {"project_id": 7}
 
 
 def test_build_where_content_type_filter():
@@ -16,7 +16,12 @@ def test_build_where_content_type_filter():
 
 
 def test_build_where_combines_with_and():
-    where = _build_where(scope_id="s1", content_types=["definition"])
+    where = _build_where(project_id=7, content_types=["definition"])
     assert "$and" in where
-    assert {"scope_id": "s1"} in where["$and"]
+    assert {"project_id": 7} in where["$and"]
     assert {"content_type": {"$in": ["definition"]}} in where["$and"]
+
+
+def test_build_where_project_id_zero_is_kept():
+    # project_id=0 hợp lệ -> phải lọc (dùng "is not None", không phải truthiness).
+    assert _build_where(project_id=0) == {"project_id": 0}

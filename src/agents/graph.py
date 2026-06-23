@@ -14,8 +14,7 @@ from langgraph.graph import END, StateGraph
 from src.agents.nodes.lesson_nodes import (
     checklist_node,
     gen_core_node,
-    gen_materials_node,
-    gen_quiz_node,
+    gen_extras_node,
     merge_node,
     regen_node,
     retrieve_node,
@@ -42,8 +41,8 @@ def build_generator_graph():
     graph.add_node("validate", validate_node)
     graph.add_node("retrieve", retrieve_node)
     graph.add_node("core", gen_core_node)
-    graph.add_node("materials", gen_materials_node)
-    graph.add_node("quiz", gen_quiz_node)
+    # extras = học liệu (Call 2) + quiz (Call 3) chạy SONG SONG trong 1 node
+    graph.add_node("extras", gen_extras_node)
     graph.add_node("merge", merge_node)
     graph.add_node("checklist", checklist_node)
     graph.add_node("regen", regen_node)
@@ -54,12 +53,11 @@ def build_generator_graph():
         "validate", route_after_validate, {"retrieve": "retrieve", "core": "core"}
     )
     graph.add_edge("retrieve", "core")
-    # Nhánh an toàn (loop về core nếu thiếu safety)
+    # Nhánh an toàn (loop về core nếu thiếu safety); qua được thì sang extras
     graph.add_conditional_edges(
-        "core", safety_gate, {"core": "core", "materials": "materials"}
+        "core", safety_gate, {"core": "core", "materials": "extras"}
     )
-    graph.add_edge("materials", "quiz")
-    graph.add_edge("quiz", "merge")
+    graph.add_edge("extras", "merge")
     graph.add_edge("merge", "checklist")
     # Vòng lặp checklist -> regenerate -> merge lại
     graph.add_conditional_edges(
