@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import logging
-from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from src.agents.state import GenState
@@ -14,6 +13,7 @@ from src.services.checklist import (
     lesson_needs_experiment,
     run_checklist,
 )
+from src.services.llm import llm_available
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +23,17 @@ def _warn(state: GenState, msg: str) -> list[str]:
     if msg not in warnings:
         warnings.append(msg)
     return warnings
+
+
+def _fallback_msg(group: str) -> str:
+    """Cảnh báo khi 1 nhóm không có output LLM thật — PHÂN BIỆT 2 ca để người dùng xử đúng:
+
+    - Có key mà nhóm vẫn fallback -> lỗi tạm thời (vd 429/timeout), output để TRỐNG -> bấm
+      'Sinh lại'. - Chưa có key -> đang chạy nội dung mẫu (demo).
+    """
+    if llm_available():
+        return f"Nhóm '{group}' lỗi tạm thời (vd quota/timeout) — CHƯA sinh được, hãy bấm 'Sinh lại'."
+    return f"Nhóm '{group}' dùng nội dung mẫu (chưa cấu hình API key)."
 
 
 def validate_node(state: GenState) -> dict[str, Any]:
@@ -71,34 +82,31 @@ def gen_core_node(state: GenState) -> dict[str, Any]:
 
 
 def gen_extras_node(state: GenState) -> dict[str, Any]:
-    """Sinh học liệu (Call 2) + quiz (Call 3) SONG SONG.
+    """Sinh học liệu (Call 2) + quiz (Call 3) trong MỘT call (generator.generate_extras).
 
-    Hai call độc lập nhau (đều chỉ phụ thuộc core + sources) -> chạy đồng thời trong
-    threadpool để giảm độ trễ wall-clock: LLM là I/O-bound nên 2 call gối nhau thay vì
-    nối đuôi (tiết kiệm gần trọn thời gian của 1 call).
+    Trước đây 2 call chạy song song -> 2 request flash đồng thời dễ đụng rate-limit khiến
+    quiz rơi mock. Gộp 1 call (đầu vào chung core + sources) -> 1 request, độ trễ ≈ như cũ
+    nhưng bớt 429. Tách kết quả lại thành ``materials`` + ``quiz`` để merge/export GIỮ NGUYÊN.
     """
     ctx = state.get("context", {})
     core = state.get("core", {})
     sources = state.get("sources")
-    with timed("node=extras(materials+quiz song song)"):
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            f_mat = pool.submit(generator.generate_materials, ctx, core, sources)
-            f_quiz = pool.submit(generator.generate_quiz, ctx, core, sources)
-            materials, mat_mock = f_mat.result()
-            quiz, quiz_mock = f_quiz.result()
+    with timed("node=extras(materials+quiz gộp 1 call)"):
+        extras, used_fallback = generator.generate_extras(ctx, core, sources)
 
-    updates: dict[str, Any] = {"materials": materials, "quiz": quiz}
-    warnings = list(state.get("warnings", []))
-    if mat_mock:
+    updates: dict[str, Any] = {
+        "materials": {
+            "slide_outline": extras.get("slide_outline", []),
+            "homework": extras.get("homework", ""),
+        },
+        "quiz": {
+            "quiz": extras.get("quiz", []),
+            "answer_key": extras.get("answer_key", []),
+        },
+    }
+    if used_fallback:
         updates["used_mock"] = True
-        if "Nhóm 'học liệu' dùng mock fallback." not in warnings:
-            warnings.append("Nhóm 'học liệu' dùng mock fallback.")
-    if quiz_mock:
-        updates["used_mock"] = True
-        if "Nhóm 'quiz + answer key' dùng mock fallback." not in warnings:
-            warnings.append("Nhóm 'quiz + answer key' dùng mock fallback.")
-    if mat_mock or quiz_mock:
-        updates["warnings"] = warnings
+        updates["warnings"] = _warn(state, _fallback_msg("học liệu + quiz"))
     return updates
 
 
