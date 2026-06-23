@@ -52,8 +52,14 @@ class Settings(BaseSettings):
     # CLASSIFY_MODEL=gemini-2.5-flash, GENERATOR_MODEL=gemini-2.5-pro.
     classify_model: str = ""
     generator_model: str = ""
+    # Model cho học liệu (Call 2) và quiz (Call 3) — nhẹ hơn core nên có thể dùng model
+    # nhanh/rẻ (vd gemini-2.5-flash) để giảm độ trễ. Trống -> dùng generator_model.
+    materials_model: str = ""
+    quiz_model: str = ""
     llm_temperature: float = Field(default=0.4, ge=0.0, le=2.0)
-    llm_timeout_seconds: int = 60
+    # Core (Call 1) sinh giáo án dài (~8k ký tự) có thể mất 40-60s với model pro -> để
+    # 60s dễ timeout giữa chừng rồi retry (tốn gấp đôi). Nới 120s cho an toàn.
+    llm_timeout_seconds: int = 120
     # Số lần tối đa graph regenerate khi checklist còn fail sửa được
     max_regenerate: int = 2
 
@@ -61,6 +67,9 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./data/edudraft.db"
 
     # Vector Store (RAG semantic — ChromaDB + Voyage AI; xem docs/RAG.md)
+    # Backend: "chroma" (đĩa local — dev/test, reset khi Render ngủ) hoặc "pgvector"
+    # (Postgres/Supabase — cache SỐNG qua restart). Cùng interface trong rag/vector_store.
+    vector_backend: Literal["chroma", "pgvector"] = "chroma"
     chroma_persist_dir: str = "./data/chroma"
     rag_collection_name: str = "edudraft_sources"
     # Embedding all-in Voyage AI API (cần VOYAGE_API_KEY). Đường local đã bỏ.
@@ -102,8 +111,18 @@ class Settings(BaseSettings):
 
     @property
     def resolved_generator_model(self) -> str:
-        """Model cho generator (core/materials/quiz); trống -> dùng resolved_model."""
+        """Model cho generator core (Call 1); trống -> dùng resolved_model."""
         return self.generator_model.strip() or self.resolved_model
+
+    @property
+    def resolved_materials_model(self) -> str:
+        """Model cho học liệu (Call 2); trống -> dùng resolved_generator_model."""
+        return self.materials_model.strip() or self.resolved_generator_model
+
+    @property
+    def resolved_quiz_model(self) -> str:
+        """Model cho quiz (Call 3); trống -> dùng resolved_generator_model."""
+        return self.quiz_model.strip() or self.resolved_generator_model
 
     @property
     def voyage_configured(self) -> bool:

@@ -17,13 +17,47 @@ giáo án.
 from __future__ import annotations
 
 import json
+import logging
+from collections.abc import Callable
 from typing import Any
 
 from src.config import get_settings
 from src.models.schemas import LessonTemplate
 from src.services import exemplars, mock_data
-from src.services.llm import LLMError, call_json
+from src.services.llm import LLMError, call_json, llm_available
 from src.services.templates import get_template
+
+logger = logging.getLogger(__name__)
+
+
+def _llm_json(
+    prompt: str,
+    *,
+    model: str,
+    no_key_fn: Callable[[], dict[str, Any]],
+    on_error_fn: Callable[[], dict[str, Any]],
+    label: str,
+) -> tuple[dict[str, Any], bool]:
+    """Gọi LLM JSON với 2 nhánh fallback KHÁC NHAU (trả ``(data, used_fallback)``):
+
+    - **Chưa có API key thật** (demo/test) -> ``no_key_fn()`` (nội dung mẫu hợp lệ).
+    - **Có key nhưng LLM lỗi** (429/timeout/parse sau retry) -> ``on_error_fn()`` (thường là
+      RỖNG, để KHÔNG hiện nội dung GIẢ như thật; người dùng biết mà bấm sinh lại).
+
+    Mọi nhánh fallback đều LOG rõ lý do (key/lỗi) kèm ``label`` để trace ngược khi rơi mock.
+    """
+    if not llm_available():
+        logger.info("generator[%s]: chưa có API key thật -> dùng nội dung mẫu (demo)", label)
+        return no_key_fn(), True
+    try:
+        return call_json(_SYSTEM, prompt, model=model), False
+    except LLMError as exc:
+        logger.warning(
+            "generator[%s]: LLM lỗi DÙ CÓ KEY -> trả fallback (không nội dung giả): %s",
+            label,
+            exc,
+        )
+        return on_error_fn(), True
 
 _SYSTEM = (
     "Bạn là trợ lý soạn giáo án cho giáo viên Hóa học THCS (lớp 8-9) tại Việt Nam. "
@@ -137,10 +171,66 @@ def generate_core(
         "Nếu bài có thí nghiệm/hóa chất thì safety_notes BẮT BUỘC không rỗng và "
         "chemical_equations nên có phương trình liên quan."
     )
-    try:
-        return call_json(_SYSTEM, prompt, model=get_settings().resolved_generator_model), False
-    except LLMError:
-        return mock_data.mock_core(context, template), True
+    return _llm_json(
+        prompt,
+        model=get_settings().resolved_generator_model,
+        no_key_fn=lambda: mock_data.mock_core(context, template),
+        # Core là KHUNG cả giáo án: lỗi -> vẫn trả mock (rỗng sẽ phá draft + kéo regen lặp).
+        on_error_fn=lambda: mock_data.mock_core(context, template),
+        label="core",
+    )
+
+
+# Khi LLM lỗi DÙ có key: trả khung RỖNG (không quiz/học liệu giả như thật) -> FE hiện trống
+# + cảnh báo "bấm sinh lại", người dùng không vô tình ship nội dung mẫu.
+def _empty_materials() -> dict[str, Any]:
+    return {"slide_outline": [], "homework": ""}
+
+
+def _empty_quiz() -> dict[str, Any]:
+    return {"quiz": [], "answer_key": []}
+
+
+def _materials_block(context: dict[str, Any], core: dict[str, Any], sources) -> str:
+    """Phần prompt sinh HỌC LIỆU (slide_outline + homework) — KHÔNG phiếu (phiếu ở procedure)."""
+    materials = core.get("materials") or []
+    constraint = (
+        "\n\nTHIẾT BỊ & HỌC LIỆU CỦA BÀI (mục II — chỉ dựng học liệu dựa trên các thứ "
+        "này, KHÔNG đòi hỏi thiết bị ngoài danh sách):\n- "
+        + "\n- ".join(str(m) for m in materials)
+        if materials
+        else ""
+    )
+    core_block = json.dumps(
+        {
+            k: core.get(k)
+            for k in ("objectives", "key_concepts", "procedure", "chemical_equations", "safety_notes")
+        },
+        ensure_ascii=False,
+    )
+    return (
+        _context_block(context, sources)
+        + "\n\nPHẦN LÕI ĐÃ TẠO (bám sát để làm học liệu):\n"
+        + core_block
+        + constraint
+    )
+
+
+def _quiz_task() -> str:
+    return (
+        "\n\nTạo QUIZ + ĐÁP ÁN. Trả JSON đúng các khóa:\n"
+        '{"quiz": [{"id": int, "question": str, "options": [str], "type": "multiple_choice"}], '
+        '"answer_key": [{"id": int, "answer": str, "explanation": str}]}\n'
+        "Yêu cầu: 5-10 câu, MỖI câu phải có 1 mục đáp án tương ứng theo id."
+    )
+
+
+def _materials_task() -> str:
+    return (
+        "\n\nTạo HỌC LIỆU (KHÔNG sinh phiếu học tập — phiếu đã nằm trong từng hoạt động ở "
+        "procedure). Trả JSON đúng các khóa:\n"
+        '{"slide_outline": [str], "homework": str}'
+    )
 
 
 def generate_materials(
@@ -148,39 +238,14 @@ def generate_materials(
     core: dict[str, Any],
     sources: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], bool]:
-    materials = core.get("materials") or []
-    materials_block = (
-        "\n\nTHIẾT BỊ & HỌC LIỆU CỦA BÀI (mục II — chỉ dựng học liệu dựa trên các thứ "
-        "này, KHÔNG đòi hỏi thiết bị ngoài danh sách):\n- "
-        + "\n- ".join(str(m) for m in materials)
-        if materials
-        else ""
+    """Call 2 (học liệu) riêng — dùng cho regen từng nhóm. Luồng chính dùng generate_extras."""
+    return _llm_json(
+        _materials_block(context, core, sources) + _materials_task(),
+        model=get_settings().resolved_materials_model,
+        no_key_fn=lambda: mock_data.mock_materials(context, core),
+        on_error_fn=_empty_materials,
+        label="materials",
     )
-    prompt = (
-        _context_block(context, sources)
-        + "\n\nPHẦN LÕI ĐÃ TẠO (bám sát để làm học liệu):\n"
-        + json.dumps(
-            {
-                k: core.get(k)
-                for k in (
-                    "objectives",
-                    "key_concepts",
-                    "procedure",
-                    "chemical_equations",
-                    "safety_notes",
-                )
-            },
-            ensure_ascii=False,
-        )
-        + materials_block
-        + "\n\nTạo HỌC LIỆU (KHÔNG sinh phiếu học tập — phiếu đã nằm trong từng hoạt "
-        "động ở procedure). Trả JSON đúng các khóa:\n"
-        '{"slide_outline": [str], "homework": str}'
-    )
-    try:
-        return call_json(_SYSTEM, prompt, model=get_settings().resolved_generator_model), False
-    except LLMError:
-        return mock_data.mock_materials(context, core), True
 
 
 def generate_quiz(
@@ -188,25 +253,53 @@ def generate_quiz(
     core: dict[str, Any],
     sources: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], bool]:
+    """Call 3 (quiz) riêng — dùng cho regen từng nhóm. Luồng chính dùng generate_extras."""
     prompt = (
         _context_block(context, sources)
         + "\n\nPHẦN LÕI ĐÃ TẠO (bám sát để ra đề):\n"
         + json.dumps(
-            {
-                k: core.get(k)
-                for k in ("objectives", "key_concepts", "procedure", "chemical_equations")
-            },
+            {k: core.get(k) for k in ("objectives", "key_concepts", "procedure", "chemical_equations")},
             ensure_ascii=False,
         )
-        + "\n\nTạo QUIZ + ĐÁP ÁN. Trả JSON đúng các khóa:\n"
-        '{"quiz": [{"id": int, "question": str, "options": [str], "type": "multiple_choice"}], '
-        '"answer_key": [{"id": int, "answer": str, "explanation": str}]}\n'
-        "Yêu cầu: 5-10 câu, MỖI câu phải có 1 mục đáp án tương ứng theo id."
+        + _quiz_task()
     )
-    try:
-        return call_json(_SYSTEM, prompt, model=get_settings().resolved_generator_model), False
-    except LLMError:
-        return mock_data.mock_quiz(context, core), True
+    return _llm_json(
+        prompt,
+        model=get_settings().resolved_quiz_model,
+        no_key_fn=lambda: mock_data.mock_quiz(context, core),
+        on_error_fn=_empty_quiz,
+        label="quiz",
+    )
+
+
+def generate_extras(
+    context: dict[str, Any],
+    core: dict[str, Any],
+    sources: list[dict[str, Any]] | None = None,
+) -> tuple[dict[str, Any], bool]:
+    """GỘP Call 2 (học liệu) + Call 3 (quiz) thành 1 call (model flash).
+
+    Cả 2 chỉ phụ thuộc ``core`` + ``sources`` nên ghép 1 prompt trả đủ 4 khóa
+    ``slide_outline/homework/quiz/answer_key``. Lợi: 1 request thay vì 2 song song ->
+    bớt đụng rate-limit (nguyên nhân quiz hay rơi mock). Output schema từng field GIỮ NGUYÊN
+    nên merge/export/FE không đổi. Trả ``(data, used_fallback)``; lỗi-có-key -> rỗng cả cụm.
+    """
+    prompt = (
+        _materials_block(context, core, sources)
+        + "\n\nTạo CẢ học liệu LẪN quiz cho bài. Trả DUY NHẤT 1 JSON đúng các khóa:\n"
+        '{"slide_outline": [str], "homework": str, '
+        '"quiz": [{"id": int, "question": str, "options": [str], "type": "multiple_choice"}], '
+        '"answer_key": [{"id": int, "answer": str, "explanation": str}]}\n'
+        "Học liệu KHÔNG sinh phiếu học tập (phiếu nằm trong procedure). "
+        "Quiz: 5-10 câu, MỖI câu có 1 mục đáp án tương ứng theo id."
+    )
+    return _llm_json(
+        prompt,
+        model=get_settings().resolved_materials_model,
+        no_key_fn=lambda: {**mock_data.mock_materials(context, core), **mock_data.mock_quiz(context, core)},
+        on_error_fn=lambda: {**_empty_materials(), **_empty_quiz()},
+        label="extras(materials+quiz)",
+    )
 
 
 def generate_phieu(

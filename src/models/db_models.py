@@ -74,6 +74,10 @@ class Document(Base):
     filename: Mapped[str] = mapped_column(String(500), default="pasted.txt")
     content: Mapped[str] = mapped_column(Text, default="")
     metadata_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    # Trạng thái nạp kho RAG: uploaded (mới lưu, chưa embed) / embedded (đã vào vector store)
+    # / failed (nạp lỗi). content_hash = sha256 nội dung lúc embed -> phát hiện nội dung đổi.
+    status: Mapped[str] = mapped_column(String(20), default="uploaded")
+    content_hash: Mapped[str] = mapped_column(String(64), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 
     project: Mapped[LessonProject] = relationship(back_populates="documents")
