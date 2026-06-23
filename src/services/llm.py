@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+import random
 import re
 import time
 
@@ -20,6 +21,34 @@ class LLMError(RuntimeError):
 
 
 _FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.DOTALL)
+
+# Dấu hiệu lỗi TRANSIENT (đáng chờ-rồi-thử-lại) vs lỗi cứng (parse JSON -> thử lại ngay).
+# Gồm rate-limit/quota (429, RESOURCE_EXHAUSTED) VÀ quá tải máy chủ (503 UNAVAILABLE,
+# "high demand", "overloaded", "try again later") — Gemini hay trả 503 lúc cao điểm.
+_TRANSIENT_MARKERS = (
+    "429",
+    "rate limit",
+    "rate_limit",
+    "ratelimit",
+    "quota",
+    "resource_exhausted",
+    "resourceexhausted",
+    "too many requests",
+    "503",
+    "unavailable",
+    "overloaded",
+    "high demand",
+    "try again later",
+    "temporarily",
+)
+_BACKOFF_BASE_S = 2.0  # chờ ~2s, 4s, 8s... giữa các lần thử khi lỗi transient
+_BACKOFF_CAP_S = 20.0
+
+
+def _is_transient(exc: Exception) -> bool:
+    """True nếu lỗi tạm thời (rate-limit/quota 429 hoặc quá tải 503) -> nên backoff rồi thử
+    lại. Lỗi khác (parse JSON, sai prompt) -> retry ngay vô ích, để raise sớm."""
+    return any(m in str(exc).lower() for m in _TRANSIENT_MARKERS)
 
 
 def llm_available() -> bool:
@@ -110,13 +139,16 @@ def call_vision(prompt: str, images_b64: list[str], system: str | None = None) -
 def call_json(
     system_prompt: str,
     user_prompt: str,
-    max_retries: int = 1,
+    max_retries: int = 2,
     temperature: float | None = None,
     model: str | None = None,
 ) -> dict:
     """Gọi LLM, ép JSON object. Retry tối đa `max_retries` lần khi lỗi.
 
-    ``model`` ghi đè model mặc định (định tuyến theo tác vụ).
+    Lỗi rate-limit/quota (429) -> **backoff tăng dần** (2s, 4s...) rồi thử lại — đây là
+    nguyên nhân hay nhất khiến nhóm rơi mock (Gemini free tier). Lỗi khác (parse/timeout)
+    -> thử lại ngay. Mọi lần thử đều LOG (model, lần, thời gian, có phải rate-limit) để
+    trace ngược khi rơi mock. ``model`` ghi đè model mặc định (định tuyến theo tác vụ).
     Raise LLMError nếu không có key thật hoặc thất bại sau khi retry.
     """
     if not llm_available():
@@ -138,21 +170,32 @@ def call_json(
             if not isinstance(data, dict):
                 raise LLMError("Output JSON không phải object")
             logger.info(
-                "LLM call_json model=%s trong %.2fs (lần %d, %d ký tự out)",
+                "LLM call_json OK model=%s trong %.2fs (lần %d/%d, %d ký tự out)",
                 used_model,
                 time.perf_counter() - start,
                 attempt + 1,
+                max_retries + 1,
                 len(content),
             )
             return data
         except Exception as exc:  # noqa: BLE001 - gom mọi lỗi để retry/fallback
+            last_err = exc
+            transient = _is_transient(exc)
             logger.warning(
-                "LLM call_json LỖI model=%s lần %d sau %.2fs: %s",
+                "LLM call_json LỖI model=%s lần %d/%d sau %.2fs (transient=%s): %s",
                 used_model,
                 attempt + 1,
+                max_retries + 1,
                 time.perf_counter() - start,
+                transient,
                 exc,
             )
-            last_err = exc
+            # Còn lượt + lỗi transient (429/503) -> chờ backoff (retry ngay vô ích vì vẫn lỗi).
+            if attempt < max_retries and transient:
+                delay = min(_BACKOFF_BASE_S * (2**attempt) + random.uniform(0, 0.5), _BACKOFF_CAP_S)
+                logger.info(
+                    "LLM lỗi transient model=%s -> backoff %.1fs rồi thử lại", used_model, delay
+                )
+                time.sleep(delay)
             continue
-    raise LLMError(f"Gọi LLM thất bại sau {max_retries + 1} lần: {last_err}")
+    raise LLMError(f"Gọi LLM thất bại sau {max_retries + 1} lần (model={used_model}): {last_err}")

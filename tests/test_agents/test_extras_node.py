@@ -1,33 +1,46 @@
-"""Test gen_extras_node: chạy materials + quiz song song, gộp kết quả + warnings."""
+"""Test gen_extras_node: 1 call gộp (generate_extras) -> tách materials+quiz, warning phân biệt."""
 from src.agents.nodes import lesson_nodes
 from src.config import Settings
 
 
-def test_extras_node_runs_both_and_merges(monkeypatch):
+def test_extras_node_splits_combined_into_materials_and_quiz(monkeypatch):
+    # generate_extras trả 1 dict gộp 4 khóa -> node tách lại thành materials + quiz
     monkeypatch.setattr(
-        lesson_nodes.generator, "generate_materials", lambda c, core, s: ({"slide_outline": ["A"]}, False)
-    )
-    monkeypatch.setattr(
-        lesson_nodes.generator, "generate_quiz", lambda c, core, s: ({"quiz": [{"id": 1}]}, False)
+        lesson_nodes.generator,
+        "generate_extras",
+        lambda c, core, s: (
+            {
+                "slide_outline": ["A"],
+                "homework": "BTVN",
+                "quiz": [{"id": 1}],
+                "answer_key": [{"id": 1}],
+            },
+            False,
+        ),
     )
     out = lesson_nodes.gen_extras_node({"context": {}, "core": {}, "sources": []})
-    assert out["materials"] == {"slide_outline": ["A"]}
-    assert out["quiz"] == {"quiz": [{"id": 1}]}
-    assert "used_mock" not in out  # không mock -> không gắn cờ
+    assert out["materials"] == {"slide_outline": ["A"], "homework": "BTVN"}
+    assert out["quiz"] == {"quiz": [{"id": 1}], "answer_key": [{"id": 1}]}
+    assert "used_mock" not in out  # không fallback -> không gắn cờ
 
 
-def test_extras_node_collects_mock_warnings(monkeypatch):
-    # 1 nhóm mock -> used_mock + đúng warning của nhóm đó.
-    monkeypatch.setattr(
-        lesson_nodes.generator, "generate_materials", lambda c, core, s: ({}, False)
-    )
-    monkeypatch.setattr(
-        lesson_nodes.generator, "generate_quiz", lambda c, core, s: ({}, True)
-    )
+def test_extras_node_fallback_no_key_warns_mock(monkeypatch):
+    # used_fallback + CHƯA có key -> cảnh báo "nội dung mẫu" (demo)
+    monkeypatch.setattr(lesson_nodes.generator, "generate_extras", lambda c, core, s: ({}, True))
+    monkeypatch.setattr(lesson_nodes, "llm_available", lambda: False)
     out = lesson_nodes.gen_extras_node({"context": {}, "core": {}, "sources": []})
     assert out["used_mock"] is True
-    assert any("quiz" in w for w in out["warnings"])
-    assert not any("học liệu" in w for w in out["warnings"])
+    assert any("nội dung mẫu" in w for w in out["warnings"])
+
+
+def test_extras_node_fallback_with_key_warns_retry_and_empty(monkeypatch):
+    # used_fallback + CÓ key -> lỗi tạm thời: cảnh báo "Sinh lại" + output RỖNG (không giả)
+    monkeypatch.setattr(lesson_nodes.generator, "generate_extras", lambda c, core, s: ({}, True))
+    monkeypatch.setattr(lesson_nodes, "llm_available", lambda: True)
+    out = lesson_nodes.gen_extras_node({"context": {}, "core": {}, "sources": []})
+    assert out["used_mock"] is True
+    assert any("Sinh lại" in w for w in out["warnings"])
+    assert out["materials"]["slide_outline"] == [] and out["quiz"]["quiz"] == []
 
 
 def test_extras_models_fall_back_to_generator_model():
