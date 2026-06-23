@@ -28,6 +28,35 @@ _FIGURE_TAG_RE = re.compile(r"^\s*</?figure>\s*$", re.IGNORECASE)
 # <figcaption>...</figcaption>: giữ phần text bên trong (thường là "Hình x.y ..."), bỏ tag.
 _FIGCAPTION_RE = re.compile(r"<figcaption>(.*?)</figcaption>", re.IGNORECASE | re.DOTALL)
 
+# --- Bảng HTML do prebuilt-layout sinh (xem bai7_ocr.md: <table><tr><td>...) ---
+# prebuilt-layout xuất bảng thành HTML, mỗi tag 1 dòng -> nếu để nguyên, từng ô <td>X</td>
+# thành 1 "đoạn" rác trong vector store. Gộp cả block thành text gọn: ô cách nhau " | ",
+# hàng xuống dòng, cả bảng là 1 KHỐI (không dòng trống bên trong) để chunk không băm vụn.
+_TABLE_BLOCK_RE = re.compile(r"<table>(.*?)</table>", re.IGNORECASE | re.DOTALL)
+_TABLE_ROW_RE = re.compile(r"<tr>(.*?)</tr>", re.IGNORECASE | re.DOTALL)
+_TABLE_CELL_RE = re.compile(r"<t[dh]>(.*?)</t[dh]>", re.IGNORECASE | re.DOTALL)
+# Tag bảng đứng lẻ 1 dòng (bảng méo, thiếu </table> -> regex block không khớp) -> lọc fallback.
+_TABLE_TAG_RE = re.compile(r"^\s*</?(?:table|tr|td|th)\b[^>]*>\s*$", re.IGNORECASE)
+
+
+def _collapse_html_tables(text: str) -> str:
+    """Gộp mỗi block ``<table>..</table>`` thành text gọn (giữ dữ liệu, bỏ rác tag).
+
+    Mỗi ``<tr>`` -> 1 hàng, ô (``<td>``/``<th>``) nối bằng ``" | "``; bỏ ô rỗng; cả bảng
+    thành 1 khối nhiều dòng (không chèn dòng trống) để ``chunk_documents`` giữ nguyên khối.
+    Bảng không có ô nào -> rỗng (coi như bỏ).
+    """
+    def _repl(match: re.Match[str]) -> str:
+        rows: list[str] = []
+        for row in _TABLE_ROW_RE.findall(match.group(1)):
+            cells = [c.strip() for c in _TABLE_CELL_RE.findall(row)]
+            cells = [c for c in cells if c]
+            if cells:
+                rows.append(" | ".join(cells))
+        return "\n".join(rows)
+
+    return _TABLE_BLOCK_RE.sub(_repl, text)
+
 # Luật gắn content_type cho từng chunk (rule-based trên heading Markdown + đầu đoạn).
 # Giá trị khớp ContentType trong schema.py để sau này nối thẳng. Khớp đầu tiên thắng;
 # không khớp -> "core_knowledge" (mặc định cho nội dung kiến thức). Nhãn sai vẫn an toàn
@@ -63,15 +92,19 @@ def clean_ocr_text(text: str) -> str:
     dòng trống liên tiếp. Dùng cho luồng INGEST persistent (cũng dùng được cho ephemeral).
     """
     out: list[str] = []
-    for raw in text.splitlines():
+    for raw in _collapse_html_tables(text).splitlines():
         stripped = raw.strip()
         if _OCR_FAIL_MARKER_RE.match(raw):
             continue
         if _FIGURE_TAG_RE.match(stripped) or _HTML_COMMENT_RE.match(stripped):
             continue
+        if _TABLE_TAG_RE.match(stripped):
+            continue  # tag bảng sót (bảng méo) -> bỏ
         if _AD_LINE_RE.search(stripped):
             continue
-        out.append(_FIGCAPTION_RE.sub(lambda m: m.group(1), raw))
+        line = _FIGCAPTION_RE.sub(lambda m: m.group(1), raw)
+        line = _TABLE_CELL_RE.sub(lambda m: m.group(1), line)  # gỡ <td>X</td> sót -> X
+        out.append(line)
     return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()
 
 _DEFAULT_CONTENT_TYPE = "core_knowledge"
@@ -192,13 +225,17 @@ def chunk_documents(
             buf_parts.append(para)
             buf_len += len(para) + 2
 
-        for raw in doc.content.splitlines():
+        # Gộp bảng HTML thành text gọn TRƯỚC khi tách dòng (xem _collapse_html_tables).
+        for raw in _collapse_html_tables(doc.content).splitlines():
             if _OCR_FAIL_MARKER_RE.match(raw):
                 continue  # bỏ marker trang OCR lỗi
             stripped = raw.strip()
             if _FIGURE_TAG_RE.match(stripped) or _HTML_COMMENT_RE.match(stripped):
                 continue  # bỏ tag <figure>/</figure> và comment trang
+            if _TABLE_TAG_RE.match(stripped):
+                continue  # tag bảng sót (bảng méo, thiếu </table>) -> bỏ rác
             line = _FIGCAPTION_RE.sub(lambda m: m.group(1), raw)  # giữ text trong figcaption
+            line = _TABLE_CELL_RE.sub(lambda m: m.group(1), line)  # gỡ <td>X</td> sót -> X
 
             if line.lstrip().startswith("#"):
                 cleaned = _clean_heading(line)
