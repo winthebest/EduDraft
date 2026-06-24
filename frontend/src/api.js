@@ -80,10 +80,35 @@ export const api = {
     return res.json();
   },
 
-  // FR-18: đề xuất loại bài (lý thuyết / thực hành) từ thông tin bài + nguồn.
-  classify: (id) => request(`/api/v1/projects/${id}/classify`, { method: "POST" }),
-
   generate: (id) => request(`/api/v1/projects/${id}/generate`, { method: "POST" }),
+  // Flow Bước 2: sinh CHỈ khung giáo án (mục tiêu + thiết bị dự kiến + tiến trình).
+  generateSkeleton: (id) =>
+    request(`/api/v1/projects/${id}/generate-skeleton`, { method: "POST" }),
+  // Flow Bước 3: AI đề xuất loại học liệu theo từng hoạt động (chưa sinh nội dung).
+  proposeMaterials: (id) =>
+    request(`/api/v1/projects/${id}/propose-materials`, { method: "POST" }),
+  // Flow Bước 4: lưu lựa chọn học liệu của GV (kèm stage tùy chọn để tiến bước).
+  updateSelections: (id, payload) =>
+    request(`/api/v1/projects/${id}/selections`, { method: "PUT", body: payload }),
+  // Flow Bước 6: sinh nội dung các học liệu đã chọn (bản HS + bản GV).
+  generateMaterials: (id) =>
+    request(`/api/v1/projects/${id}/generate-materials`, { method: "POST" }),
+  // Flow Bước 7: duyệt / bỏ duyệt 1 học liệu.
+  approveMaterial: (id, materialId, approved) =>
+    request(`/api/v1/projects/${id}/materials/${materialId}/approve`, {
+      method: "PUT",
+      body: { approved },
+    }),
+  // Flow Bước 7: sinh lại 1 học liệu (kèm yêu cầu sửa của GV).
+  regenerateMaterial: (id, materialId, instruction) =>
+    request(`/api/v1/projects/${id}/materials/${materialId}/regenerate`, {
+      method: "POST",
+      body: { instruction },
+    }),
+  // Flow Bước 8: đồng bộ học liệu đã duyệt vào giáo án (mục II + III + phụ lục).
+  syncGiaoAn: (id) => request(`/api/v1/projects/${id}/sync`, { method: "POST" }),
+  // Flow Bước 9: kiểm tra trước xuất (thời lượng + cảnh báo mạng).
+  precheck: (id) => request(`/api/v1/projects/${id}/precheck`, { method: "POST" }),
   // FR-10: sinh lại đúng 1 cột của draft, giữ nguyên các cột khác.
   regenerateField: (id, payload) =>
     request(`/api/v1/projects/${id}/regenerate-field`, { method: "POST", body: payload }),
@@ -97,23 +122,27 @@ export const api = {
     request(`/api/v1/projects/${id}/checklist`, { method: "POST" }),
 
   // Export cần cookie auth nên tải dạng blob rồi trigger download.
-  async exportDocx(id) {
-    const res = await fetch(`${BASE}/api/v1/projects/${id}/export.docx`, {
-      credentials: "include",
-    });
-    if (res.status === 401) {
-      handleUnauthorized();
-      throw new Error("Phiên đăng nhập đã hết hạn");
-    }
-    if (!res.ok) throw new Error("Export thất bại");
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `giao_an_${id}.docx`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-  },
+  exportDocx: (id) => downloadFile(`/api/v1/projects/${id}/export.docx`, `giao_an_${id}.docx`),
+  // Flow Bước 10: tải trọn bộ ZIP (giáo án + phiếu HS + đáp án GV).
+  exportBundle: (id) =>
+    downloadFile(`/api/v1/projects/${id}/export-bundle.zip`, `giao_an_${id}_bo.zip`),
 };
+
+// Tải file qua cookie auth: fetch blob rồi trigger download trên trình duyệt.
+async function downloadFile(path, filename) {
+  const res = await fetch(`${BASE}${path}`, { credentials: "include" });
+  if (res.status === 401) {
+    handleUnauthorized();
+    throw new Error("Phiên đăng nhập đã hết hạn");
+  }
+  if (!res.ok) throw new Error("Tải file thất bại");
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}

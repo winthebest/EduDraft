@@ -53,6 +53,10 @@ class LessonProject(Base):
     safety_constraints: Mapped[str] = mapped_column(Text, default="")
     output_options: Mapped[list] = mapped_column(JSON, default=list)
     status: Mapped[str] = mapped_column(String(20), default="draft")  # draft|reviewed|exported
+    # Vị trí trong flow tạo giáo án theo giai đoạn (FLOW_TAO_GIAO_AN_PLAN.md). Tách khỏi
+    # status (vòng đời xuất bản). info -> skeleton -> proposed -> configured -> generated
+    # -> synced -> checked -> exported.
+    stage: Mapped[str] = mapped_column(String(20), default="info")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
 

@@ -113,6 +113,73 @@ textarea { resize: vertical; }
 }
 .form-actions { margin-top: 1.5rem; }
 
+/* ===== Form tạo bài (1 trang, 2 mục) — modern clean SaaS ===== */
+.lesson-form-page { max-width: 880px; margin-inline: auto; width: 100%; }
+
+/* Card form: bo tròn lớn, viền mảnh + vạch gradient mảnh trên đỉnh, đổ bóng dịu, hiện vào mượt */
+.lesson-form {
+  position: relative; overflow: hidden;
+  padding: 1.9rem 1.9rem 1.6rem; border-radius: 18px;
+  box-shadow: var(--shadow-md);
+  animation: form-rise 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.lesson-form::before {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 4px;
+  background: linear-gradient(90deg, var(--primary), #4f7df0 55%, var(--cta));
+}
+@keyframes form-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+.form-section { animation: form-fade 300ms ease both; }
+@keyframes form-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* Tiêu đề mục: icon-chip mềm + phụ đề */
+.section-head { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 1.1rem; }
+.section-ic {
+  flex: none; display: grid; place-items: center; width: 38px; height: 38px;
+  border-radius: 11px; background: var(--primary-fade); color: var(--primary-d);
+  box-shadow: inset 0 0 0 1px rgba(15, 72, 201, 0.1);
+}
+.section-ic .icon { width: 1.15rem; height: 1.15rem; }
+.lesson-form .section-title { margin: 0; padding: 0; border-top: none; color: var(--ink); font-size: 1.06rem; font-weight: 700; }
+.section-sub { margin: 0.1rem 0 0; font-size: 0.82rem; color: var(--muted); }
+
+/* Trường nhập: nhãn rõ, input nền nhạt -> trắng khi focus, chuyển mượt */
+.lesson-form .field { margin-bottom: 0.1rem; }
+.lesson-form label { margin: 0.85rem 0 0.35rem; font-size: 0.82rem; font-weight: 600; color: var(--ink-soft); }
+.lesson-form .field:first-of-type > label,
+.lesson-form .row:first-of-type label { margin-top: 0; }
+.lesson-form input,
+.lesson-form select {
+  min-height: 46px; padding: 0.6rem 0.85rem; border-radius: 11px;
+  background: var(--surface-2); border: 1px solid var(--line);
+}
+.lesson-form input:hover,
+.lesson-form select:hover { border-color: var(--line-strong); background: #fff; }
+.lesson-form input:focus,
+.lesson-form select:focus {
+  outline: none; background: #fff; border-color: var(--primary); box-shadow: var(--ring);
+}
+.col-narrow { flex: 0 0 130px; min-width: 110px; }
+
+.form-divider { border: none; border-top: 1px solid var(--line); margin: 1.7rem 0; }
+
+/* Hành động: CTA gradient + nhấc nhẹ khi hover */
+.lesson-form .form-actions {
+  display: flex; justify-content: flex-end; gap: 0.7rem;
+  border-top: 1px solid var(--line); padding-top: 1.3rem; margin-top: 1.6rem;
+}
+.lesson-form .btn-cta {
+  background: linear-gradient(180deg, #fb8a3c, var(--cta)); border-color: var(--cta);
+  box-shadow: 0 6px 16px rgba(249, 115, 22, 0.28);
+}
+.lesson-form .btn-cta:hover { transform: translateY(-1px); box-shadow: 0 10px 22px rgba(249, 115, 22, 0.34); }
+.lesson-form .btn-cta:active { transform: translateY(0); }
+
+@media (prefers-reduced-motion: reduce) {
+  .lesson-form, .form-section { animation: none; }
+  .lesson-form .btn-cta:hover { transform: none; }
+}
+
 /* Stepper (wizard) */
 .stepper { display: flex; gap: 0.5rem; list-style: none; padding: 0; margin: 0 0 1.1rem; }
 .step { flex: 1; display: flex; align-items: center; gap: 0.5rem; padding: 0.6rem 0.8rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--muted); font-weight: 600; font-size: 0.88rem; }
@@ -124,11 +191,30 @@ textarea { resize: vertical; }
 .step.done .step-dot { background: var(--pass); color: #fff; }
 .wizard-nav { display: flex; justify-content: space-between; gap: 0.6rem; margin-top: 1.4rem; }
 
-/* Dropzone upload */
-.dropzone { display: grid; place-items: center; gap: 0.4rem; text-align: center; padding: 1.6rem; border: 2px dashed var(--line-strong); border-radius: var(--radius-sm); background: var(--surface-2); cursor: pointer; transition: border-color var(--t), background var(--t); margin-bottom: 0.8rem; }
-.dropzone:hover, .dropzone:focus-visible { border-color: var(--primary); background: #f0fdfa; outline: none; }
-.dropzone .icon { width: 1.6rem; height: 1.6rem; color: var(--primary); }
-.dropzone p { margin: 0; color: var(--muted); }
+/* Dropzone upload — bo lớn, icon-chip nổi, hover nhấc nhẹ */
+.dropzone {
+  display: grid; place-items: center; gap: 0.6rem; text-align: center;
+  padding: 2.2rem 1.6rem; border: 1.5px dashed var(--line-strong); border-radius: 16px;
+  background: var(--surface-2); cursor: pointer;
+  transition: border-color var(--t), background var(--t), transform var(--t), box-shadow var(--t);
+}
+.dropzone:hover, .dropzone:focus-within {
+  border-color: var(--primary); background: var(--primary-fade);
+  transform: translateY(-2px); box-shadow: var(--shadow-md); outline: none;
+}
+.dropzone-ic {
+  display: grid; place-items: center; width: 52px; height: 52px; border-radius: 14px;
+  background: var(--surface); color: var(--primary-d); box-shadow: var(--shadow-sm);
+  transition: transform var(--t);
+}
+.dropzone:hover .dropzone-ic { transform: translateY(-2px) scale(1.05); }
+.dropzone-ic .icon { width: 1.5rem; height: 1.5rem; }
+.dropzone p { margin: 0; color: var(--ink-soft); font-weight: 500; }
+.dropzone code { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 0.05rem 0.35rem; font-size: 0.82em; }
+.dropzone-hint { font-size: 0.8rem; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) {
+  .dropzone:hover, .dropzone:hover .dropzone-ic { transform: none; }
+}
 
 /* Card rà soát nội dung nguồn (sau khi OCR / dán text) */
 .source-review { margin-top: 0.4rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); padding: 0.9rem 1rem 0.7rem; }
@@ -140,6 +226,58 @@ textarea { resize: vertical; }
 .src-badge .icon { width: 0.85rem; height: 0.85rem; }
 .src-badge.ok { background: var(--primary-fade); color: var(--primary-d); }
 .src-badge.warn { background: var(--warn-bg); color: var(--warn); }
+
+.source-result { display: grid; gap: 0.7rem; }
+
+/* Thẻ trạng thái nguồn (đang xử lý / thành công) — mẫu chung gọn, đồng nhất */
+.status-card {
+  position: relative; overflow: hidden;
+  display: flex; align-items: center; gap: 0.9rem;
+  padding: 0.95rem 1.1rem; border-radius: 14px; border: 1px solid var(--line);
+  background: var(--surface); box-shadow: var(--shadow-sm);
+  animation: pop-in 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.status-chip { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; }
+.status-chip .icon { width: 1.35rem; height: 1.35rem; }
+.status-body { flex: 1; min-width: 0; }
+.status-title { margin: 0; font-weight: 700; font-size: 0.95rem; }
+.status-sub { margin: 0.12rem 0 0; font-size: 0.84rem; color: var(--muted); overflow-wrap: anywhere; }
+.status-sub b { color: var(--ink); font-weight: 600; }
+
+/* Đang xử lý */
+.status-loading { border-color: rgba(15, 72, 201, 0.2); background: linear-gradient(180deg, #fff, var(--primary-fade)); }
+.status-loading .status-chip { background: var(--primary-fade); color: var(--primary-d); }
+.status-loading .status-title { color: var(--primary-d); }
+.status-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(15, 72, 201, 0.12); }
+.status-progress::after { content: ""; position: absolute; top: 0; bottom: 0; width: 40%; background: linear-gradient(90deg, var(--primary), #4f7df0); animation: progress-slide 1.15s ease-in-out infinite; }
+@keyframes progress-slide { 0% { left: -40%; } 100% { left: 100%; } }
+
+/* Thành công */
+.status-success { border-color: #a7f3c0; background: linear-gradient(180deg, #fff, #f0fdf4); }
+.status-success .status-chip { background: var(--pass); color: #fff; box-shadow: 0 4px 10px rgba(21, 128, 61, 0.28); }
+.status-success .status-title { color: var(--pass); }
+
+/* Nút "Đổi file" — pill nhẹ, hover xanh (không đỏ như btn-ghost) */
+.status-action {
+  flex: none; display: inline-flex; align-items: center; gap: 0.35rem; min-height: 36px;
+  padding: 0.35rem 0.75rem; border-radius: 9px; cursor: pointer;
+  border: 1px solid var(--line-strong); background: rgba(255, 255, 255, 0.75); color: var(--ink-soft);
+  font: inherit; font-size: 0.82rem; font-weight: 600;
+  transition: background var(--t), border-color var(--t), color var(--t);
+}
+.status-action:hover { background: #fff; border-color: var(--primary); color: var(--primary-d); }
+.status-action .icon { width: 0.95rem; height: 0.95rem; }
+
+@keyframes pop-in { from { opacity: 0; transform: translateY(6px) scale(0.99); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .status-card { animation: none; }
+  .status-progress::after { animation-duration: 2.6s; }
+}
+.admin-panel { border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); padding: 0.4rem 0.7rem; }
+.admin-panel > summary { cursor: pointer; font-weight: 700; color: var(--muted); display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.2rem 0; }
+.admin-panel > summary .icon { width: 1rem; height: 1rem; }
+.admin-panel-body { display: grid; gap: 0.4rem; padding-top: 0.4rem; }
+.admin-panel-body p { margin: 0; }
 .source-hint { margin: 0.35rem 0 0.5rem; }
 .source-textarea { width: 100%; min-height: 240px; resize: vertical; padding: 0.7rem 0.8rem; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font-family: "Cascadia Code", "Consolas", ui-monospace, monospace; font-size: 0.86rem; line-height: 1.55; }
 .source-textarea:focus { outline: none; border-color: var(--primary); box-shadow: var(--ring); }
@@ -287,6 +425,32 @@ textarea.json-bad { border-color: var(--fail); box-shadow: 0 0 0 2px var(--fail-
 .proc-dur { width: 72px; }
 .proc-unit { color: var(--muted); font-size: 0.82rem; }
 .diff { display: grid; gap: 0.6rem; }
+
+/* ===== Đề xuất học liệu (flow Bước 3-4) ===== */
+.proposal-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem; }
+.proposal-item { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0.55rem 0.7rem; background: var(--surface-2); }
+.proposal-label { display: flex; align-items: flex-start; gap: 0.55rem; cursor: pointer; }
+.proposal-label input { margin-top: 0.2rem; }
+
+/* ===== Cấu hình & xem học liệu (flow Bước 5-6) ===== */
+.config-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.6rem; }
+.config-item { display: grid; gap: 0.25rem; }
+.config-check { display: flex; align-items: center; gap: 0.45rem; align-self: end; }
+.material-views { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
+.material-view { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0.6rem 0.7rem; background: var(--surface-2); }
+.material-view h4 { margin: 0 0 0.4rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+.mv { display: grid; gap: 0.5rem; }
+.mv-key { color: var(--muted); display: block; }
+.mv-list { margin: 0.2rem 0 0; padding-left: 1.1rem; display: grid; gap: 0.2rem; }
+.mv-text { margin: 0.15rem 0 0; }
+@media (max-width: 720px) { .material-views { grid-template-columns: 1fr; } }
+.material-head { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; margin-bottom: 0.5rem; }
+.material-approve { display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer; white-space: nowrap; }
+.material-approved { border-color: var(--pass); }
+.material-regen { display: flex; gap: 0.5rem; margin-top: 0.6rem; }
+.material-regen input { flex: 1; }
+.precheck-warns { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.45rem; }
+.precheck-warns li { align-items: flex-start; }
 
 /* ===== Checklist ===== */
 .chk-summary { display: flex; gap: 0.5rem; margin-bottom: 0.8rem; }

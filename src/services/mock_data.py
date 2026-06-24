@@ -137,6 +137,198 @@ def mock_core(
     }
 
 
+def mock_skeleton(
+    ctx: dict[str, Any], template: LessonTemplate | None = None
+) -> dict[str, Any]:
+    """Khung mock (Bước 2): lấy mock_core rồi lược bỏ phần chi tiết của học liệu —
+    bỏ to_chuc_thuc_hien & phieu_hoc_tap khỏi mỗi hoạt động, gán phase_id."""
+    core = mock_core(ctx, template)
+    procedure = []
+    for i, step in enumerate(core.get("procedure") or []):
+        procedure.append(
+            {
+                "phase_id": f"hd{i + 1}",
+                "phase": step.get("phase", ""),
+                "duration_minutes": step.get("duration_minutes", 0),
+                "muc_tieu": step.get("muc_tieu", ""),
+                "noi_dung": step.get("noi_dung", ""),
+                "san_pham": step.get("san_pham", ""),
+            }
+        )
+    return {
+        "lesson_overview": core.get("lesson_overview", ""),
+        "objectives": core.get("objectives", {}),
+        "key_concepts": core.get("key_concepts", []),
+        "chemical_equations": core.get("chemical_equations", []),
+        "procedure": procedure,
+        "materials": core.get("materials", []),
+    }
+
+
+# Bước 3 (flow): đề xuất loại học liệu theo "vai trò" hoạt động (suy từ tên hoạt động).
+_PROPOSAL_BY_ROLE = {
+    "khoi_dong": [
+        ("image", "Hình ảnh tình huống", "Gợi mở vấn đề, tạo hứng thú vào bài.", 2),
+        ("cau_hoi", "Bộ câu hỏi khởi động", "Khai thác hiểu biết ban đầu của học sinh.", 3),
+    ],
+    "hinh_thanh": [
+        ("video", "Video minh họa", "Trực quan hóa khái niệm/hiện tượng trọng tâm.", 2),
+        ("phieu_hoc_tap", "Phiếu học tập nhóm", "Học sinh xác định và sắp xếp kiến thức.", 8),
+        ("so_do", "Sơ đồ chưa hoàn chỉnh", "Học sinh điền để chốt kiến thức.", 3),
+    ],
+    "luyen_tap": [
+        ("quiz", "Câu hỏi trắc nghiệm", "Củng cố nhanh kiến thức vừa học.", 5),
+        ("tro_choi", "Trò chơi củng cố", "Ôn tập qua hoạt động vui.", 4),
+    ],
+    "van_dung": [
+        ("tinh_huong", "Tình huống vận dụng", "Liên hệ kiến thức với thực tế.", 5),
+        ("bang_kiem", "Bảng kiểm đánh giá", "Đánh giá sản phẩm nhóm theo tiêu chí.", 2),
+    ],
+}
+
+
+def _phase_role(phase: str) -> str:
+    low = (phase or "").lower()
+    if any(k in low for k in ("khởi động", "mở đầu", "mở bài", "xác định vấn đề")):
+        return "khoi_dong"
+    if "hình thành" in low or "kiến thức" in low:
+        return "hinh_thanh"
+    if "luyện tập" in low:
+        return "luyen_tap"
+    if "vận dụng" in low:
+        return "van_dung"
+    return "hinh_thanh"
+
+
+def mock_proposals(
+    ctx: dict[str, Any], skeleton: dict[str, Any] | None = None
+) -> dict[str, list[dict[str, Any]]]:
+    """Đề xuất học liệu mock theo vai trò từng hoạt động (id gán ở generator)."""
+    procedure = (skeleton or {}).get("procedure") or []
+    out: dict[str, list[dict[str, Any]]] = {}
+    for i, step in enumerate(procedure):
+        phase_id = step.get("phase_id") or f"hd{i + 1}"
+        role = _phase_role(step.get("phase", ""))
+        out[phase_id] = [
+            {"type": t, "label": label, "purpose": purpose, "duration_minutes": mins}
+            for (t, label, purpose, mins) in _PROPOSAL_BY_ROLE[role]
+        ]
+    return out
+
+
+def mock_material(
+    material_type: str, ctx: dict[str, Any], activity: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """Bước 6 (flow): nội dung học liệu mock theo loại (bản HS + bản GV)."""
+    topic = ctx.get("unit_topic") or ctx.get("title") or "bài học"
+    samples: dict[str, dict[str, Any]] = {
+        "image": {
+            "student_view": {
+                "description": f"Hình ảnh minh họa tình huống liên quan đến {topic}.",
+                "questions": [
+                    f"Em quan sát thấy gì liên quan đến {topic}?",
+                    "Theo em điều đó xảy ra như thế nào?",
+                ],
+            },
+            "teacher_view": {
+                "instructions": [
+                    "Chiếu hình khoảng 30 giây, chưa giải thích.",
+                    "Mời 2-3 HS nêu dự đoán, ghi nhận lên bảng.",
+                    "Dẫn vào câu hỏi trọng tâm của bài.",
+                ]
+            },
+        },
+        "video": {
+            "student_view": {
+                "before": [f"Trước khi xem: dự đoán điều gì xảy ra với {topic}?"],
+                "during": ["Khi xem: ghi lại 3 ý chính."],
+                "after": ["Sau khi xem: nêu kết luận của em."],
+            },
+            "teacher_view": {
+                "offline_plan": ["Dùng 3 hình ảnh liên tiếp thay video khi mất mạng."],
+                "note": "Tải video trước hoặc chuẩn bị ảnh dự phòng.",
+            },
+        },
+        "phieu_hoc_tap": {
+            "student_view": {
+                "tasks": [
+                    f"Nhiệm vụ 1: Trình bày khái niệm trọng tâm của {topic}.",
+                    f"Nhiệm vụ 2: Hoàn thành bài tập vận dụng về {topic}.",
+                ]
+            },
+            "teacher_view": {
+                "answers": ["Đáp án nhiệm vụ 1: …", "Đáp án nhiệm vụ 2: …"],
+                "instructions": ["Chia nhóm 4, phát phiếu, mời 1 nhóm trình bày."],
+                "differentiation": "HS yếu có gợi ý từ khóa; HS giỏi giải thích thêm.",
+            },
+        },
+        "so_do": {
+            "student_view": {
+                "description": f"Sơ đồ về {topic} còn thiếu một số ô.",
+                "blanks": ["Ô 1", "Ô 2", "Ô 3"],
+            },
+            "teacher_view": {"answers": ["Ô 1: …", "Ô 2: …", "Ô 3: …"]},
+        },
+        "cau_hoi": {
+            "student_view": {
+                "questions": [
+                    f"Câu 1: Nêu một đặc điểm của {topic}.",
+                    f"Câu 2: Cho một ví dụ về {topic}.",
+                ]
+            },
+            "teacher_view": {"answers": ["Gợi ý trả lời câu 1: …", "Gợi ý trả lời câu 2: …"]},
+        },
+        "tinh_huong": {
+            "student_view": {
+                "situation": f"Một tình huống thực tế liên quan đến {topic}.",
+                "product": "Bảng gồm: vấn đề, hậu quả, giải pháp.",
+            },
+            "teacher_view": {
+                "checklist": [
+                    "Xác định đúng vấn đề",
+                    "Nêu được ít nhất một hậu quả",
+                    "Đề xuất được hai giải pháp phù hợp",
+                ],
+                "guidance": "Chấm theo mức đạt/chưa đạt từng tiêu chí.",
+            },
+        },
+        "bang_kiem": {
+            "student_view": {
+                "criteria": ["Em đã nêu đúng vấn đề", "Em đã đề xuất giải pháp"]
+            },
+            "teacher_view": {
+                "criteria": [
+                    {"tieu_chi": "Xác định đúng vấn đề"},
+                    {"tieu_chi": "Trình bày rõ ràng"},
+                ],
+                "note": "Dùng đánh giá sản phẩm nhóm.",
+            },
+        },
+        "tro_choi": {
+            "student_view": {
+                "rules": ["Chia 2 đội, trả lời nhanh để ghi điểm."],
+                "content": [f"Thẻ 1: câu hỏi về {topic}.", "Thẻ 2: câu hỏi củng cố."],
+            },
+            "teacher_view": {
+                "setup": ["Chuẩn bị bộ thẻ câu hỏi."],
+                "answers": ["Đáp án thẻ 1: …", "Đáp án thẻ 2: …"],
+            },
+        },
+    }
+    if material_type == "quiz":
+        q = mock_quiz(ctx)
+        return {
+            "student_view": {
+                "quiz": [
+                    {"id": x["id"], "question": x["question"], "options": x["options"]}
+                    for x in q["quiz"]
+                ]
+            },
+            "teacher_view": {"answer_key": q["answer_key"]},
+        }
+    return samples.get(material_type, samples["phieu_hoc_tap"])
+
+
 def mock_materials(ctx: dict[str, Any], core: dict[str, Any] | None = None) -> dict[str, Any]:
     # Phiếu học tập KHÔNG ở đây nữa — nằm trong procedure (hướng A). Chỉ còn slide + BTVN.
     topic = ctx.get("unit_topic") or ctx.get("title") or "bài học"

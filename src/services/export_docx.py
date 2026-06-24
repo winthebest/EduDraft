@@ -69,6 +69,43 @@ def _activity_table(doc, to_chuc: str, san_pham: str) -> None:
             cell.width = w
 
 
+def _render_value(doc, value: Any) -> None:
+    """Đổ 1 giá trị (chuỗi/mảng/object) ra docx: mảng -> bullet, object -> đệ quy."""
+    if isinstance(value, list):
+        for item in value:
+            if isinstance(item, dict):
+                line = " · ".join(
+                    f"{k}: {', '.join(map(str, v)) if isinstance(v, list) else v}"
+                    for k, v in item.items()
+                )
+                _add_chem(doc.add_paragraph(style="List Bullet"), line)
+            else:
+                _add_chem(doc.add_paragraph(style="List Bullet"), str(item))
+    elif isinstance(value, dict):
+        _render_view(doc, value)
+    elif value not in (None, ""):
+        _add_chem(doc.add_paragraph(), str(value))
+
+
+def _render_view(doc, view: Any) -> None:
+    """Render 1 view (student_view/teacher_view): mỗi khóa là 1 mục in đậm + nội dung."""
+    for key, value in (view or {}).items():
+        p = doc.add_paragraph()
+        p.add_run(f"{key}:").bold = True
+        _render_value(doc, value)
+
+
+def _render_generated_materials(doc, draft: dict[str, Any], view_key: str) -> int:
+    """Render danh sách học liệu đã sinh theo 1 view (student_view/teacher_view).
+
+    Trả số học liệu đã render (0 nếu không có) -> caller quyết định in tiêu đề mục."""
+    materials = draft.get("generated_materials") or []
+    for m in materials:
+        _heading(doc, f"{m.get('title', '')} ({m.get('type', '')})", level=2)
+        _render_view(doc, m.get(view_key) or {})
+    return len(materials)
+
+
 def _objectives_dict(objs: Any) -> dict[str, list[str]]:
     """Chuẩn hóa objectives về 3 phần CV 5512 (chấp nhận shape cũ là list)."""
     if isinstance(objs, dict):
@@ -209,6 +246,19 @@ def build_docx(
             _heading(doc, "Bài tập về nhà", level=2)
             _add_chem(doc.add_paragraph(), draft["homework"])
 
+    # --- PHỤ LỤC: học liệu đã sinh qua flow theo giai đoạn (bản HS + bản GV) ---
+    if draft.get("generated_materials"):
+        _heading(doc, "PHỤ LỤC — HỌC LIỆU ĐÃ SINH")
+        for m in draft["generated_materials"]:
+            _heading(doc, f"{m.get('title', '')} ({m.get('type', '')})", level=2)
+            doc.add_paragraph("Bản học sinh:").runs[0].bold = True
+            _render_view(doc, m.get("student_view") or {})
+            doc.add_paragraph("Bản giáo viên:").runs[0].bold = True
+            _render_view(doc, m.get("teacher_view") or {})
+    if draft.get("appendix"):
+        _heading(doc, "DANH MỤC PHỤ LỤC", level=2)
+        _bullets(doc, draft["appendix"])
+
     # --- Bảng kiểm chất lượng (EduDraft, không thuộc CV 5512) ---
     if checklist:
         _heading(doc, "BẢNG KIỂM CHẤT LƯỢNG (EduDraft)")
@@ -226,3 +276,36 @@ def build_docx(
     buffer = io.BytesIO()
     doc.save(buffer)
     return buffer.getvalue()
+
+
+def _materials_docx(project: dict[str, Any], draft: dict[str, Any], view_key: str, title: str) -> bytes:
+    """Docx tách riêng: chỉ 1 view (bản HS / bản GV) của các học liệu đã sinh + phiếu mục III."""
+    doc = DocxDocument()
+    doc.styles["Normal"].font.size = Pt(11)
+    head = doc.add_heading(f"{title} — {project.get('title', '')}", level=0)
+    head.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+    count = _render_generated_materials(doc, draft, view_key)
+    # Bản học sinh kèm theo phiếu học tập gắn trong tiến trình (mục III).
+    if view_key == "student_view":
+        for idx, step in enumerate(draft.get("procedure", []) or [], start=1):
+            if step.get("phieu_hoc_tap"):
+                _heading(doc, f"Phiếu — {step.get('phase', '') or f'Hoạt động {idx}'}", level=2)
+                _bullets(doc, step["phieu_hoc_tap"], chem=True)
+                count += 1
+    if count == 0:
+        doc.add_paragraph("(Chưa có học liệu nào được sinh.)")
+
+    buffer = io.BytesIO()
+    doc.save(buffer)
+    return buffer.getvalue()
+
+
+def build_student_docx(project: dict[str, Any], draft: dict[str, Any]) -> bytes:
+    """Bản học sinh: nội dung học liệu HS dùng (không đáp án) + phiếu học tập."""
+    return _materials_docx(project, draft, "student_view", "HỌC LIỆU — BẢN HỌC SINH")
+
+
+def build_teacher_docx(project: dict[str, Any], draft: dict[str, Any]) -> bytes:
+    """Bản giáo viên: đáp án, hướng dẫn tổ chức, bảng kiểm của các học liệu."""
+    return _materials_docx(project, draft, "teacher_view", "HỌC LIỆU — BẢN GIÁO VIÊN")

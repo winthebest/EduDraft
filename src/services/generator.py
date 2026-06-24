@@ -181,6 +181,248 @@ def generate_core(
     )
 
 
+def _assign_phase_ids(procedure: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Gán phase_id ổn định cho mỗi hoạt động (hd1, hd2…) để proposals/selections/materials
+    ở các bước sau khớp đúng hoạt động. Index-based: ổn định khi không đổi số/thứ tự HĐ."""
+    out = []
+    for i, step in enumerate(procedure or []):
+        s = dict(step)
+        s.setdefault("phase_id", f"hd{i + 1}")
+        out.append(s)
+    return out
+
+
+def generate_skeleton(
+    context: dict[str, Any],
+    sources: list[dict[str, Any]] | None = None,
+    template: LessonTemplate | None = None,
+) -> tuple[dict[str, Any], bool]:
+    """Bước 2 (flow) — sinh CHỈ KHUNG giáo án: mục tiêu + thiết bị *dự kiến* + tiến trình
+    (mỗi hoạt động có muc_tieu/noi_dung/san_pham/duration + phase_id).
+
+    KHÔNG sinh phiếu học tập, to_chuc_thuc_hien chi tiết, quiz — những thứ đó để các bước
+    sau (đề xuất → chọn → sinh học liệu). Trả ``(skeleton, used_mock)``.
+    """
+    template = template or get_template(context.get("template_id"))
+    exemplar = exemplars.select_exemplar(context)
+    target = int(context.get("duration_minutes") or 45)
+    prompt = (
+        _context_block(context, sources)
+        + _template_block(template, exemplar=exemplar)
+        + "\n\nTạo KHUNG giáo án bám đúng khung trên. ĐÂY MỚI LÀ KHUNG — KHÔNG soạn phiếu "
+        "học tập, KHÔNG viết tổ chức thực hiện chi tiết, KHÔNG ra quiz. "
+        "Trả JSON đúng các khóa sau:\n"
+        '{"lesson_overview": str, '
+        '"objectives": {"kien_thuc": [str], "nang_luc": [str], "pham_chat": [str]}, '
+        '"key_concepts": [str], "chemical_equations": [str], '
+        '"procedure": [{"phase": str, "duration_minutes": int, "muc_tieu": str, '
+        '"noi_dung": str, "san_pham": str}], '
+        '"materials": [str]}\n'
+        f"Yêu cầu: tổng duration_minutes của procedure ≈ {target} phút. "
+        "materials (mục II) là DANH SÁCH DỰ KIẾN thiết bị dạy học & học liệu cần cho bài, "
+        "ƯU TIÊN thiết bị/hóa chất giáo viên đã khai trong THÔNG TIN BÀI HỌC. "
+        "Nếu bài có thí nghiệm/hóa chất thì chemical_equations nên có phương trình liên quan."
+    )
+    data, used_mock = _llm_json(
+        prompt,
+        model=get_settings().resolved_generator_model,
+        no_key_fn=lambda: mock_data.mock_skeleton(context, template),
+        # Khung là gốc cả flow: lỗi -> vẫn trả mock (rỗng sẽ phá toàn bộ bước sau).
+        on_error_fn=lambda: mock_data.mock_skeleton(context, template),
+        label="skeleton",
+    )
+    data["procedure"] = _assign_phase_ids(data.get("procedure") or [])
+    return data, used_mock
+
+
+# Danh mục loại học liệu AI có thể đề xuất ở Bước 3 (flow). label hiển thị cho GV; chỉ các
+# type trong đây mới hợp lệ (lọc bịa). Bước 6 (sinh học liệu) dispatch theo type này.
+MATERIAL_TYPES: dict[str, str] = {
+    "image": "Hình ảnh tình huống",
+    "video": "Video minh họa",
+    "phieu_hoc_tap": "Phiếu học tập",
+    "so_do": "Sơ đồ / hình chưa hoàn chỉnh",
+    "cau_hoi": "Bộ câu hỏi",
+    "quiz": "Câu hỏi trắc nghiệm",
+    "tinh_huong": "Tình huống vận dụng",
+    "bang_kiem": "Bảng kiểm đánh giá",
+    "tro_choi": "Trò chơi củng cố",
+}
+
+
+def propose_materials(
+    context: dict[str, Any],
+    skeleton: dict[str, Any],
+    sources: list[dict[str, Any]] | None = None,
+) -> tuple[dict[str, list[dict[str, Any]]], bool]:
+    """Bước 3 (flow) — AI ĐỀ XUẤT loại học liệu cho từng hoạt động (CHƯA sinh nội dung).
+
+    Trả ``({phase_id: [proposal]}, used_mock)``; mỗi proposal có id ổn định + type (trong
+    MATERIAL_TYPES) + label + purpose + duration_minutes. Chỉ gợi ý — GV chọn ở Bước 4.
+    """
+    procedure = skeleton.get("procedure") or []
+    phases_block = json.dumps(
+        [
+            {k: s.get(k) for k in ("phase_id", "phase", "muc_tieu", "noi_dung")}
+            for s in procedure
+        ],
+        ensure_ascii=False,
+    )
+    types_block = "\n".join(f"- {t}: {label}" for t, label in MATERIAL_TYPES.items())
+    prompt = (
+        _context_block(context, sources)
+        + "\n\nCÁC HOẠT ĐỘNG CỦA KHUNG GIÁO ÁN (giữ nguyên phase_id):\n"
+        + phases_block
+        + "\n\nCÁC LOẠI HỌC LIỆU CHO PHÉP (chỉ dùng type trong danh sách này):\n"
+        + types_block
+        + "\n\nĐỀ XUẤT loại học liệu phù hợp cho TỪNG hoạt động — CHỈ gợi ý loại, KHÔNG "
+        "soạn nội dung. Mỗi hoạt động 2-4 đề xuất hợp lý với mục tiêu/nội dung của nó. "
+        "Trả DUY NHẤT 1 JSON đúng dạng:\n"
+        '{"proposals": {"<phase_id>": [{"type": str, "label": str, "purpose": str, '
+        '"duration_minutes": int}]}}\n'
+        "type PHẢI thuộc danh sách trên; label ngắn gọn; purpose = 1 câu mục đích sư phạm."
+    )
+    data, used_mock = _llm_json(
+        prompt,
+        model=get_settings().resolved_materials_model,
+        no_key_fn=lambda: {"proposals": mock_data.mock_proposals(context, skeleton)},
+        on_error_fn=lambda: {"proposals": mock_data.mock_proposals(context, skeleton)},
+        label="propose-materials",
+    )
+    raw = data.get("proposals") or {}
+    return _normalize_proposals(raw, procedure), used_mock
+
+
+def _normalize_proposals(
+    raw: dict[str, Any], procedure: list[dict[str, Any]]
+) -> dict[str, list[dict[str, Any]]]:
+    """Lọc type hợp lệ + gán id ổn định cho mỗi đề xuất, chỉ giữ phase_id có trong khung."""
+    valid_ids = {s.get("phase_id") for s in procedure if s.get("phase_id")}
+    out: dict[str, list[dict[str, Any]]] = {}
+    for phase_id, items in (raw or {}).items():
+        if phase_id not in valid_ids or not isinstance(items, list):
+            continue
+        cleaned = []
+        for i, it in enumerate(items):
+            if not isinstance(it, dict):
+                continue
+            mtype = it.get("type")
+            if mtype not in MATERIAL_TYPES:
+                continue
+            cleaned.append(
+                {
+                    "id": f"{phase_id}-{mtype}-{i + 1}",
+                    "type": mtype,
+                    "label": str(it.get("label") or MATERIAL_TYPES[mtype]),
+                    "purpose": str(it.get("purpose") or ""),
+                    "duration_minutes": int(it.get("duration_minutes") or 0),
+                }
+            )
+        if cleaned:
+            out[phase_id] = cleaned
+    return out
+
+
+# Bước 6 (flow): gợi ý cấu trúc student_view/teacher_view cho từng loại học liệu. LLM trả
+# 2 view linh hoạt; hint giúp đúng "bản học sinh / bản giáo viên" của từng loại.
+_MATERIAL_HINTS: dict[str, str] = {
+    "image": (
+        'student_view {"description": mô tả hình ảnh cần dùng, "questions": [câu hỏi gợi mở]}, '
+        'teacher_view {"instructions": [các bước GV tổ chức]}'
+    ),
+    "video": (
+        'student_view {"before": [câu hỏi trước khi xem], "during": [nhiệm vụ khi xem], '
+        '"after": [câu hỏi sau khi xem]}, '
+        'teacher_view {"offline_plan": [phương án khi mất mạng], "note": lưu ý sử dụng}'
+    ),
+    "phieu_hoc_tap": (
+        'student_view {"tasks": [các nhiệm vụ/câu hỏi cho HS]}, '
+        'teacher_view {"answers": [đáp án theo nhiệm vụ], "instructions": [hướng dẫn tổ chức], '
+        '"differentiation": phân hóa cho HS yếu/giỏi}'
+    ),
+    "so_do": (
+        'student_view {"description": mô tả sơ đồ chưa hoàn chỉnh, "blanks": [ô cần điền]}, '
+        'teacher_view {"answers": [đáp án các ô]}'
+    ),
+    "cau_hoi": (
+        'student_view {"questions": [câu hỏi]}, teacher_view {"answers": [đáp án/gợi ý trả lời]}'
+    ),
+    "quiz": (
+        'student_view {"quiz": [{"id": int, "question": str, "options": [str]}]}, '
+        'teacher_view {"answer_key": [{"id": int, "answer": str, "explanation": str}]}'
+    ),
+    "tinh_huong": (
+        'student_view {"situation": tình huống thực tế, "product": yêu cầu sản phẩm}, '
+        'teacher_view {"checklist": [tiêu chí đánh giá], "guidance": gợi ý chấm}'
+    ),
+    "bang_kiem": (
+        'student_view {"criteria": [tiêu chí HS tự kiểm]}, '
+        'teacher_view {"criteria": [{"tieu_chi": str}], "note": cách dùng}'
+    ),
+    "tro_choi": (
+        'student_view {"rules": [luật chơi], "content": [nội dung câu hỏi/thẻ]}, '
+        'teacher_view {"setup": [chuẩn bị], "answers": [đáp án nếu có]}'
+    ),
+}
+
+
+def generate_material(
+    material_type: str,
+    context: dict[str, Any],
+    activity: dict[str, Any],
+    config: dict[str, Any] | None = None,
+    sources: list[dict[str, Any]] | None = None,
+    instruction: str = "",
+) -> tuple[dict[str, Any], bool]:
+    """Bước 6 (flow) — sinh NỘI DUNG 1 học liệu theo loại + cấu hình GV chọn.
+
+    Trả ``({"student_view": {...}, "teacher_view": {...}}, used_mock)``. Loại lạ -> coi như
+    phiếu học tập. Mỗi học liệu có cả bản học sinh và bản giáo viên (đáp án/hướng dẫn).
+    ``instruction`` (Bước 7): yêu cầu chỉnh sửa thêm của GV khi sinh lại (vd "dễ hơn").
+    """
+    mtype = material_type if material_type in _MATERIAL_HINTS else "phieu_hoc_tap"
+    hint = _MATERIAL_HINTS[mtype]
+    label = MATERIAL_TYPES.get(mtype, "Học liệu")
+    activity_block = json.dumps(
+        {k: activity.get(k) for k in ("phase", "muc_tieu", "noi_dung", "san_pham")},
+        ensure_ascii=False,
+    )
+    config_block = (
+        "\n\nCẤU HÌNH GIÁO VIÊN CHỌN (bám theo):\n" + json.dumps(config, ensure_ascii=False)
+        if config
+        else ""
+    )
+    instruction_block = (
+        f"\n\nYÊU CẦU CHỈNH SỬA CỦA GIÁO VIÊN (ưu tiên tuân theo): {instruction}"
+        if instruction
+        else ""
+    )
+    prompt = (
+        _context_block(context, sources)
+        + f"\n\nHOẠT ĐỘNG CẦN SOẠN HỌC LIỆU:\n{activity_block}"
+        + config_block
+        + instruction_block
+        + f"\n\nSoạn HỌC LIỆU loại “{label}” cho hoạt động trên, bám nội dung hoạt động + "
+        "nguồn SGK. Trả DUY NHẤT 1 JSON gồm 2 khóa student_view (bản học sinh) và "
+        f"teacher_view (bản giáo viên):\n{{{hint}}}\n"
+        "Nội dung cụ thể, dùng được ngay; teacher_view PHẢI có đáp án/hướng dẫn tương ứng."
+    )
+    data, used_mock = _llm_json(
+        prompt,
+        model=get_settings().resolved_materials_model,
+        no_key_fn=lambda: mock_data.mock_material(mtype, context, activity),
+        on_error_fn=lambda: mock_data.mock_material(mtype, context, activity),
+        label=f"material[{mtype}]",
+    )
+    return (
+        {
+            "student_view": data.get("student_view") or {},
+            "teacher_view": data.get("teacher_view") or {},
+        },
+        used_mock,
+    )
+
+
 # Khi LLM lỗi DÙ có key: trả khung RỖNG (không quiz/học liệu giả như thật) -> FE hiện trống
 # + cảnh báo "bấm sinh lại", người dùng không vô tình ship nội dung mẫu.
 def _empty_materials() -> dict[str, Any]:
