@@ -189,7 +189,8 @@ textarea { resize: vertical; }
 .auth-label { display: block; font-size: 14.5px; font-weight: 600; color: #2b3550; margin-bottom: 8px; }
 .auth-field { display: flex; align-items: center; gap: 10px; border: 1.5px solid #e2e6ee; border-radius: 12px; padding: 0 14px; height: 52px; margin-bottom: 20px; transition: border-color 150ms, box-shadow 150ms; }
 .auth-field:focus-within { border-color: #1f5fd0; box-shadow: 0 0 0 3px rgba(31,95,208,0.15); }
-.auth-field input { flex: 1; min-width: 0; border: none; outline: none; appearance: none; font-size: 15px; font-family: inherit; color: #1a2540; background: transparent; }
+.auth-field input { flex: 1; min-width: 0; border: none; outline: none; box-shadow: none; appearance: none; font-size: 15px; font-family: inherit; color: #1a2540; background: transparent; }
+.auth-field input:focus-visible { box-shadow: none; }
 .auth-field-ic { color: #9aa3b5; flex: none; }
 .auth-pw-toggle { border: none; background: transparent; cursor: pointer; padding: 4px; display: flex; color: #9aa3b5; }
 .auth-pw-toggle:hover { color: #5a6478; }

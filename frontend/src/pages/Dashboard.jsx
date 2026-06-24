@@ -111,6 +111,7 @@ export default function Dashboard() {
         </div>
         <button className="dash-create-btn" onClick={() => navigate("/projects/new")}>
           <PlusIcon /> Create New Project
+          
         </button>
       </div>
 

@@ -55,7 +55,6 @@ export default function Login() {
   const [email, setEmail] = useState("demo@edudraft.ai");
   const [password, setPassword] = useState("demo123");
   const [showPw, setShowPw] = useState(false);
-  const [remember, setRemember] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
@@ -170,6 +169,7 @@ export default function Login() {
                       onChange={(e) => setDisplayName(e.target.value)}
                       placeholder="VD: Cô Mai"
                       autoComplete="off"
+                      spellCheck={false}
                     />
                   </div>
                 </>
@@ -189,6 +189,9 @@ export default function Login() {
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="Nhập email của bạn"
                   autoComplete="username"
+                  spellCheck={false}
+                  autoCorrect="off"
+                  autoCapitalize="none"
                   required
                 />
               </div>
@@ -238,15 +241,6 @@ export default function Login() {
                   )}
                 </button>
               </div>
-
-              <label className="auth-remember">
-                <input
-                  type="checkbox"
-                  checked={remember}
-                  onChange={(e) => setRemember(e.target.checked)}
-                />
-                Ghi nhớ đăng nhập
-              </label>
 
               {error && (
                 <p className="auth-error" role="alert">
