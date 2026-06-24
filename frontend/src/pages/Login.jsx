@@ -14,8 +14,8 @@ const CapIcon = ({ size = 24, color = "#fff" }) => (
 
 const features = [
   {
-    title: "AI-Powered Lesson Drafts",
-    desc: "Generate structured chemistry lesson plans in seconds, ready for you to refine.",
+    title: "Soạn bài bằng AI",
+    desc: "Tạo giáo án Hóa học có cấu trúc chỉ trong vài giây, sẵn sàng để bạn tinh chỉnh.",
     icon: (
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.6">
         <path d="M12 4 l1.6 4.4 L18 10 l-4.4 1.6 L12 16 l-1.6-4.4 L6 10 l4.4-1.6 Z" />
@@ -24,8 +24,8 @@ const features = [
     ),
   },
   {
-    title: "Teacher-Approved Quality",
-    desc: "Every draft stays under your control — review, edit, and approve before use.",
+    title: "Chất lượng do giáo viên kiểm duyệt",
+    desc: "Mọi bản nháp đều nằm trong tầm kiểm soát của bạn — xem lại, chỉnh sửa và duyệt trước khi dùng.",
     icon: (
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.6">
         <path d="M12 3 L20 6 V11 C20 16 16.5 19.5 12 21 C7.5 19.5 4 16 4 11 V6 Z" />
@@ -34,8 +34,8 @@ const features = [
     ),
   },
   {
-    title: "Built for the Classroom",
-    desc: "Focus on what matters most — engaging your students and their success.",
+    title: "Thiết kế cho lớp học",
+    desc: "Tập trung vào điều quan trọng nhất — truyền cảm hứng cho học sinh và sự thành công của các em.",
     icon: (
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.6">
         <circle cx="9" cy="8" r="3" />
@@ -82,7 +82,7 @@ export default function Login() {
         setDisplayName("");
         setPassword("");
         setShowPw(false);
-        setSuccess("Account created successfully. Please sign in.");
+        setSuccess("Tạo tài khoản thành công. Vui lòng đăng nhập.");
       } else {
         await login(email, password);
         navigate("/");
@@ -103,20 +103,17 @@ export default function Login() {
             <CapIcon size={46} />
             <div>
               <div className="auth-brand-name">EduDraft AI</div>
-              <div className="auth-brand-tag">AI-Powered. Teacher-Approved.</div>
+              <div className="auth-brand-tag">Hỗ trợ bởi AI. Giáo viên kiểm duyệt.</div>
             </div>
           </div>
 
           <h1 className="auth-hero">
-            Empowering
+            Tiếp sức Giáo viên
             <br />
-            Teachers,
-            <br />
-            Inspiring Students
           </h1>
           <p className="auth-lead">
-            EduDraft AI helps educators save time, create engaging content, and focus on
-            what matters most—student success.
+            EduDraft AI giúp giáo viên tiết kiệm thời gian, tạo nội dung hấp dẫn và tập trung
+            vào điều quan trọng nhất — sự thành công của học sinh.
           </p>
 
           <div className="auth-features">
@@ -140,17 +137,17 @@ export default function Login() {
               <div className="auth-card-brand-name">EduDraft AI</div>
             </div>
 
-            <h2 className="auth-title">{isRegister ? "Create your account" : "Welcome back!"}</h2>
+            <h2 className="auth-title">{isRegister ? "Tạo tài khoản" : "Chào mừng trở lại!"}</h2>
             <p className="auth-sub">
-              {isRegister ? "Sign up to start drafting lessons." : "Sign in to continue to your account."}
+              {isRegister ? "Đăng ký để bắt đầu soạn bài." : "Đăng nhập để tiếp tục với tài khoản của bạn."}
             </p>
 
-            <div className="auth-switch" role="tablist" aria-label="Auth mode">
+            <div className="auth-switch" role="tablist" aria-label="Chế độ đăng nhập">
               <button type="button" className={!isRegister ? "active" : ""} onClick={() => switchMode("login")}>
-                Sign In
+                Đăng nhập
               </button>
               <button type="button" className={isRegister ? "active" : ""} onClick={() => switchMode("register")}>
-                Sign Up
+                Đăng ký
               </button>
             </div>
 
@@ -158,7 +155,7 @@ export default function Login() {
               {isRegister && (
                 <>
                   <label className="auth-label" htmlFor="displayName">
-                    Full name
+                    Họ và tên
                   </label>
                   <div className="auth-field">
                     <svg className="auth-field-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
@@ -171,14 +168,14 @@ export default function Login() {
                       type="text"
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
-                      placeholder="e.g. Ms. Mai"
+                      placeholder="VD: Cô Mai"
                       autoComplete="off"
                     />
                   </div>
                 </>
               )}
               <label className="auth-label" htmlFor="email">
-                Email address
+                Địa chỉ email
               </label>
               <div className="auth-field">
                 <svg className="auth-field-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
@@ -190,7 +187,7 @@ export default function Login() {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Enter your email"
+                  placeholder="Nhập email của bạn"
                   autoComplete="username"
                   required
                 />
@@ -198,11 +195,11 @@ export default function Login() {
 
               <div className="auth-row">
                 <label className="auth-label" htmlFor="password" style={{ marginBottom: 0 }}>
-                  Password
+                  Mật khẩu
                 </label>
                 {!isRegister && (
                   <a className="auth-link" href="#" onClick={(e) => e.preventDefault()}>
-                    Forgot password?
+                    Quên mật khẩu?
                   </a>
                 )}
               </div>
@@ -216,7 +213,7 @@ export default function Login() {
                   type={showPw ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
+                  placeholder="Nhập mật khẩu của bạn"
                   autoComplete={isRegister ? "new-password" : "current-password"}
                   minLength={isRegister ? 6 : undefined}
                   required
@@ -225,7 +222,7 @@ export default function Login() {
                   type="button"
                   className="auth-pw-toggle"
                   onClick={() => setShowPw((v) => !v)}
-                  aria-label={showPw ? "Hide password" : "Show password"}
+                  aria-label={showPw ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
                 >
                   {showPw ? (
                     <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
@@ -248,7 +245,7 @@ export default function Login() {
                   checked={remember}
                   onChange={(e) => setRemember(e.target.checked)}
                 />
-                Remember me
+                Ghi nhớ đăng nhập
               </label>
 
               {error && (
@@ -269,41 +266,16 @@ export default function Login() {
               <button className="auth-submit" type="submit" disabled={loading}>
                 {loading
                   ? isRegister
-                    ? "Signing up…"
-                    : "Signing in…"
+                    ? "Đang đăng ký…"
+                    : "Đang đăng nhập…"
                   : isRegister
-                    ? "Sign Up"
-                    : "Sign In"}
+                    ? "Đăng ký"
+                    : "Đăng nhập"}
               </button>
             </form>
 
-            <div className="auth-divider">
-              <span>or continue with</span>
-            </div>
-
-            <div className="auth-social">
-              <button type="button" className="auth-social-btn" onClick={(e) => e.preventDefault()}>
-                <svg width="20" height="20" viewBox="0 0 48 48">
-                  <path fill="#4285F4" d="M45.1 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h11.8c-.5 2.7-2 5-4.4 6.6v5.5h7.1c4.1-3.8 6.6-9.4 6.6-16.1z" />
-                  <path fill="#34A853" d="M24 46c5.9 0 10.9-2 14.5-5.4l-7.1-5.5c-2 1.3-4.5 2.1-7.4 2.1-5.7 0-10.5-3.8-12.2-9H4.5v5.7C8.1 41.1 15.5 46 24 46z" />
-                  <path fill="#FBBC05" d="M11.8 28.2c-.4-1.3-.7-2.7-.7-4.2s.2-2.9.7-4.2v-5.7H4.5C3 17.1 2 20.4 2 24s1 6.9 2.5 9.9l7.3-5.7z" />
-                  <path fill="#EA4335" d="M24 10.8c3.2 0 6.1 1.1 8.4 3.3l6.3-6.3C34.9 4.1 29.9 2 24 2 15.5 2 8.1 6.9 4.5 14.1l7.3 5.7c1.7-5.2 6.5-9 12.2-9z" />
-                </svg>
-                Continue with Google
-              </button>
-              <button type="button" className="auth-social-btn" onClick={(e) => e.preventDefault()}>
-                <svg width="18" height="18" viewBox="0 0 23 23">
-                  <path fill="#F25022" d="M1 1h10v10H1z" />
-                  <path fill="#7FBA00" d="M12 1h10v10H12z" />
-                  <path fill="#00A4EF" d="M1 12h10v10H1z" />
-                  <path fill="#FFB900" d="M12 12h10v10H12z" />
-                </svg>
-                Continue with Microsoft
-              </button>
-            </div>
-
             <p className="auth-signup">
-              {isRegister ? "Already have an account? " : "Don't have an account? "}
+              {isRegister ? "Đã có tài khoản? " : "Chưa có tài khoản? "}
               <a
                 className="auth-link"
                 href="#"
@@ -312,13 +284,13 @@ export default function Login() {
                   switchMode(isRegister ? "login" : "register");
                 }}
               >
-                {isRegister ? "Sign in" : "Sign up"}
+                {isRegister ? "Đăng nhập" : "Đăng ký"}
               </a>
             </p>
 
             {!isRegister && (
               <p className="auth-demo">
-                Demo account: <b>demo@edudraft.ai</b> / <b>demo123</b>
+                Tài khoản dùng thử: <b>demo@edudraft.ai</b> / <b>demo123</b>
               </p>
             )}
           </div>
@@ -332,14 +304,14 @@ export default function Login() {
             <path d="M12 3 L20 6 V11 C20 16 16.5 19.5 12 21 C7.5 19.5 4 16 4 11 V6 Z" />
             <path d="M9 12 l2 2 l4 -4" />
           </svg>
-          We respect your privacy. Your data is secure with us.
+          Chúng tôi tôn trọng quyền riêng tư của bạn. Dữ liệu của bạn được bảo mật an toàn.
         </div>
         <div className="auth-footer-right">
-          <a href="#" onClick={(e) => e.preventDefault()}>Privacy Policy</a>
+          <a href="#" onClick={(e) => e.preventDefault()}>Chính sách bảo mật</a>
           <span className="sep">|</span>
-          <a href="#" onClick={(e) => e.preventDefault()}>Terms of Service</a>
+          <a href="#" onClick={(e) => e.preventDefault()}>Điều khoản dịch vụ</a>
           <span className="sep">|</span>
-          <a href="#" onClick={(e) => e.preventDefault()}>Contact Us</a>
+          <a href="#" onClick={(e) => e.preventDefault()}>Liên hệ</a>
         </div>
       </footer>
     </div>
