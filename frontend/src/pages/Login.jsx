@@ -73,17 +73,36 @@ export default function Login() {
     e.preventDefault();
     setError("");
     setSuccess("");
+
+    const trimmedEmail = email.trim();
+    if (isRegister && !displayName.trim()) {
+      setError("Vui lòng nhập họ và tên.");
+      return;
+    }
+    if (!trimmedEmail) {
+      setError("Vui lòng nhập địa chỉ email.");
+      return;
+    }
+    if (!password) {
+      setError("Vui lòng nhập mật khẩu.");
+      return;
+    }
+    if (isRegister && password.length < 6) {
+      setError("Mật khẩu phải có ít nhất 6 ký tự.");
+      return;
+    }
+
     setLoading(true);
     try {
       if (isRegister) {
-        await register(email, password, displayName);
+        await register(trimmedEmail, password, displayName.trim());
         setMode("login");
         setDisplayName("");
         setPassword("");
         setShowPw(false);
         setSuccess("Tạo tài khoản thành công. Vui lòng đăng nhập.");
       } else {
-        await login(email, password);
+        await login(trimmedEmail, password);
         navigate("/");
       }
     } catch (err) {
