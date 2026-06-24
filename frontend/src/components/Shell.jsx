@@ -68,7 +68,7 @@ export default function Shell({ children }) {
               <path d="M10 20v10l14 7 14-7V20L24 27 10 20Z" fill="#dbeafe" />
             </svg>
           </span>
-          <span className="sb-brand-name">eduDraft <small>AI</small></span>
+          <span className="sb-brand-name">EduDraft <small>AI</small></span>
         </Link>
 
         <nav className="sb-nav" aria-label="Primary">
