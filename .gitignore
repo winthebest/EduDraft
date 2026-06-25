@@ -32,8 +32,9 @@ env/
 .DS_Store
 Thumbs.db
 
-# Data (never commit large data)
-data/
+# Data (never commit large data) — chỉ thư mục data/ ở gốc repo (SQLite db),
+# KHÔNG bắt frontend/src/data/ (source thật cần commit)
+/data/
 *.db
 *.sqlite3
 
