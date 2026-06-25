@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import Icon from "../components/Icon.jsx";
+import LessonCombobox from "../components/LessonCombobox.jsx";
+import { getLessonOptions } from "../data/lessonCatalog.js";
 
 // Admin (xem panel debug OCR) xác định theo email allowlist — cấu hình qua
 // VITE_ADMIN_EMAILS (phân tách bằng dấu phẩy); mặc định tài khoản demo.
@@ -26,7 +28,7 @@ export default function LessonForm() {
   const [f, setF] = useState({
     title: "",
     grade_level: 10,
-    textbook_series: "KNTT",
+    textbook_series: "CanhDieu",
     num_periods: 1,
     template_id: "cv5512",
     lesson_type: "ly_thuyet",
@@ -35,6 +37,9 @@ export default function LessonForm() {
   });
 
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+
+  // Gợi ý tên bài theo bộ sách + khối (vd: Hóa 10 Cánh Diều). Rỗng -> nhập tay.
+  const lessonOptions = getLessonOptions(f.textbook_series, f.grade_level);
 
   // FR-16: nạp danh sách khung giáo án (mặc định CV 5512).
   useEffect(() => {
@@ -124,7 +129,9 @@ export default function LessonForm() {
           content: f.source_text,
         });
       }
-      navigate(`/projects/${project.id}?generate=1`);
+      // Vào thẳng Editor để giáo viên CHỌN: tạo khung theo flow từng bước (có
+      // duyệt giữa chừng) hoặc "Sinh nhanh toàn bộ". KHÔNG tự sinh one-shot.
+      navigate(`/projects/${project.id}`);
     } catch (err) {
       setError(err.message);
       setSaving(false);
@@ -157,12 +164,22 @@ export default function LessonForm() {
 
           <div className="field">
             <label htmlFor="title">Tên bài *</label>
-            <input
-              id="title"
-              value={f.title}
-              onChange={set("title")}
-              placeholder="VD: Phản ứng hóa học"
-            />
+            {lessonOptions.length > 0 ? (
+              <LessonCombobox
+                id="title"
+                value={f.title}
+                onChange={(v) => setF((prev) => ({ ...prev, title: v }))}
+                options={lessonOptions}
+                placeholder="Chọn bài trong danh sách hoặc gõ tên bài"
+              />
+            ) : (
+              <input
+                id="title"
+                value={f.title}
+                onChange={set("title")}
+                placeholder="VD: Phản ứng hóa học"
+              />
+            )}
           </div>
 
           <div className="row">
@@ -344,12 +361,8 @@ export default function LessonForm() {
             onClick={createProject}
             disabled={saving || extracting}
           >
-            {saving ? <Icon name="clock" className="spin" /> : <Icon name="sparkles" />}
-            {saving
-              ? "Đang tạo…"
-              : f.source_text.trim()
-                ? "Tạo & sinh nháp"
-                : "Tạo bài & sinh nháp"}
+            {saving ? <Icon name="clock" className="spin" /> : <Icon name="arrowRight" />}
+            {saving ? "Đang tạo…" : "Tạo bài & bắt đầu soạn"}
           </button>
         </div>
       </form>

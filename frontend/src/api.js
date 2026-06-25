@@ -105,6 +105,12 @@ export const api = {
       method: "POST",
       body: { instruction },
     }),
+  // Flow Bước 7: GV sửa TAY nội dung 1 học liệu (bản HS + bản GV).
+  updateMaterial: (id, materialId, views) =>
+    request(`/api/v1/projects/${id}/materials/${materialId}`, {
+      method: "PUT",
+      body: views,
+    }),
   // Flow Bước 8: đồng bộ học liệu đã duyệt vào giáo án (mục II + III + phụ lục).
   syncGiaoAn: (id) => request(`/api/v1/projects/${id}/sync`, { method: "POST" }),
   // Flow Bước 9: kiểm tra trước xuất (thời lượng + cảnh báo mạng).
@@ -115,6 +121,9 @@ export const api = {
   // Sinh phiếu học tập cho 1 hoạt động (từ editor).
   generatePhieu: (id, payload) =>
     request(`/api/v1/projects/${id}/generate-phieu`, { method: "POST", body: payload }),
+  // Sinh phân cấp 3 mức bài tập cho hoạt động Luyện tập (từ editor).
+  generatePhanCap: (id, payload) =>
+    request(`/api/v1/projects/${id}/generate-phan-cap`, { method: "POST", body: payload }),
   getDraft: (id) => request(`/api/v1/projects/${id}/draft`),
   updateDraft: (id, payload) =>
     request(`/api/v1/projects/${id}/draft`, { method: "PUT", body: payload }),
