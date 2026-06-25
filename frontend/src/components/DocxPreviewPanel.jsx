@@ -424,9 +424,17 @@ const STAGE_PREVIEW_NOTE = {
   exported: "trọn bộ giáo án",
 };
 
+// Các bước đã CÓ học liệu -> mới hiện 2 tab "Bản học sinh / Bản giáo viên".
+// Các bước khung (info..configured) chưa sinh học liệu nên chỉ còn tab "Giáo án".
+const MATERIAL_STAGES = new Set(["generated", "synced", "checked", "exported"]);
+
 export default function DocxPreviewPanel({ project, draft, checklist, materials, flash, stage, onClose }) {
   const [kind, setKind] = useState("giao_an");
   const show = sectionsFor(stage);
+  const showViews = MATERIAL_STAGES.has(stage);
+  // Nếu tab HS/GV bị ẩn (bước khung) thì luôn coi như đang ở tab Giáo án.
+  const activeKind = showViews ? kind : "giao_an";
+  const tabs = showViews ? KINDS : KINDS.filter((k) => k.key === "giao_an");
   // Khối đang được sửa -> highlight nhấp nháy. Giữ ~1.3s sau lần gõ cuối rồi tắt.
   const [flashKey, setFlashKey] = useState("");
   const scrollRef = useRef(null);
@@ -454,20 +462,22 @@ export default function DocxPreviewPanel({ project, draft, checklist, materials,
         </button>
       </div>
 
-      <div className="preview-tabs" role="tablist">
-        {KINDS.map((k) => (
-          <button
-            key={k.key}
-            type="button"
-            role="tab"
-            aria-selected={kind === k.key}
-            className={`preview-tab${kind === k.key ? " active" : ""}`}
-            onClick={() => setKind(k.key)}
-          >
-            {k.label}
-          </button>
-        ))}
-      </div>
+      {tabs.length > 1 ? (
+        <div className="preview-tabs" role="tablist">
+          {tabs.map((k) => (
+            <button
+              key={k.key}
+              type="button"
+              role="tab"
+              aria-selected={activeKind === k.key}
+              className={`preview-tab${activeKind === k.key ? " active" : ""}`}
+              onClick={() => setKind(k.key)}
+            >
+              {k.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       <p className="muted small preview-msg">
         <Icon name="info" /> Mô phỏng bản in (A4, Times New Roman). Đang xem{" "}
@@ -477,9 +487,9 @@ export default function DocxPreviewPanel({ project, draft, checklist, materials,
 
       <div className="preview-scroll" ref={scrollRef}>
         <div className="gv-page">
-          {kind === "giao_an" ? (
+          {activeKind === "giao_an" ? (
             <GiaoAnDoc project={project} draft={draft} checklist={checklist} materials={materials} flashKey={flashKey} show={show} />
-          ) : kind === "student" ? (
+          ) : activeKind === "student" ? (
             <MaterialsDoc
               project={project}
               draft={draft}
