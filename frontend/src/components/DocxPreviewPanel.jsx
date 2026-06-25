@@ -134,8 +134,29 @@ function Sec({ id, flashKey, children }) {
   );
 }
 
+// Khối preview hiển thị theo bước flow — "ở bước nào hiện phần của bước đó thôi".
+// id khối: overview / objectives / materials / procedure / differentiation /
+// appendix2 (quiz, đáp án, slide, BTVN) / appendix (học liệu đã sinh) / checklist.
+const ALL_SECTIONS = [
+  "overview", "objectives", "materials", "procedure",
+  "differentiation", "appendix2", "appendix", "checklist",
+];
+const KHUNG = ["overview", "objectives", "materials", "procedure"];
+const SECTIONS_BY_STAGE = {
+  info: KHUNG,
+  skeleton: KHUNG,
+  proposed: KHUNG,
+  configured: KHUNG,
+  generated: ["appendix"], // chỉ học liệu vừa sinh
+  synced: ["overview", "objectives", "materials", "procedure", "differentiation", "appendix2", "appendix"],
+  checked: ALL_SECTIONS,
+  exported: ALL_SECTIONS,
+};
+const sectionsFor = (stage) => new Set(SECTIONS_BY_STAGE[stage] || ALL_SECTIONS);
+
 // ===== Bản in GIÁO ÁN đầy đủ (mirror build_docx) =====
-function GiaoAnDoc({ project, draft, checklist, materials, flashKey }) {
+function GiaoAnDoc({ project, draft, checklist, materials, flashKey, show }) {
+  const showSec = show || new Set(ALL_SECTIONS);
   const d = draft || {};
   const objs = objectivesDict(d.objectives);
   const gens = genMaterials(d, materials);
@@ -170,12 +191,13 @@ function GiaoAnDoc({ project, draft, checklist, materials, flashKey }) {
         trước khi sử dụng.
       </p>
 
-      {d.lesson_overview ? (
+      {showSec.has("overview") && d.lesson_overview ? (
         <Sec id="lesson_overview" flashKey={flashKey}>
           <p className="gv-p gv-italic">{d.lesson_overview}</p>
         </Sec>
       ) : null}
 
+      {showSec.has("objectives") ? (
       <Sec id="objectives" flashKey={flashKey}>
         <h2 className="gv-h1">I. MỤC TIÊU</h2>
         {[
@@ -189,12 +211,16 @@ function GiaoAnDoc({ project, draft, checklist, materials, flashKey }) {
           </div>
         ))}
       </Sec>
+      ) : null}
 
+      {showSec.has("materials") ? (
       <Sec id="materials" flashKey={flashKey}>
         <h2 className="gv-h1">II. THIẾT BỊ DẠY HỌC VÀ HỌC LIỆU</h2>
         {d.materials?.length ? <Bullets items={d.materials} /> : null}
       </Sec>
+      ) : null}
 
+      {showSec.has("procedure") ? (
       <Sec id="procedure" flashKey={flashKey}>
       <h2 className="gv-h1">III. TIẾN TRÌNH DẠY HỌC</h2>
       {(d.procedure || []).map((step, idx) => {
@@ -250,8 +276,10 @@ function GiaoAnDoc({ project, draft, checklist, materials, flashKey }) {
         );
       })}
       </Sec>
+      ) : null}
 
       {(() => {
+        if (!showSec.has("differentiation")) return null;
         const diff = d.differentiation || {};
         if (!(diff.basic || diff.standard || diff.advanced)) return null;
         return (
@@ -264,7 +292,7 @@ function GiaoAnDoc({ project, draft, checklist, materials, flashKey }) {
         );
       })()}
 
-      {hasAppendix2 ? (
+      {showSec.has("appendix2") && hasAppendix2 ? (
         <>
           <h2 className="gv-h1">PHỤ LỤC — HỌC LIỆU & ĐÁNH GIÁ</h2>
           {d.quiz?.length ? (
@@ -303,7 +331,7 @@ function GiaoAnDoc({ project, draft, checklist, materials, flashKey }) {
         </>
       ) : null}
 
-      {appendix.length ? (
+      {showSec.has("appendix") && appendix.length ? (
         <>
           <h2 className="gv-h1">PHỤ LỤC — HỌC LIỆU</h2>
           {appendix.map((m, i) => (
@@ -328,7 +356,7 @@ function GiaoAnDoc({ project, draft, checklist, materials, flashKey }) {
         </>
       ) : null}
 
-      {checklist?.length ? (
+      {showSec.has("checklist") && checklist?.length ? (
         <>
           <h2 className="gv-h1">BẢNG KIỂM CHẤT LƯỢNG (EduDraft)</h2>
           <table className="gv-table">
@@ -384,8 +412,21 @@ function MaterialsDoc({ project, draft, materials, viewKey, title }) {
   );
 }
 
-export default function DocxPreviewPanel({ project, draft, checklist, materials, flash, onClose }) {
+// Nhãn phần đang xem trước theo bước (để GV hiểu vì sao preview chỉ hiện một phần).
+const STAGE_PREVIEW_NOTE = {
+  info: "khung giáo án",
+  skeleton: "khung giáo án (mục tiêu + tiến trình)",
+  proposed: "khung giáo án (mục tiêu + tiến trình)",
+  configured: "khung giáo án (mục tiêu + tiến trình)",
+  generated: "học liệu vừa sinh",
+  synced: "giáo án đã đồng bộ học liệu",
+  checked: "giáo án đầy đủ + bảng kiểm",
+  exported: "trọn bộ giáo án",
+};
+
+export default function DocxPreviewPanel({ project, draft, checklist, materials, flash, stage, onClose }) {
   const [kind, setKind] = useState("giao_an");
+  const show = sectionsFor(stage);
   // Khối đang được sửa -> highlight nhấp nháy. Giữ ~1.3s sau lần gõ cuối rồi tắt.
   const [flashKey, setFlashKey] = useState("");
   const scrollRef = useRef(null);
@@ -429,14 +470,15 @@ export default function DocxPreviewPanel({ project, draft, checklist, materials,
       </div>
 
       <p className="muted small preview-msg">
-        <Icon name="info" /> Mô phỏng bản in (A4, Times New Roman). Cập nhật tức thì theo nội dung
-        bạn đang sửa — file xuất ra dùng đúng khung CV 5512 này.
+        <Icon name="info" /> Mô phỏng bản in (A4, Times New Roman). Đang xem{" "}
+        <b>{STAGE_PREVIEW_NOTE[stage] || "trọn bộ giáo án"}</b> của bước hiện tại — file xuất ra
+        dùng đúng khung CV 5512 này.
       </p>
 
       <div className="preview-scroll" ref={scrollRef}>
         <div className="gv-page">
           {kind === "giao_an" ? (
-            <GiaoAnDoc project={project} draft={draft} checklist={checklist} materials={materials} flashKey={flashKey} />
+            <GiaoAnDoc project={project} draft={draft} checklist={checklist} materials={materials} flashKey={flashKey} show={show} />
           ) : kind === "student" ? (
             <MaterialsDoc
               project={project}

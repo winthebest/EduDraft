@@ -1096,6 +1096,7 @@ export default function Editor() {
             checklist={checklist}
             materials={materials}
             flash={lastEdited}
+            stage={stage}
             onClose={() => setPreviewOpen(false)}
           />
         )}
