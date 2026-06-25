@@ -36,12 +36,13 @@ def _split_durations(total: int, n: int) -> list[int]:
 
 
 def _has_experiment(ctx: dict[str, Any]) -> bool:
+    # `or ""` chứ không phải .get(k, "") vì key có thể tồn tại với giá trị None.
     text = " ".join(
         [
-            ctx.get("lesson_type", ""),
-            ctx.get("unit_topic", ""),
-            " ".join(ctx.get("key_concepts", [])),
-            " ".join(ctx.get("objectives", [])),
+            ctx.get("lesson_type") or "",
+            ctx.get("unit_topic") or "",
+            " ".join(ctx.get("key_concepts") or []),
+            " ".join(ctx.get("objectives") or []),
         ]
     ).lower()
     keywords = ("thí nghiệm", "thuc_hanh", "thực hành", "phản ứng", "hóa chất", "quan sát")
@@ -90,6 +91,12 @@ def mock_core(
                 f"Trình bày khái niệm trọng tâm của {topic}.",
                 f"Hoàn thành bài tập vận dụng liên quan đến {topic}.",
             ]
+        if "luyện tập" in low:
+            step["phan_cap"] = {
+                "ho_tro": f"Câu hỏi cơ bản về {topic}, có gợi ý từ khóa hoặc bảng điền khuyết theo mẫu.",
+                "dat_yeu_cau": f"Bài tập chuẩn về {topic} mà phần lớn học sinh cần hoàn thành.",
+                "mo_rong": f"Yêu cầu giải thích sâu, liên hệ thực tế hoặc xử lý tình huống mới liên quan {topic}.",
+            }
         procedure.append(step)
     objectives = {
         "kien_thuc": list(objectives_input),
