@@ -1885,9 +1885,11 @@ function ProcedureEditor({ value, onChange, onGenPhieu, phieuBusy, onGenPhanCap,
             <input className="proc-phase" value={s.phase || ""} placeholder="Tên hoạt động" onChange={(e) => update(i, "phase", e.target.value)} />
             <input className="proc-dur" type="number" value={s.duration_minutes || 0} onChange={(e) => update(i, "duration_minutes", Number(e.target.value))} aria-label="Số phút" />
             <span className="proc-unit">phút</span>
-            <button type="button" className="btn btn-sm btn-danger" onClick={() => remove(i)} aria-label="Xóa hoạt động">
-              <Icon name="trash" />
-            </button>
+            {!isFlow && (
+              <button type="button" className="btn btn-sm btn-danger" onClick={() => remove(i)} aria-label="Xóa hoạt động">
+                <Icon name="trash" />
+              </button>
+            )}
           </div>
           {PROC_PARTS.map(([k, label]) => (
             <div key={k} className="proc-field">
@@ -1951,9 +1953,16 @@ function ProcedureEditor({ value, onChange, onGenPhieu, phieuBusy, onGenPhanCap,
           )}
         </div>
       ))}
-      <button type="button" className="btn btn-sm" onClick={add}>
-        <Icon name="plus" /> Thêm hoạt động
-      </button>
+      {isFlow ? (
+        <p className="muted small">
+          Cấu trúc hoạt động được giữ cố định theo <b>Khung</b> đã sinh, để không gãy liên kết
+          với Phụ lục học liệu. Bạn vẫn sửa được nội dung từng hoạt động.
+        </p>
+      ) : (
+        <button type="button" className="btn btn-sm" onClick={add}>
+          <Icon name="plus" /> Thêm hoạt động
+        </button>
+      )}
     </div>
   );
 }
