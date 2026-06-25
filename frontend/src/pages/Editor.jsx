@@ -647,6 +647,10 @@ export default function Editor() {
   );
   const approvedCount = materials.filter((m) => m.approved).length;
   const hasProposals = Object.keys(proposals || {}).length > 0;
+  // Luồng Flow quản lý phiếu học tập như HỌC LIỆU (ra Phụ lục) -> ẩn ô phiếu inline rỗng
+  // ở mục III cho đỡ rối/tránh trùng. Luồng "Sinh nhanh" (one-shot) không có học liệu/đề
+  // xuất nên vẫn giữ ô phiếu inline như cũ.
+  const isFlowDraft = hasProposals || materials.length > 0;
   const barToggle = (
     <button type="button" className="btn btn-sm preview-toggle active" onClick={() => setPreviewOpen(false)}>
       <Icon name="eye" /> Ẩn xem trước
@@ -943,7 +947,7 @@ export default function Editor() {
 
             <EditorSection num="III" title="Tiến trình dạy học" hint="Các hoạt động và thời lượng (mục tiêu · nội dung · sản phẩm · tổ chức).">
               <Field icon="clock" label="Tiến trình (45 phút)" {...fp("procedure")}>
-                <ProcedureEditor value={draft.procedure || []} onChange={(v) => setField("procedure", v)} onGenPhieu={genPhieu} phieuBusy={phieuBusy} onGenPhanCap={genPhanCap} phanCapBusy={phanCapBusy} />
+                <ProcedureEditor value={draft.procedure || []} onChange={(v) => setField("procedure", v)} onGenPhieu={genPhieu} phieuBusy={phieuBusy} onGenPhanCap={genPhanCap} phanCapBusy={phanCapBusy} isFlow={isFlowDraft} />
               </Field>
             </EditorSection>
 
@@ -1861,7 +1865,7 @@ const PHAN_CAP_PARTS = [
   ["mo_rong", "Mức mở rộng/thử thách", "Giải thích sâu, liên hệ hoặc xử lý tình huống mới."],
 ];
 
-function ProcedureEditor({ value, onChange, onGenPhieu, phieuBusy, onGenPhanCap, phanCapBusy }) {
+function ProcedureEditor({ value, onChange, onGenPhieu, phieuBusy, onGenPhanCap, phanCapBusy, isFlow }) {
   const update = (i, k, v) => {
     const next = value.map((s, idx) => (idx === i ? { ...s, [k]: v } : s));
     onChange(next);
@@ -1896,7 +1900,7 @@ function ProcedureEditor({ value, onChange, onGenPhieu, phieuBusy, onGenPhanCap,
               />
             </div>
           ))}
-          {!isWarmupPhase(s.phase) && (
+          {!isWarmupPhase(s.phase) && (!isFlow || s.phieu_hoc_tap?.length > 0) && (
             <div className="proc-field">
               <label className="small">Phiếu học tập (mỗi dòng 1 câu/nhiệm vụ)</label>
               <textarea
