@@ -48,15 +48,26 @@ def _migrate_lesson_project_schema(bind=engine) -> None:
         "lesson_name": "VARCHAR(500) DEFAULT ''",
         "num_periods": "INTEGER DEFAULT 1",
         "template_id": "VARCHAR(50) DEFAULT 'cv5512'",
+        "stage": "VARCHAR(20) DEFAULT 'info'",
     }
 
     missing = [(name, ddl) for name, ddl in additions.items() if name not in existing]
+    stage_added = "stage" in {name for name, _ in missing}
     if not missing:
         return
 
     with bind.begin() as conn:
         for name, ddl in missing:
             conn.execute(text(f"ALTER TABLE lesson_projects ADD COLUMN {name} {ddl}"))
+        # Project cũ đã có draft -> coi như đã đi hết flow one-shot: seed stage=synced để
+        # mở được ngay ở flow mới (không kẹt ở 'info'). Project chưa có draft giữ 'info'.
+        if stage_added and inspector.has_table("drafts"):
+            conn.execute(
+                text(
+                    "UPDATE lesson_projects SET stage = 'synced' "
+                    "WHERE id IN (SELECT project_id FROM drafts)"
+                )
+            )
 
 
 def _migrate_document_schema(bind=engine) -> None:

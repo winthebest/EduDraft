@@ -7,7 +7,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 # --------------------------------------------------------------------------- #
 # Auth
@@ -42,6 +42,14 @@ class AuthResponse(BaseModel):
 LessonType = Literal["ly_thuyet", "luyen_tap", "thuc_hanh", "on_tap"]
 StudentLevel = Literal["basic", "mixed", "advanced"]
 ProjectStatus = Literal["draft", "reviewed", "exported"]
+# Vị trí trong flow tạo giáo án theo giai đoạn (FLOW_TAO_GIAO_AN_PLAN.md §2).
+Stage = Literal[
+    "info", "skeleton", "proposed", "configured", "generated", "synced", "checked", "exported"
+]
+# Thứ tự các stage — dùng để validate chuyển stage (chỉ tiến 1 bước, cho phép lùi).
+STAGE_ORDER: tuple[str, ...] = (
+    "info", "skeleton", "proposed", "configured", "generated", "synced", "checked", "exported"
+)
 # FR-01: bộ sách giáo khoa — Kết nối tri thức / Chân trời sáng tạo / Cánh diều
 TextbookSeries = Literal["KNTT", "CTST", "CanhDieu"]
 
@@ -126,6 +134,7 @@ class ProjectOut(BaseModel):
     safety_constraints: str
     output_options: list[str]
     status: str
+    stage: str = "info"
     has_draft: bool = False
     created_at: datetime
     updated_at: datetime
@@ -194,15 +203,6 @@ class PdfExtractOut(BaseModel):
     used_ocr: bool = False
 
 
-class ClassifyOut(BaseModel):
-    """FR-18 — đề xuất loại bài (giáo viên xác nhận trước khi generate)."""
-
-    lesson_type: Literal["ly_thuyet", "thuc_hanh"]
-    confidence: float
-    reason: str
-    used_mock: bool
-
-
 class SourceChunk(BaseModel):
     doc_id: int | None = None
     filename: str = ""
@@ -216,6 +216,16 @@ class SourceChunk(BaseModel):
 # --------------------------------------------------------------------------- #
 
 
+class PracticeLevels(BaseModel):
+    """Phân cấp bài tập 3 mức cho hoạt động Luyện tập (phân hóa theo trình độ HS)."""
+
+    model_config = ConfigDict(extra="allow")
+
+    ho_tro: str = ""        # Mức hỗ trợ: câu hỏi cơ bản, có gợi ý, bảng điền khuyết, ví dụ mẫu
+    dat_yeu_cau: str = ""   # Mức đạt yêu cầu: bài tập chuẩn phần lớn HS cần hoàn thành
+    mo_rong: str = ""       # Mức mở rộng/thử thách: giải thích sâu, liên hệ, xử lý tình huống mới
+
+
 class ProcedureStep(BaseModel):
     """1 hoạt động theo CV 5512: giữ phase + thời lượng, kèm 4 mục a/b/c/d.
 
@@ -226,12 +236,21 @@ class ProcedureStep(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     phase: str = ""
+    phase_id: str = ""           # id ổn định để proposals/selections/materials khớp HĐ
     duration_minutes: int = 0
     muc_tieu: str = ""            # a) Mục tiêu
     noi_dung: str = ""           # b) Nội dung
     san_pham: str = ""           # c) Sản phẩm
     to_chuc_thuc_hien: str = ""  # d) Tổ chức thực hiện
     phieu_hoc_tap: list[str] = Field(default_factory=list)  # Phiếu học tập của HĐ (nếu có)
+    # Phân cấp 3 mức cho hoạt động Luyện tập (rỗng ở hoạt động khác).
+    phan_cap: PracticeLevels = Field(default_factory=PracticeLevels)
+
+    @field_validator("phan_cap", mode="before")
+    @classmethod
+    def _coerce_phan_cap(cls, v: Any) -> Any:
+        """LLM hay trả phan_cap='' (chuỗi rỗng) cho HĐ không có phân cấp -> coi như rỗng."""
+        return v if isinstance(v, dict) else {}
 
 
 class LessonObjectives(BaseModel):
@@ -294,6 +313,7 @@ class LessonDraft(BaseModel):
     slide_outline: list[str] = Field(default_factory=list)
     homework: str = ""
     differentiation: Differentiation = Field(default_factory=Differentiation)
+    appendix: list[str] = Field(default_factory=list)  # Phụ lục (ghép ở Bước 8 đồng bộ)
 
 
 # --------------------------------------------------------------------------- #
@@ -327,12 +347,126 @@ class GenerateResponse(BaseModel):
     elapsed_seconds: float = 0.0
 
 
+class SkeletonResponse(BaseModel):
+    """Bước 2 — chỉ khung giáo án (mục tiêu + thiết bị dự kiến + tiến trình), chưa học liệu."""
+
+    project_id: int
+    draft: LessonDraft
+    stage: str = "skeleton"
+    used_mock: bool = False
+    elapsed_seconds: float = 0.0
+
+
+class ProposalItem(BaseModel):
+    """Bước 3 — 1 đề xuất loại học liệu cho 1 hoạt động (chưa nội dung)."""
+
+    model_config = ConfigDict(extra="allow")
+
+    id: str
+    type: str
+    label: str
+    purpose: str = ""
+    duration_minutes: int = 0
+
+
+class ProposeMaterialsResponse(BaseModel):
+    project_id: int
+    # map phase_id -> danh sách đề xuất
+    proposals: dict[str, list[ProposalItem]] = Field(default_factory=dict)
+    stage: str = "proposed"
+    used_mock: bool = False
+
+
+class SelectionsUpdate(BaseModel):
+    """Bước 4 — GV chọn nhanh học liệu. selections: {phase_id: {proposal_id: {selected: bool,
+    config?: {...}}}}. ``stage`` cho phép vừa lưu lựa chọn vừa tiến sang configured."""
+
+    selections: dict[str, Any] = Field(default_factory=dict)
+    stage: Stage | None = None
+
+
+class SelectionsResponse(BaseModel):
+    project_id: int
+    selections: dict[str, Any] = Field(default_factory=dict)
+    stage: str
+
+
+class GeneratedMaterial(BaseModel):
+    """Bước 6 — 1 học liệu đã sinh (bản học sinh + bản giáo viên)."""
+
+    model_config = ConfigDict(extra="allow")
+
+    id: str
+    phase_id: str = ""
+    type: str = ""
+    title: str = ""
+    student_view: dict[str, Any] = Field(default_factory=dict)
+    teacher_view: dict[str, Any] = Field(default_factory=dict)
+    approved: bool = False
+
+
+class GenerateMaterialsResponse(BaseModel):
+    project_id: int
+    materials: list[GeneratedMaterial] = Field(default_factory=list)
+    stage: str = "generated"
+    used_mock: bool = False
+
+
+class ApproveMaterialRequest(BaseModel):
+    """Bước 7 — GV duyệt / bỏ duyệt 1 học liệu."""
+
+    approved: bool = True
+
+
+class RegenerateMaterialRequest(BaseModel):
+    """Bước 7 — sinh lại 1 học liệu, kèm yêu cầu chỉnh sửa của GV (vd 'làm dễ hơn')."""
+
+    instruction: str = Field("", max_length=500)
+
+
+class UpdateMaterialRequest(BaseModel):
+    """Bước 7 — GV sửa TAY nội dung 1 học liệu (bản HS + bản GV) ngay trên màn duyệt."""
+
+    student_view: dict[str, Any] = Field(default_factory=dict)
+    teacher_view: dict[str, Any] = Field(default_factory=dict)
+
+
+class MaterialResponse(BaseModel):
+    material: GeneratedMaterial
+    used_mock: bool = False
+
+
+class SyncResponse(BaseModel):
+    """Bước 8 — giáo án sau khi đồng bộ học liệu (mục II + mục III + phụ lục)."""
+
+    project_id: int
+    draft: LessonDraft
+    stage: str = "synced"
+    appendix: list[str] = Field(default_factory=list)
+
+
+class PrecheckWarning(BaseModel):
+    message: str
+    suggestion: str = ""
+
+
+class PrecheckResponse(BaseModel):
+    """Bước 9 — kết quả kiểm tra trước khi xuất (thời lượng + cảnh báo mạng)."""
+
+    project_id: int
+    total_minutes: int = 0
+    target_minutes: int = 0
+    warnings: list[PrecheckWarning] = Field(default_factory=list)
+    stage: str = "checked"
+
+
 class DraftOut(BaseModel):
     project_id: int
     draft: LessonDraft
     checklist: list[ChecklistItem]
     source_chunks: list[SourceChunk]
     status: str
+    stage: str = "info"
 
 
 class DraftUpdate(BaseModel):
@@ -341,6 +475,8 @@ class DraftUpdate(BaseModel):
     draft: dict[str, Any] = Field(default_factory=dict)
     recompute_checklist: bool = True
     status: ProjectStatus | None = None
+    # Cho phép vừa lưu chỉnh sửa khung vừa chuyển stage (vd "Duyệt khung": skeleton->proposed).
+    stage: Stage | None = None
 
 
 class RegenerateFieldRequest(BaseModel):
@@ -368,4 +504,11 @@ class GeneratePhieuRequest(BaseModel):
 
 class GeneratePhieuResponse(BaseModel):
     items: list[str] = Field(default_factory=list)
+    used_mock: bool = False
+
+
+class GeneratePhanCapResponse(BaseModel):
+    """Phân cấp 3 mức bài tập của hoạt động Luyện tập (sinh từ editor)."""
+
+    phan_cap: PracticeLevels = Field(default_factory=PracticeLevels)
     used_mock: bool = False

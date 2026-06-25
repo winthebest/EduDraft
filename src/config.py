@@ -56,12 +56,40 @@ class Settings(BaseSettings):
     # nhanh/rẻ (vd gemini-2.5-flash) để giảm độ trễ. Trống -> dùng generator_model.
     materials_model: str = ""
     quiz_model: str = ""
+
+    # Sinh ẢNH minh họa cho học liệu loại "image" (DashScope Tongyi Wanxiang / qwen-image).
+    # Endpoint NATIVE (khác /compatible-mode chat) — đồng bộ, trả URL ảnh. Để trống image_api_url
+    # -> tắt sinh ảnh (học liệu ảnh chỉ còn mô tả chữ). Dùng chung OPENAI_API_KEY.
+    image_model: str = "qwen-image-2.0"
+    image_api_url: str = (
+        "https://dashscope-intl.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation"
+    )
+    image_size: str = "1024*1024"
+    image_timeout_seconds: int = 60
     llm_temperature: float = Field(default=0.4, ge=0.0, le=2.0)
     # Core (Call 1) sinh giáo án dài (~8k ký tự) có thể mất 40-60s với model pro -> để
     # 60s dễ timeout giữa chừng rồi retry (tốn gấp đôi). Nới 120s cho an toàn.
     llm_timeout_seconds: int = 120
     # Số lần tối đa graph regenerate khi checklist còn fail sửa được
     max_regenerate: int = 2
+
+    # Rate limit GLOBAL (per-process) cho lời gọi LLM — chống 429 khi NHIỀU user dùng CHUNG
+    # quota (free tier). 0 = TẮT (mặc định, không đổi hành vi 1 người). Khi deploy multi-user
+    # đặt trong .env, vd LLM_MAX_RPM=8, LLM_MAX_CONCURRENCY=2.
+    #  - llm_max_rpm: trần request/phút -> giãn cách tối thiểu 60/rpm giây giữa các call.
+    #  - llm_max_concurrency: số call LLM in-flight tối đa cùng lúc.
+    llm_max_rpm: int = 0
+    llm_max_concurrency: int = 0
+
+    # --- Thử nghiệm provider/model khác (vd NVIDIA NIM / Qwen3.5) ---
+    # Mặc định TẮT để không đổi hành vi Gemini đang chạy; bật qua .env (vd .env.nvidia).
+    # Ép response_format=json_object cho call_json (đỡ lệ thuộc prompt khi model lạ).
+    llm_json_mode: bool = False
+    # Tắt "thinking/reasoning" của model bật-mặc-định (vd Qwen3.5 nhả <think> phá JSON).
+    llm_disable_thinking: bool = False
+    # Trần token output. 0 = không set (Gemini default lớn). MỘT SỐ endpoint (NVIDIA NIM)
+    # mặc định max_tokens rất thấp (~128) -> JSON bị cắt -> đặt rõ (vd 8192) cho Qwen.
+    llm_max_tokens: int = 0
 
     # Database
     database_url: str = "sqlite:///./data/edudraft.db"

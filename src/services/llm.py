@@ -75,6 +75,19 @@ def get_llm(temperature: float | None = None, model: str | None = None):
     }
     if s.openai_base_url.strip():
         kwargs["base_url"] = s.openai_base_url.strip()
+
+    # Tùy chọn opt-in cho model lạ (vd Qwen3.5 trên NVIDIA NIM).
+    if s.llm_max_tokens > 0:
+        kwargs["max_tokens"] = s.llm_max_tokens  # NIM mặc định ~128 -> JSON bị cắt
+    if s.llm_json_mode:
+        kwargs["model_kwargs"] = {"response_format": {"type": "json_object"}}
+    if s.llm_disable_thinking:
+        # extra_body là tham số top-level của ChatOpenAI; chat_template_kwargs đẩy vào
+        # template chat của NIM/SGLang. Gửi cả 2 tên khóa phổ biến (thinking /
+        # enable_thinking) — khóa thừa không dùng tới được bỏ qua.
+        kwargs["extra_body"] = {
+            "chat_template_kwargs": {"thinking": False, "enable_thinking": False}
+        }
     return ChatOpenAI(**kwargs)
 
 
@@ -164,7 +177,10 @@ def call_json(
     for attempt in range(max_retries + 1):
         start = time.perf_counter()
         try:
-            resp = llm.invoke(messages)
+            from src.services.rate_limit import llm_slot
+
+            with llm_slot():  # xếp hàng theo RPM + giới hạn đồng thời (no-op nếu .env tắt)
+                resp = llm.invoke(messages)
             content = resp.content if isinstance(resp.content, str) else str(resp.content)
             data = _extract_json(content)
             if not isinstance(data, dict):
