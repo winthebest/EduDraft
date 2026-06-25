@@ -1,15 +1,47 @@
 """Export giáo án ra DOCX theo khung CV 5512 (Phụ lục IV) — công thức hóa học subscript."""
 from __future__ import annotations
 
+import base64
 import io
 import math
 from typing import Any
 
 from docx import Document as DocxDocument
 from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.shared import Inches, Pt
+from docx.shared import Cm, Inches, Pt, RGBColor
 
 from src.services.chem import formula_runs
+
+# Chuẩn trình bày giáo án VN: Times New Roman 13, A4, lề 2/2/3/2 cm, heading đen đậm.
+_BODY_FONT = "Times New Roman"
+_BODY_SIZE = 13
+
+
+def _new_doc() -> DocxDocument:
+    """Tạo Document đã set font/cỡ/lề/heading theo chuẩn giáo án VN (thay style Office mặc định)."""
+    doc = DocxDocument()
+    normal = doc.styles["Normal"]
+    normal.font.name = _BODY_FONT
+    normal.font.size = Pt(_BODY_SIZE)
+    normal.paragraph_format.space_after = Pt(6)
+    normal.paragraph_format.line_spacing = 1.15
+    # Heading về Times New Roman, ĐEN, đậm (bỏ xanh Calibri Light của Office).
+    for name, size in (("Title", 16), ("Heading 1", 14), ("Heading 2", 13), ("Heading 3", 13)):
+        try:
+            st = doc.styles[name]
+        except KeyError:
+            continue
+        st.font.name = _BODY_FONT
+        st.font.size = Pt(size)
+        st.font.bold = True
+        st.font.color.rgb = RGBColor(0, 0, 0)
+        st.paragraph_format.space_before = Pt(6)
+        st.paragraph_format.space_after = Pt(4)
+    sec = doc.sections[0]
+    sec.page_height, sec.page_width = Cm(29.7), Cm(21)  # A4 dọc
+    sec.top_margin, sec.bottom_margin = Cm(2), Cm(2)
+    sec.left_margin, sec.right_margin = Cm(3), Cm(2)  # lề trái 3cm để đóng tập
+    return doc
 
 
 def _add_chem(paragraph, text: str) -> None:
@@ -69,17 +101,42 @@ def _activity_table(doc, to_chuc: str, san_pham: str) -> None:
             cell.width = w
 
 
+# Nhãn tiếng Việt cho khóa JSON học liệu — trùng MV_LABELS bên FE để export/màn hình nhất quán.
+_MV_LABELS = {
+    "tasks": "Nhiệm vụ", "questions": "Câu hỏi", "question": "Câu hỏi", "answers": "Đáp án",
+    "answer": "Đáp án", "answer_key": "Đáp án", "options": "Lựa chọn", "explanation": "Giải thích",
+    "instructions": "Hướng dẫn tổ chức", "differentiation": "Phân hóa", "note": "Lưu ý",
+    "before": "Trước khi xem", "during": "Khi xem", "after": "Sau khi xem",
+    "offline_plan": "Phương án khi mất mạng", "description": "Mô tả", "blanks": "Ô cần điền",
+    "situation": "Tình huống", "product": "Yêu cầu sản phẩm", "checklist": "Tiêu chí đánh giá",
+    "guidance": "Gợi ý chấm", "criteria": "Tiêu chí", "rules": "Luật chơi", "content": "Nội dung",
+    "setup": "Chuẩn bị", "quiz": "Câu hỏi trắc nghiệm", "tieu_chi": "Tiêu chí", "id": "Số",
+    "image_url": "Hình minh họa", "image": "Hình minh họa",
+}
+
+
+def _mv_label(key: Any) -> str:
+    k = str(key)
+    return _MV_LABELS.get(k, k.replace("_", " ").capitalize())
+
+
+def _dict_item_line(item: dict[str, Any]) -> str:
+    """Gộp 1 object trong mảng thành 1 dòng có nhãn tiếng Việt: 'Câu hỏi: … — Lựa chọn: A, B'."""
+    parts = []
+    for k, v in item.items():
+        val = ", ".join(map(str, v)) if isinstance(v, list) else str(v)
+        if val not in ("", "None"):
+            parts.append(f"{_mv_label(k)}: {val}")
+    return " — ".join(parts)
+
+
 def _render_value(doc, value: Any) -> None:
     """Đổ 1 giá trị (chuỗi/mảng/object) ra docx: mảng -> bullet, object -> đệ quy."""
     if isinstance(value, list):
         for item in value:
             if isinstance(item, dict):
-                line = " · ".join(
-                    f"{k}: {', '.join(map(str, v)) if isinstance(v, list) else v}"
-                    for k, v in item.items()
-                )
-                _add_chem(doc.add_paragraph(style="List Bullet"), line)
-            else:
+                _add_chem(doc.add_paragraph(style="List Bullet"), _dict_item_line(item))
+            elif str(item).strip():
                 _add_chem(doc.add_paragraph(style="List Bullet"), str(item))
     elif isinstance(value, dict):
         _render_view(doc, value)
@@ -87,11 +144,33 @@ def _render_value(doc, value: Any) -> None:
         _add_chem(doc.add_paragraph(), str(value))
 
 
+def _add_data_uri_image(doc, value: Any) -> bool:
+    """Nhúng ảnh base64 data URI ('data:image/...;base64,...') vào docx. True nếu chèn được."""
+    if not isinstance(value, str) or not value.startswith("data:image"):
+        return False
+    try:
+        raw = base64.b64decode(value.split(",", 1)[1])
+        doc.add_picture(io.BytesIO(raw), width=Inches(4.5))
+        return True
+    except Exception:  # noqa: BLE001 - ảnh hỏng không được làm gãy export
+        return False
+
+
 def _render_view(doc, view: Any) -> None:
-    """Render 1 view (student_view/teacher_view): mỗi khóa là 1 mục in đậm + nội dung."""
+    """Render 1 view (student_view/teacher_view): mỗi khóa là 1 mục in đậm + nội dung.
+
+    Khóa ảnh (image_url/image): chèn HÌNH; ảnh trống/URL hết hạn -> bỏ qua (không in base64/URL).
+    """
     for key, value in (view or {}).items():
+        if _add_data_uri_image(doc, value):
+            continue
+        if key in ("image_url", "image"):
+            continue  # không phải data URI nhúng được (rỗng / URL hết hạn) -> bỏ
+        # Bỏ mục rỗng để không in 'Nhãn:' trống lủng củng.
+        if value in (None, "", [], {}):
+            continue
         p = doc.add_paragraph()
-        p.add_run(f"{key}:").bold = True
+        p.add_run(f"{_mv_label(key)}:").bold = True
         _render_value(doc, value)
 
 
@@ -124,8 +203,7 @@ def _periods(project: dict[str, Any]) -> str:
 def build_docx(
     project: dict[str, Any], draft: dict[str, Any], checklist: list[dict[str, Any]]
 ) -> bytes:
-    doc = DocxDocument()
-    doc.styles["Normal"].font.size = Pt(11)
+    doc = _new_doc()
 
     # --- Header CV 5512: Trường / Tổ / Giáo viên (để trống cho GV điền) ---
     head = doc.add_paragraph()
@@ -178,6 +256,13 @@ def build_docx(
     # Mỗi hoạt động: Mục tiêu (a) + Nội dung (b) dạng đoạn; Tổ chức thực hiện (d) + Sản
     # phẩm (c) gộp thành BẢNG 2 cột "Hoạt động GV–HS | Dự kiến sản phẩm" theo format 5512.
     _heading(doc, "III. TIẾN TRÌNH DẠY HỌC")
+    # Map hoạt động -> số phụ lục học liệu (để c) Sản phẩm dẫn chiếu "đáp án/sản phẩm mẫu ở Phụ lục N").
+    _phu_luc_by_phase: dict[str, list[str]] = {}
+    for _m in draft.get("generated_materials") or []:
+        if _m.get("approved") and _m.get("appendix_no"):
+            _phu_luc_by_phase.setdefault(_m.get("phase_id", ""), []).append(
+                f"Phụ lục {_m['appendix_no']}"
+            )
     for idx, step in enumerate(draft.get("procedure", []) or [], start=1):
         phase = str(step.get("phase", "")) or f"Hoạt động {idx}"
         mins = step.get("duration_minutes", "")
@@ -189,15 +274,36 @@ def build_docx(
         if step.get("noi_dung"):
             _labeled(doc, "b) Nội dung", step["noi_dung"])
 
+        # c) Sản phẩm: TÁCH RIÊNG 1 dòng (CV 5512); dẫn chiếu phụ lục chứa đáp án/sản phẩm mẫu.
+        _refs = _phu_luc_by_phase.get(step.get("phase_id", ""), [])
+        if step.get("san_pham") or _refs:
+            sp = step.get("san_pham") or ""
+            if _refs:
+                sp = (sp + " " if sp else "") + f"(đáp án/sản phẩm mẫu: {', '.join(_refs)})"
+            _labeled(doc, "c) Sản phẩm", sp)
+        # d) Tổ chức thực hiện: bảng 2 cột "HĐ của GV và HS | Dự kiến sản phẩm"; cột trái chứa
+        # 4 bước + học liệu dẫn chiếu "(Phụ lục N)" (nội dung đầy đủ ở Phụ lục).
         to_chuc = step.get("to_chuc_thuc_hien")
         san_pham = step.get("san_pham")
         if to_chuc or san_pham:
-            doc.add_paragraph("c) Tổ chức thực hiện:").runs[0].bold = True
+            doc.add_paragraph("d) Tổ chức thực hiện:").runs[0].bold = True
             _activity_table(doc, to_chuc or "", san_pham or "")
-        # Phiếu học tập của hoạt động (nằm TRONG III, gắn đúng hoạt động dùng nó)
+        # Phiếu học tập của hoạt động (chỉ luồng one-shot mới gắn inline; luồng flow dẫn
+        # chiếu qua "Tổ chức thực hiện" + nội dung ở phụ lục).
         if step.get("phieu_hoc_tap"):
             doc.add_paragraph("Phiếu học tập:").runs[0].bold = True
             _bullets(doc, step["phieu_hoc_tap"], chem=True)
+        # Phân cấp 3 mức bài tập (hoạt động Luyện tập): chỉ in nếu có nội dung.
+        pc = step.get("phan_cap") or {}
+        if any(pc.get(k) for k in ("ho_tro", "dat_yeu_cau", "mo_rong")):
+            doc.add_paragraph("Phân hóa bài tập:").runs[0].bold = True
+            for key, label in (
+                ("ho_tro", "Mức hỗ trợ"),
+                ("dat_yeu_cau", "Mức đạt yêu cầu"),
+                ("mo_rong", "Mức mở rộng/thử thách"),
+            ):
+                if pc.get(key):
+                    _labeled(doc, label, pc[key], chem=True)
         # Tương thích ngược draft shape cũ (teacher/student) — không có bảng thì xếp đoạn
         for key, label in (
             ("teacher_activity", "Hoạt động GV"),
@@ -246,18 +352,22 @@ def build_docx(
             _heading(doc, "Bài tập về nhà", level=2)
             _add_chem(doc.add_paragraph(), draft["homework"])
 
-    # --- PHỤ LỤC: học liệu đã sinh qua flow theo giai đoạn (bản HS + bản GV) ---
-    if draft.get("generated_materials"):
-        _heading(doc, "PHỤ LỤC — HỌC LIỆU ĐÃ SINH")
-        for m in draft["generated_materials"]:
-            _heading(doc, f"{m.get('title', '')} ({m.get('type', '')})", level=2)
-            doc.add_paragraph("Bản học sinh:").runs[0].bold = True
-            _render_view(doc, m.get("student_view") or {})
-            doc.add_paragraph("Bản giáo viên:").runs[0].bold = True
-            _render_view(doc, m.get("teacher_view") or {})
-    if draft.get("appendix"):
-        _heading(doc, "DANH MỤC PHỤ LỤC", level=2)
-        _bullets(doc, draft["appendix"])
+    # --- PHỤ LỤC — HỌC LIỆU (chuẩn CV 5512): nội dung ĐẦY ĐỦ + ảnh, đánh số khớp dẫn chiếu
+    # ở mục II/III. Ưu tiên học liệu đã duyệt (có appendix_no); chưa sync -> đánh số tạm.
+    _gen_mats = draft.get("generated_materials") or []
+    _appendix_mats = [m for m in _gen_mats if m.get("approved")] or _gen_mats
+    _appendix_mats = sorted(_appendix_mats, key=lambda m: m.get("appendix_no") or 0)
+    if _appendix_mats:
+        _heading(doc, "PHỤ LỤC — HỌC LIỆU")
+        for i, m in enumerate(_appendix_mats, start=1):
+            no = m.get("appendix_no") or i
+            _heading(doc, f"Phụ lục {no} — {m.get('title', '')} ({m.get('type', '')})", level=2)
+            if m.get("student_view"):
+                doc.add_paragraph("Bản học sinh:").runs[0].bold = True
+                _render_view(doc, m["student_view"])
+            if m.get("teacher_view"):
+                doc.add_paragraph("Bản giáo viên:").runs[0].bold = True
+                _render_view(doc, m["teacher_view"])
 
     # --- Bảng kiểm chất lượng (EduDraft, không thuộc CV 5512) ---
     if checklist:
@@ -280,8 +390,7 @@ def build_docx(
 
 def _materials_docx(project: dict[str, Any], draft: dict[str, Any], view_key: str, title: str) -> bytes:
     """Docx tách riêng: chỉ 1 view (bản HS / bản GV) của các học liệu đã sinh + phiếu mục III."""
-    doc = DocxDocument()
-    doc.styles["Normal"].font.size = Pt(11)
+    doc = _new_doc()
     head = doc.add_heading(f"{title} — {project.get('title', '')}", level=0)
     head.alignment = WD_ALIGN_PARAGRAPH.CENTER
 

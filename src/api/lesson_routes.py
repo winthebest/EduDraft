@@ -22,6 +22,7 @@ from src.models.schemas import (
     DraftOut,
     DraftUpdate,
     GenerateMaterialsResponse,
+    GeneratePhanCapResponse,
     GeneratePhieuRequest,
     GeneratePhieuResponse,
     GenerateResponse,
@@ -39,6 +40,7 @@ from src.models.schemas import (
     SelectionsUpdate,
     SkeletonResponse,
     SyncResponse,
+    UpdateMaterialRequest,
 )
 from src.services import generator
 from src.services.assemble import assemble_giaoan
@@ -497,6 +499,31 @@ async def approve_material(
     return MaterialResponse(material=materials[idx])
 
 
+@router.put("/{project_id}/materials/{material_id}", response_model=MaterialResponse)
+async def update_material(
+    project_id: int,
+    material_id: str,
+    payload: UpdateMaterialRequest,
+    db: DbDep,
+    user: UserDep,
+) -> MaterialResponse:
+    """Bước 7 (flow) — GV sửa TAY nội dung 1 học liệu (bản HS + bản GV). Không gọi LLM.
+
+    Reset approved=False vì nội dung đã đổi -> GV rà & duyệt lại cho chắc.
+    """
+    _get_owned(db, project_id, user)
+    draft, content = _draft_content_or_404(db, project_id)
+    materials, idx = _find_material(content, material_id)
+    materials[idx] = {
+        **materials[idx],
+        "student_view": payload.student_view,
+        "teacher_view": payload.teacher_view,
+        "approved": False,
+    }
+    _save_materials(db, project_id, draft, content, materials)
+    return MaterialResponse(material=materials[idx])
+
+
 @router.post(
     "/{project_id}/materials/{material_id}/regenerate", response_model=MaterialResponse
 )
@@ -552,7 +579,9 @@ async def regenerate_material(
 async def sync_giaoan(project_id: int, db: DbDep, user: UserDep) -> SyncResponse:
     """Bước 8 (flow) — đồng bộ học liệu ĐÃ DUYỆT vào giáo án (mục II + III + phụ lục).
 
-    Cần ít nhất 1 học liệu approved. Rule-based (không LLM). Chuyển stage -> synced.
+    Cần ít nhất 1 học liệu approved. Đánh số phụ lục + dẫn chiếu (rule-based), rồi AI viết
+    d) Tổ chức thực hiện bám a/b/c + học liệu (1 call, lỗi/không key -> giữ văn bản mẫu).
+    LLM blocking -> threadpool. Chuyển stage -> synced.
     """
     project = _get_owned(db, project_id, user)
     draft, content = _draft_content_or_404(db, project_id)
@@ -563,7 +592,18 @@ async def sync_giaoan(project_id: int, db: DbDep, user: UserDep) -> SyncResponse
             detail="Chưa duyệt học liệu nào. Hãy duyệt ít nhất một học liệu trước khi đồng bộ.",
         )
 
-    synced = assemble_giaoan(content)
+    documents = [
+        {"id": d.id, "project_id": project_id, "filename": d.filename, "content": d.content}
+        for d in repositories.list_documents(db, project_id)
+    ]
+    context = _build_context(project)
+
+    def _run() -> tuple[dict, bool]:
+        srcs = retrieve_documents(documents, context, top_k=get_settings().rag_top_k)
+        assembled = assemble_giaoan(content)
+        return generator.enrich_to_chuc(context, assembled, srcs)
+
+    synced, used_fallback = await run_in_threadpool(_run)
     repositories.upsert_draft(
         db,
         project_id,
@@ -572,7 +612,12 @@ async def sync_giaoan(project_id: int, db: DbDep, user: UserDep) -> SyncResponse
         source_chunks_json=draft.source_chunks_json,
     )
     _set_stage(db, project, "synced")
-    logger.info("sync: project=%d ghép %d học liệu đã duyệt vào giáo án", project_id, len(approved))
+    logger.info(
+        "sync: project=%d ghép %d học liệu (to_chuc AI=%s)",
+        project_id,
+        len(approved),
+        not used_fallback,
+    )
     return SyncResponse(
         project_id=project_id,
         draft=synced,
@@ -705,6 +750,22 @@ async def generate_phieu(
     sources = retrieve_documents(documents, context, top_k=get_settings().rag_top_k)
     items, used_mock = generator.generate_phieu(context, payload.model_dump(), sources)
     return GeneratePhieuResponse(items=items, used_mock=used_mock)
+
+
+@router.post("/{project_id}/generate-phan-cap", response_model=GeneratePhanCapResponse)
+async def generate_phan_cap(
+    project_id: int, payload: GeneratePhieuRequest, db: DbDep, user: UserDep
+) -> GeneratePhanCapResponse:
+    """Sinh phân cấp 3 mức cho hoạt động Luyện tập (từ editor) — không lưu, trả FE ghép."""
+    project = _get_owned(db, project_id, user)
+    documents = [
+        {"id": d.id, "project_id": project_id, "filename": d.filename, "content": d.content}
+        for d in repositories.list_documents(db, project_id)
+    ]
+    context = _build_context(project)
+    sources = retrieve_documents(documents, context, top_k=get_settings().rag_top_k)
+    phan_cap, used_mock = generator.generate_phan_cap(context, payload.model_dump(), sources)
+    return GeneratePhanCapResponse(phan_cap=phan_cap, used_mock=used_mock)
 
 
 @router.get("/{project_id}/draft", response_model=DraftOut)

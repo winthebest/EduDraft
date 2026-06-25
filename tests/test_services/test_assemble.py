@@ -33,14 +33,16 @@ def test_assemble_fills_to_chuc_phieu_and_appendix():
     out = assemble_giaoan(content)
 
     hd2 = out["procedure"][0]
-    # Hoạt động có học liệu đã duyệt -> to_chuc dẫn chiếu tên học liệu + đổ phiếu
-    assert "Phiếu học tập số 1" in hd2["to_chuc_thuc_hien"]
+    # Chuẩn CV 5512: to_chuc chỉ DẪN CHIẾU học liệu kèm số phụ lục, KHÔNG đổ nội dung phiếu.
+    assert "Phiếu học tập số 1 (Phụ lục 1)" in hd2["to_chuc_thuc_hien"]
     assert "Video minh họa" not in hd2["to_chuc_thuc_hien"]  # chưa duyệt
-    assert hd2["phieu_hoc_tap"] == ["Nhiệm vụ 1", "Nhiệm vụ 2"]
+    assert "phieu_hoc_tap" not in hd2  # nội dung phiếu ở phụ lục, không inline vào III
     # Hoạt động không có học liệu -> giữ nguyên
     assert out["procedure"][1]["to_chuc_thuc_hien"] == "giữ nguyên"
-    # Mục II bổ sung tiêu đề học liệu đã duyệt (giữ cái cũ)
+    # Mục II liệt kê học liệu đã duyệt kèm số phụ lục (giữ cái cũ)
     assert "Máy chiếu" in out["materials"]
-    assert "Phiếu học tập số 1" in out["materials"]
+    assert "Phiếu học tập số 1 (Phụ lục 1)" in out["materials"]
+    # Học liệu đã duyệt được đánh số phụ lục
+    assert out["generated_materials"][0]["appendix_no"] == 1
     # Phụ lục chỉ gồm học liệu đã duyệt
     assert out["appendix"] == ["Phụ lục 1: Phiếu học tập số 1"]

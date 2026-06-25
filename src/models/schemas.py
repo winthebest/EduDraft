@@ -7,7 +7,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 # --------------------------------------------------------------------------- #
 # Auth
@@ -216,6 +216,16 @@ class SourceChunk(BaseModel):
 # --------------------------------------------------------------------------- #
 
 
+class PracticeLevels(BaseModel):
+    """Phân cấp bài tập 3 mức cho hoạt động Luyện tập (phân hóa theo trình độ HS)."""
+
+    model_config = ConfigDict(extra="allow")
+
+    ho_tro: str = ""        # Mức hỗ trợ: câu hỏi cơ bản, có gợi ý, bảng điền khuyết, ví dụ mẫu
+    dat_yeu_cau: str = ""   # Mức đạt yêu cầu: bài tập chuẩn phần lớn HS cần hoàn thành
+    mo_rong: str = ""       # Mức mở rộng/thử thách: giải thích sâu, liên hệ, xử lý tình huống mới
+
+
 class ProcedureStep(BaseModel):
     """1 hoạt động theo CV 5512: giữ phase + thời lượng, kèm 4 mục a/b/c/d.
 
@@ -233,6 +243,14 @@ class ProcedureStep(BaseModel):
     san_pham: str = ""           # c) Sản phẩm
     to_chuc_thuc_hien: str = ""  # d) Tổ chức thực hiện
     phieu_hoc_tap: list[str] = Field(default_factory=list)  # Phiếu học tập của HĐ (nếu có)
+    # Phân cấp 3 mức cho hoạt động Luyện tập (rỗng ở hoạt động khác).
+    phan_cap: PracticeLevels = Field(default_factory=PracticeLevels)
+
+    @field_validator("phan_cap", mode="before")
+    @classmethod
+    def _coerce_phan_cap(cls, v: Any) -> Any:
+        """LLM hay trả phan_cap='' (chuỗi rỗng) cho HĐ không có phân cấp -> coi như rỗng."""
+        return v if isinstance(v, dict) else {}
 
 
 class LessonObjectives(BaseModel):
@@ -406,6 +424,13 @@ class RegenerateMaterialRequest(BaseModel):
     instruction: str = Field("", max_length=500)
 
 
+class UpdateMaterialRequest(BaseModel):
+    """Bước 7 — GV sửa TAY nội dung 1 học liệu (bản HS + bản GV) ngay trên màn duyệt."""
+
+    student_view: dict[str, Any] = Field(default_factory=dict)
+    teacher_view: dict[str, Any] = Field(default_factory=dict)
+
+
 class MaterialResponse(BaseModel):
     material: GeneratedMaterial
     used_mock: bool = False
@@ -479,4 +504,11 @@ class GeneratePhieuRequest(BaseModel):
 
 class GeneratePhieuResponse(BaseModel):
     items: list[str] = Field(default_factory=list)
+    used_mock: bool = False
+
+
+class GeneratePhanCapResponse(BaseModel):
+    """Phân cấp 3 mức bài tập của hoạt động Luyện tập (sinh từ editor)."""
+
+    phan_cap: PracticeLevels = Field(default_factory=PracticeLevels)
     used_mock: bool = False

@@ -44,8 +44,8 @@ async def test_approve_and_sync(auth_client):
     assert body["stage"] == "synced"
     assert body["appendix"]
     assert any(first["title"] in a for a in body["appendix"])
-    # Mục II có tiêu đề học liệu
-    assert first["title"] in body["draft"]["materials"]
+    # Mục II liệt kê tiêu đề học liệu kèm số phụ lục, vd "Phiếu... (Phụ lục 1)"
+    assert any(first["title"] in m for m in body["draft"]["materials"])
 
 
 async def test_regenerate_material_resets_approved(auth_client):
