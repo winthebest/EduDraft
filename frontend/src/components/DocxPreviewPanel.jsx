@@ -22,7 +22,9 @@ const VIEW_LABELS = {
   guidance: "Gợi ý chấm", criteria: "Tiêu chí", rules: "Luật chơi", content: "Nội dung",
   setup: "Chuẩn bị", quiz: "Câu hỏi trắc nghiệm", tieu_chi: "Tiêu chí", id: "Số",
   image_url: "Hình minh họa", image: "Hình minh họa",
+  video_url: "Liên kết video", video_link: "Liên kết video", video: "Liên kết video",
 };
+const isVideoLinkKey = (k) => k === "video_url" || k === "video_link" || k === "video";
 const vLabel = (k) =>
   VIEW_LABELS[k] || String(k).replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 
@@ -110,6 +112,15 @@ function View({ view }) {
         if (isImg(k, v)) return <img key={k} className="gv-img" src={v} alt={vLabel(k)} />;
         if (k === "image_url" || k === "image") return null;
         if (isEmpty(v)) return null;
+        // Link video -> render thành liên kết bấm được (gắn vào giáo án).
+        if (isVideoLinkKey(k) && typeof v === "string") {
+          return (
+            <div key={k} className="gv-block">
+              <b>{vLabel(k)}:</b>{" "}
+              <a href={v.trim()} target="_blank" rel="noreferrer">{v.trim()}</a>
+            </div>
+          );
+        }
         return (
           <div key={k} className="gv-block">
             <b>{vLabel(k)}:</b> <ViewValue value={v} />
@@ -134,8 +145,137 @@ function Sec({ id, flashKey, children }) {
   );
 }
 
+// Khối preview hiển thị theo bước flow — "ở bước nào hiện phần của bước đó thôi".
+// id khối: overview / objectives / materials / procedure / differentiation /
+// appendix2 (quiz, đáp án, slide, BTVN) / appendix (học liệu đã sinh) / checklist.
+const ALL_SECTIONS = [
+  "overview", "objectives", "materials", "procedure",
+  "differentiation", "appendix2", "appendix", "checklist",
+];
+const KHUNG = ["overview", "objectives", "materials", "procedure"];
+const SECTIONS_BY_STAGE = {
+  info: KHUNG,
+  skeleton: KHUNG,
+  proposed: KHUNG,
+  configured: KHUNG,
+  generated: ["appendix"], // chỉ học liệu vừa sinh
+  synced: ["overview", "objectives", "materials", "procedure", "differentiation", "appendix2", "appendix"],
+  checked: ALL_SECTIONS,
+  exported: ALL_SECTIONS,
+};
+const sectionsFor = (stage) => new Set(SECTIONS_BY_STAGE[stage] || ALL_SECTIONS);
+
+// Nút bút chì "Sửa <label>" cạnh tiêu đề mục — chỉ hiện khi truyền onEdit (màn Đồng bộ).
+// Bấm -> nhảy về đúng bước flow để chỉnh. Không truyền (side preview/export) -> không hiện.
+function EditMark({ onEdit, step, label }) {
+  if (!onEdit) return null;
+  return (
+    <button
+      type="button"
+      className="sec-edit"
+      onClick={() => onEdit(step)}
+      title={`Sửa ở bước: ${label}`}
+    >
+      <Icon name="edit" /> Sửa {label}
+    </button>
+  );
+}
+
+// d) Tổ chức thực hiện theo CV 5512 = 4 bước cố định. Chuỗi AI sinh dạng "Bước N: <tiêu đề>\n<nội dung>".
+const TC_STEPS = [
+  { num: 1, title: "Chuyển giao nhiệm vụ" },
+  { num: 2, title: "Thực hiện nhiệm vụ" },
+  { num: 3, title: "Báo cáo, thảo luận" },
+  { num: 4, title: "Kết luận, đánh giá" },
+];
+
+// Tách chuỗi to_chuc -> 4 phần nội dung (theo mốc "Bước N:"). Không khớp mốc -> dồn cả vào Bước 1.
+function parseToChuc(text) {
+  const bodies = ["", "", "", ""];
+  const str = String(text || "").trim();
+  if (!str) return bodies;
+  let matched = false;
+  str.split(/(?=B[ưu]ớc\s*[1-4]\s*[:.)\-])/i).forEach((part) => {
+    const m = part.match(/^B[ưu]ớc\s*([1-4])\s*[:.)\-]\s*/i);
+    if (!m) return;
+    matched = true;
+    const i = Number(m[1]) - 1;
+    let body = part.slice(m[0].length).trim();
+    const title = TC_STEPS[i].title;
+    if (body.toLowerCase().startsWith(title.toLowerCase())) {
+      body = body.slice(title.length).replace(/^[\s:.\-–]+/, "").trim();
+    }
+    bodies[i] = body;
+  });
+  if (!matched) bodies[0] = str;
+  return bodies;
+}
+
+// Ghép 4 phần lại thành chuỗi to_chuc chuẩn (trả về backend/export như cũ — không đổi data model).
+function joinToChuc(bodies) {
+  return TC_STEPS.map((s, i) => `Bước ${s.num}: ${s.title}\n${(bodies[i] || "").trim()}`).join("\n");
+}
+
+// Modal khung LỚN để sửa d) Tổ chức thực hiện theo 4 bước — dễ nhìn, dễ gõ. Lưu LIVE vào giáo án.
+function ToChucModal({ title, value, onChange, onClose }) {
+  const [bodies, setBodies] = useState(() => parseToChuc(value));
+  useEffect(() => {
+    const onKey = (e) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  function update(i, text) {
+    const next = bodies.map((b, j) => (j === i ? text : b));
+    setBodies(next);
+    onChange(joinToChuc(next));
+  }
+  return (
+    <div className="tc-modal-overlay" role="dialog" aria-modal="true" onClick={onClose}>
+      <div className="tc-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="tc-modal-head">
+          <div>
+            <h3>Sửa Tổ chức thực hiện</h3>
+            <p className="muted small">{title}</p>
+          </div>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={onClose} title="Đóng">
+            <Icon name="x" />
+          </button>
+        </div>
+        <div className="tc-modal-body">
+          {TC_STEPS.map((s, i) => (
+            <div key={s.num} className="tc-step">
+              <label className="tc-step-label">
+                <span className="tc-step-no">{s.num}</span> {s.title}
+              </label>
+              <textarea
+                className="tc-input"
+                value={bodies[i]}
+                onChange={(e) => update(i, e.target.value)}
+                placeholder={`Mô tả GV làm gì / HS làm gì ở bước “${s.title}”…`}
+              />
+            </div>
+          ))}
+        </div>
+        <div className="tc-modal-foot">
+          <span className="muted small"><Icon name="info" /> Thay đổi tự lưu ngay vào bản giáo án.</span>
+          <button type="button" className="btn btn-primary" onClick={onClose}>
+            <Icon name="check" /> Xong
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ===== Bản in GIÁO ÁN đầy đủ (mirror build_docx) =====
-function GiaoAnDoc({ project, draft, checklist, materials, flashKey }) {
+// onEditSection(step): hiện bút chì cạnh mục để quay về bước sửa (màn Đồng bộ read-only).
+// onToChucChange(idx, value): cho sửa inline ô "d) Tổ chức thực hiện" (sinh tại bước Đồng bộ).
+export function GiaoAnDoc({
+  project, draft, checklist, materials, flashKey, show, onEditSection, onToChucChange,
+}) {
+  const showSec = show || new Set(ALL_SECTIONS);
+  // Hoạt động đang mở modal sửa Tổ chức thực hiện (-1 = đóng). Chỉ dùng ở màn Đồng bộ.
+  const [editIdx, setEditIdx] = useState(-1);
   const d = draft || {};
   const objs = objectivesDict(d.objectives);
   const gens = genMaterials(d, materials);
@@ -170,14 +310,15 @@ function GiaoAnDoc({ project, draft, checklist, materials, flashKey }) {
         trước khi sử dụng.
       </p>
 
-      {d.lesson_overview ? (
+      {showSec.has("overview") && d.lesson_overview ? (
         <Sec id="lesson_overview" flashKey={flashKey}>
           <p className="gv-p gv-italic">{d.lesson_overview}</p>
         </Sec>
       ) : null}
 
+      {showSec.has("objectives") ? (
       <Sec id="objectives" flashKey={flashKey}>
-        <h2 className="gv-h1">I. MỤC TIÊU</h2>
+        <h2 className="gv-h1">I. MỤC TIÊU <EditMark onEdit={onEditSection} step="skeleton" label="khung" /></h2>
         {[
           ["kien_thuc", "1. Về kiến thức"],
           ["nang_luc", "2. Về năng lực"],
@@ -189,14 +330,18 @@ function GiaoAnDoc({ project, draft, checklist, materials, flashKey }) {
           </div>
         ))}
       </Sec>
+      ) : null}
 
+      {showSec.has("materials") ? (
       <Sec id="materials" flashKey={flashKey}>
-        <h2 className="gv-h1">II. THIẾT BỊ DẠY HỌC VÀ HỌC LIỆU</h2>
+        <h2 className="gv-h1">II. THIẾT BỊ DẠY HỌC VÀ HỌC LIỆU <EditMark onEdit={onEditSection} step="skeleton" label="khung" /></h2>
         {d.materials?.length ? <Bullets items={d.materials} /> : null}
       </Sec>
+      ) : null}
 
+      {showSec.has("procedure") ? (
       <Sec id="procedure" flashKey={flashKey}>
-      <h2 className="gv-h1">III. TIẾN TRÌNH DẠY HỌC</h2>
+      <h2 className="gv-h1">III. TIẾN TRÌNH DẠY HỌC <EditMark onEdit={onEditSection} step="skeleton" label="khung" /></h2>
       {(d.procedure || []).map((step, idx) => {
         const phase = step.phase || `Hoạt động ${idx + 1}`;
         const mins = step.duration_minutes;
@@ -213,7 +358,19 @@ function GiaoAnDoc({ project, draft, checklist, materials, flashKey }) {
             {step.san_pham || refs.length ? <Labeled label="c) Sản phẩm" value={sp} /> : null}
             {step.to_chuc_thuc_hien || step.san_pham ? (
               <>
-                <p className="gv-p"><b>d) Tổ chức thực hiện:</b></p>
+                <div className="gv-tochuc-head">
+                  <p className="gv-p" style={{ margin: 0 }}><b>d) Tổ chức thực hiện:</b></p>
+                  {onToChucChange ? (
+                    <button type="button" className="tc-edit-btn" onClick={() => setEditIdx(idx)}>
+                      <Icon name="edit" /> Sửa
+                    </button>
+                  ) : null}
+                </div>
+                {onToChucChange ? (
+                  <p className="tc-hint">
+                    <Icon name="info" /> Bạn có thể chỉnh phần này — bấm <b>Sửa</b> để mở khung lớn, dễ nhìn hơn.
+                  </p>
+                ) : null}
                 <table className="gv-table">
                   <thead>
                     <tr>
@@ -250,8 +407,10 @@ function GiaoAnDoc({ project, draft, checklist, materials, flashKey }) {
         );
       })}
       </Sec>
+      ) : null}
 
       {(() => {
+        if (!showSec.has("differentiation")) return null;
         const diff = d.differentiation || {};
         if (!(diff.basic || diff.standard || diff.advanced)) return null;
         return (
@@ -264,7 +423,7 @@ function GiaoAnDoc({ project, draft, checklist, materials, flashKey }) {
         );
       })()}
 
-      {hasAppendix2 ? (
+      {showSec.has("appendix2") && hasAppendix2 ? (
         <>
           <h2 className="gv-h1">PHỤ LỤC — HỌC LIỆU & ĐÁNH GIÁ</h2>
           {d.quiz?.length ? (
@@ -303,13 +462,13 @@ function GiaoAnDoc({ project, draft, checklist, materials, flashKey }) {
         </>
       ) : null}
 
-      {appendix.length ? (
+      {showSec.has("appendix") && appendix.length ? (
         <>
-          <h2 className="gv-h1">PHỤ LỤC — HỌC LIỆU</h2>
+          <h2 className="gv-h1">PHỤ LỤC — HỌC LIỆU <EditMark onEdit={onEditSection} step="generated" label="học liệu" /></h2>
           {appendix.map((m, i) => (
             <div key={m.id || i} className="gv-step">
               <h3 className="gv-h2">
-                Phụ lục {m.appendix_no || i + 1} — {m.title || ""} ({m.type || ""})
+                Phụ lục {m.appendix_no || i + 1} — {m.title || ""}
               </h3>
               {!isEmpty(m.student_view) ? (
                 <>
@@ -328,24 +487,13 @@ function GiaoAnDoc({ project, draft, checklist, materials, flashKey }) {
         </>
       ) : null}
 
-      {checklist?.length ? (
-        <>
-          <h2 className="gv-h1">BẢNG KIỂM CHẤT LƯỢNG (EduDraft)</h2>
-          <table className="gv-table">
-            <thead>
-              <tr><th>Tiêu chí</th><th>Kết quả</th><th>Ghi chú</th></tr>
-            </thead>
-            <tbody>
-              {checklist.map((c, i) => (
-                <tr key={i}>
-                  <td>{c.label || ""}</td>
-                  <td>{(c.status || "").toUpperCase()}</td>
-                  <td>{c.suggestion || c.explanation || ""}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </>
+      {editIdx >= 0 && (d.procedure || [])[editIdx] ? (
+        <ToChucModal
+          title={d.procedure[editIdx].phase || `Hoạt động ${editIdx + 1}`}
+          value={d.procedure[editIdx].to_chuc_thuc_hien || ""}
+          onChange={(v) => onToChucChange(editIdx, v)}
+          onClose={() => setEditIdx(-1)}
+        />
       ) : null}
     </div>
   );
@@ -359,7 +507,7 @@ function MaterialsDoc({ project, draft, materials, viewKey, title }) {
   gens.forEach((m, i) => {
     blocks.push(
       <div key={`m-${m.id || i}`} className="gv-step">
-        <h3 className="gv-h2">{m.title || ""} ({m.type || ""})</h3>
+        <h3 className="gv-h2">{m.title || ""}</h3>
         <View view={m[viewKey] || {}} />
       </div>,
     );
@@ -384,8 +532,17 @@ function MaterialsDoc({ project, draft, materials, viewKey, title }) {
   );
 }
 
-export default function DocxPreviewPanel({ project, draft, checklist, materials, flash, onClose }) {
+// Tab "Bản học sinh / Bản giáo viên" chỉ xuất hiện TỪ bước Đồng bộ trở đi (lúc đó mới
+// tạo phiếu phát tay). Bước Sinh học liệu (generated) và các bước khung chỉ có tab "Giáo án".
+const MATERIAL_STAGES = new Set(["synced", "checked", "exported"]);
+
+export default function DocxPreviewPanel({ project, draft, checklist, materials, flash, stage, onClose }) {
   const [kind, setKind] = useState("giao_an");
+  const show = sectionsFor(stage);
+  const showViews = MATERIAL_STAGES.has(stage);
+  // Nếu tab HS/GV bị ẩn (bước khung) thì luôn coi như đang ở tab Giáo án.
+  const activeKind = showViews ? kind : "giao_an";
+  const tabs = showViews ? KINDS : KINDS.filter((k) => k.key === "giao_an");
   // Khối đang được sửa -> highlight nhấp nháy. Giữ ~1.3s sau lần gõ cuối rồi tắt.
   const [flashKey, setFlashKey] = useState("");
   const scrollRef = useRef(null);
@@ -413,31 +570,28 @@ export default function DocxPreviewPanel({ project, draft, checklist, materials,
         </button>
       </div>
 
-      <div className="preview-tabs" role="tablist">
-        {KINDS.map((k) => (
-          <button
-            key={k.key}
-            type="button"
-            role="tab"
-            aria-selected={kind === k.key}
-            className={`preview-tab${kind === k.key ? " active" : ""}`}
-            onClick={() => setKind(k.key)}
-          >
-            {k.label}
-          </button>
-        ))}
-      </div>
-
-      <p className="muted small preview-msg">
-        <Icon name="info" /> Mô phỏng bản in (A4, Times New Roman). Cập nhật tức thì theo nội dung
-        bạn đang sửa — file xuất ra dùng đúng khung CV 5512 này.
-      </p>
+      {tabs.length > 1 ? (
+        <div className="preview-tabs" role="tablist">
+          {tabs.map((k) => (
+            <button
+              key={k.key}
+              type="button"
+              role="tab"
+              aria-selected={activeKind === k.key}
+              className={`preview-tab${activeKind === k.key ? " active" : ""}`}
+              onClick={() => setKind(k.key)}
+            >
+              {k.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       <div className="preview-scroll" ref={scrollRef}>
         <div className="gv-page">
-          {kind === "giao_an" ? (
-            <GiaoAnDoc project={project} draft={draft} checklist={checklist} materials={materials} flashKey={flashKey} />
-          ) : kind === "student" ? (
+          {activeKind === "giao_an" ? (
+            <GiaoAnDoc project={project} draft={draft} checklist={checklist} materials={materials} flashKey={flashKey} show={show} />
+          ) : activeKind === "student" ? (
             <MaterialsDoc
               project={project}
               draft={draft}

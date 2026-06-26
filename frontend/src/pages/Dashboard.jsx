@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api.js";
+import ShareDialog from "../components/ShareDialog.jsx";
+
+const ShareIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" /></svg>
+);
 
 const STATUS = {
   draft: { label: "BẢN NHÁP", cls: "draft", tone: "blue" },
@@ -44,6 +49,8 @@ export default function Dashboard() {
   const [q, setQ] = useState("");
   const [statusF, setStatusF] = useState("all");
   const [page, setPage] = useState(1);
+  const [shared, setShared] = useState([]);
+  const [shareTarget, setShareTarget] = useState(null);
 
   useEffect(() => {
     api
@@ -51,7 +58,17 @@ export default function Dashboard() {
       .then(setProjects)
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
+    api
+      .sharedWithMe()
+      .then(setShared)
+      .catch(() => setShared([]));
   }, []);
+
+  function openShare(e, p) {
+    e.preventDefault();
+    e.stopPropagation();
+    setShareTarget(p);
+  }
 
   const stats = useMemo(
     () => ({
@@ -91,7 +108,7 @@ export default function Dashboard() {
   async function handleDelete(e, p) {
     e.preventDefault();
     e.stopPropagation();
-    if (!window.confirm(`Xóa "${p.title}"? Hành động này không thể hoàn tác.`)) return;
+    if (!window.confirm(`Xóa "${p.title}"? Thao tác này không thể hoàn tác.`)) return;
     try {
       await api.deleteProject(p.id);
       setProjects((prev) => prev.filter((x) => x.id !== p.id));
@@ -106,11 +123,12 @@ export default function Dashboard() {
     <div>
       <div className="dash-hero">
         <div className="dash-welcome">
-          <h1>Chào mừng trở lại! 👋</h1>
-          <p>Đây là tình hình các giáo án của bạn hôm nay.</p>
+          <h1>Bạn muốn tạo gì hôm nay? ✨</h1>
+          <p>Bắt đầu một giáo án mới hoặc tiếp tục với các bài học gần đây của bạn.</p>
         </div>
         <button className="dash-create-btn" onClick={() => navigate("/projects/new")}>
-          <PlusIcon /> Tạo giáo án mới
+          <PlusIcon /> Tạo bài học mới
+          
         </button>
       </div>
 
@@ -121,8 +139,8 @@ export default function Dashboard() {
       )}
 
       <div className="stat-grid">
-        <StatCard tone="blue" icon={<CardGlyph />} label="Tổng giáo án" value={stats.total} hint="Tất cả trạng thái" />
-        <StatCard tone="blue" icon={<CardGlyph />} label="Bản nháp" value={stats.draft} hint="Đang thực hiện" hintCls="link-blue" />
+        <StatCard tone="peach" icon={<CardGlyph />} label="Tổng số bài học" value={stats.total} hint="Trên mọi trạng thái" />
+        <StatCard tone="amber" icon={<CardGlyph />} label="Bản nháp" value={stats.draft} hint="Đang soạn" hintCls="link-blue" />
         <StatCard
           tone="green"
           icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" /></svg>}
@@ -136,21 +154,21 @@ export default function Dashboard() {
           icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4 9h16" /><path d="M9 14h6" /></svg>}
           label="Đã xuất"
           value={stats.exported}
-          hint="Giáo án hoàn thành"
+          hint="Đã hoàn thành"
         />
       </div>
 
       <div className="dash-section-head">
-        <h2>Giáo án gần đây</h2>
+        <h2>Bài học gần đây</h2>
         <div className="dash-tools">
           <label className="dash-search">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
             <input
               type="search"
-              placeholder="Tìm giáo án..."
+              placeholder="Tìm bài học..."
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              aria-label="Tìm giáo án"
+              aria-label="Tìm bài học"
             />
           </label>
           <div className="dash-filter">
@@ -175,16 +193,16 @@ export default function Dashboard() {
 
       {!loading && !hasProjects && !error && (
         <div className="dash-empty">
-          <p>Chưa có giáo án nào. Hãy tạo giáo án đầu tiên của bạn.</p>
+          <p>Chưa có bài học nào. Hãy tạo bài học đầu tiên của bạn.</p>
           <button className="dash-create-btn" onClick={() => navigate("/projects/new")}>
-            <PlusIcon /> Tạo giáo án mới
+            <PlusIcon /> Tạo bài học mới
           </button>
         </div>
       )}
 
       {!loading && hasProjects && filtered.length === 0 && (
         <div className="dash-empty">
-          <p>Không có giáo án nào khớp với bộ lọc.</p>
+          <p>Không có bài học nào khớp bộ lọc.</p>
         </div>
       )}
 
@@ -194,15 +212,26 @@ export default function Dashboard() {
             const st = STATUS[p.status] || STATUS.draft;
             return (
               <Link to={`/projects/${p.id}`} key={p.id} className="proj-card">
-                <button
-                  type="button"
-                  className="proj-menu"
-                  onClick={(e) => handleDelete(e, p)}
-                  aria-label={`Xóa ${p.title}`}
-                  title="Xóa giáo án"
-                >
-                  <DotsIcon />
-                </button>
+                <div className="proj-actions">
+                  <button
+                    type="button"
+                    className="proj-menu"
+                    onClick={(e) => openShare(e, p)}
+                    aria-label={`Chia sẻ ${p.title}`}
+                    title="Chia sẻ bài học"
+                  >
+                    <ShareIcon />
+                  </button>
+                  <button
+                    type="button"
+                    className="proj-menu"
+                    onClick={(e) => handleDelete(e, p)}
+                    aria-label={`Xóa ${p.title}`}
+                    title="Xóa bài học"
+                  >
+                    <DotsIcon />
+                  </button>
+                </div>
                 <div className="proj-main">
                   <div className={`proj-iconbox ${st.tone}`}>
                     <CardGlyph />
@@ -228,14 +257,14 @@ export default function Dashboard() {
       )}
 
       {!loading && totalPages > 1 && (
-        <nav className="dash-pagination" aria-label="Phân trang">
+        <nav className="dash-pagination" aria-label="Pagination">
           <button
             type="button"
             className="page-btn muted"
             onClick={() => setPage((pg) => Math.max(1, pg - 1))}
             disabled={currentPage === 1}
           >
-            ‹ Trước
+‹ Trước
           </button>
           {Array.from({ length: totalPages }, (_, i) => i + 1).map((pg) => (
             <button
@@ -254,9 +283,46 @@ export default function Dashboard() {
             onClick={() => setPage((pg) => Math.min(totalPages, pg + 1))}
             disabled={currentPage === totalPages}
           >
-            Sau ›
+Sau ›
           </button>
         </nav>
+      )}
+
+      {!loading && shared.length > 0 && (
+        <section className="shared-section">
+          <div className="dash-section-head">
+            <h2>
+              <ShareIcon /> Được chia sẻ với tôi
+            </h2>
+          </div>
+          <div className="proj-grid">
+            {shared.map((p) => (
+              <Link to={`/projects/${p.id}`} key={`sh-${p.id}`} className="proj-card">
+                <div className="proj-main">
+                  <div className="proj-iconbox blue">
+                    <CardGlyph />
+                  </div>
+                  <div>
+                    <h3 className="proj-title">{p.title}</h3>
+                    <div className="proj-meta">
+                      {p.unit_topic || "Hóa học"} &nbsp;•&nbsp; Lớp {p.grade_level}
+                    </div>
+                  </div>
+                </div>
+                <span className="proj-badge approved">CHỈ XEM</span>
+                <div className="proj-footer">
+                  <span className="proj-clock">
+                    <ShareIcon /> Chủ sở hữu: {p.owner_name || "—"}
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {shareTarget && (
+        <ShareDialog project={shareTarget} onClose={() => setShareTarget(null)} />
       )}
     </div>
   );

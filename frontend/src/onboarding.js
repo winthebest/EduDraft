@@ -4,8 +4,9 @@
 import { driver } from "driver.js";
 import "driver.js/dist/driver.css";
 
-// Đổi version khi sửa UI lớn -> reset state cũ, người dùng thấy lại từ đầu (gồm bước hỏi welcome).
-const KEY = "c2.onboarding.v2";
+// Đổi version khi sửa UI lớn -> reset state cũ, người dùng thấy lại hướng dẫn từ đầu.
+// v3: hướng dẫn BẬT MẶC ĐỊNH (bỏ bước hỏi welcome) + viết lại nội dung.
+const KEY = "c2.onboarding.v3";
 
 function read() {
   try {
@@ -70,7 +71,7 @@ const STEP_STEPPER = {
   popover: {
     title: "Thanh tiến trình",
     description:
-      "Theo dõi bạn đang ở bước nào. Bấm vào bước đã qua (có dấu ✓) để xem lại — nội dung được giữ nguyên, không phải làm lại.",
+      "Cho biết bạn đang ở bước nào và đã đi tới đâu. Bấm vào bước đã xong (có dấu ✓) để quay lại xem hoặc sửa — nội dung giữ nguyên, không phải làm lại.",
   },
 };
 const STEP_PREVIEW = {
@@ -79,7 +80,7 @@ const STEP_PREVIEW = {
   popover: {
     title: "Xem trước bản in",
     description:
-      "Bật để xem giáo án sẽ in ra trông thế nào (khổ A4). Bản xem cập nhật ngay khi bạn sửa.",
+      "Bật để xem giáo án khi in ra (đúng khổ A4). Bản xem tự cập nhật ngay theo từng chỉnh sửa của bạn.",
   },
 };
 const STEP_PRIMARY = (title, description) => ({
@@ -94,60 +95,79 @@ const TOURS = {
     {
       element: ".editor-main",
       popover: {
-        title: "Khung giáo án",
+        title: "Khung giáo án (bước 2)",
         description:
-          "Đây mới là KHUNG: mục tiêu, thiết bị, tiến trình (mỗi dòng 1 ý). Học liệu (phiếu, video, quiz) sẽ thêm ở các bước sau.",
+          "Đây là phần KHUNG sườn: mục tiêu, thiết bị và tiến trình các hoạt động — mỗi dòng một ý. Soát cho đúng trọng tâm bài; học liệu chi tiết (phiếu, quiz, video) sẽ thêm ở các bước sau.",
       },
     },
-    STEP_PRIMARY("Duyệt khung", "Rà xong bấm đây — AI sẽ đề xuất học liệu ngay cho từng hoạt động."),
+    STEP_PRIMARY(
+      "Bấm “Duyệt khung”",
+      "Rà khung xong thì bấm nút này. AI sẽ dựa trên khung để đề xuất học liệu phù hợp cho từng hoạt động.",
+    ),
     STEP_PREVIEW,
   ],
   proposed: [
     {
       element: ".proposal-list",
       popover: {
-        title: "Chọn học liệu",
+        title: "Chọn học liệu (bước 3)",
         description:
-          "AI gợi ý loại học liệu cho từng hoạt động — chưa sinh nội dung. Tích chọn cái bạn cần dùng.",
+          "AI gợi ý LOẠI học liệu cho mỗi hoạt động — chưa sinh nội dung. Tích chọn những thứ bạn muốn dùng; bỏ tích cái không cần.",
       },
     },
     STEP_PRIMARY(
-      "Sinh học liệu",
-      "Chọn xong bấm đây để AI sinh ngay (dùng cấu hình mặc định). Muốn tinh chỉnh thì mở bước “Chọn & cấu hình” trên thanh tiến trình.",
+      "Bấm “Sinh học liệu”",
+      "Chọn xong bấm đây để AI sinh nội dung. Cần tinh chỉnh (số câu hỏi, số nhiệm vụ…) thì chỉnh ngay dưới mỗi mục trước khi bấm.",
     ),
-  ],
-  configured: [
-    {
-      element: ".editor-main",
-      popover: {
-        title: "Cấu hình nhanh",
-        description: "Chỉnh số câu / số nhiệm vụ… cho từng học liệu. Bỏ qua được nếu dùng mặc định.",
-      },
-    },
-    STEP_PRIMARY("Sinh học liệu", "Bấm để AI sinh nội dung các học liệu đã chọn (bản HS + bản GV)."),
   ],
   generated: [
     {
       element: ".editor-main",
       popover: {
-        title: "Duyệt học liệu",
+        title: "Duyệt học liệu (bước 4)",
         description:
-          "Xem bản học sinh / bản giáo viên. Sửa tay hoặc bấm “AI sinh lại” cho từng cái, rồi tích Duyệt.",
+          "AI đã sinh nội dung. Xem qua bản Học sinh / bản Giáo viên, bấm “Sửa” để chỉnh tay chỗ chưa ưng, rồi tích “Duyệt” cho từng mục.",
       },
     },
-    STEP_PRIMARY("Đồng bộ vào giáo án", "Ghép các học liệu đã duyệt vào mục II, mục III và phụ lục."),
+    STEP_PRIMARY(
+      "Bấm “Đồng bộ vào giáo án”",
+      "Duyệt xong, bấm đây để ghép các học liệu vào mục II, mục III và phụ lục của giáo án.",
+    ),
   ],
   synced: [
     STEP_STEPPER,
     {
       element: ".editor-main",
       popover: {
-        title: "Soạn chi tiết",
-        description: "Chỉnh trực tiếp từng mục. Mỗi cột có nút “Sinh lại” riêng để AI viết lại đúng phần đó.",
+        title: "Soạn & rà chi tiết (bước 5)",
+        description:
+          "Toàn bộ giáo án đã ghép lại. Đọc soát từng mục; bấm “Sửa” để chỉnh trực tiếp, hoặc “Sinh lại” ở từng cột để AI viết lại đúng phần đó.",
       },
     },
-    STEP_PRIMARY("Lưu & xuất", "Lưu draft, sau đó Export DOCX hoặc xuất trọn bộ (ZIP) ở cột bên phải."),
+    {
+      element: ".xp-panel",
+      popover: {
+        title: "Xuất & chia sẻ",
+        description:
+          "Tải Word / PDF, sao chép liên kết chia sẻ, hoặc xuất trọn bộ (ZIP) ngay trong khung này.",
+      },
+    },
     STEP_PREVIEW,
+  ],
+  checked: [
+    STEP_STEPPER,
+    {
+      element: ".editor-main",
+      popover: {
+        title: "Kiểm tra & Xuất (bước 6)",
+        description:
+          "Chạy kiểm tra chất lượng: cấu trúc CV 5512, đáp án và phương trình hóa học. Còn lỗi đỏ thì sửa trước; hết lỗi mới mở khóa được Hoàn tất.",
+      },
+    },
+    STEP_PRIMARY(
+      "Hoàn tất & Xuất",
+      "Đạt yêu cầu thì bấm “Hoàn tất” để chốt giáo án và mở khóa tải Word / PDF hoặc xuất trọn bộ (ZIP).",
+    ),
   ],
 };
 
@@ -161,15 +181,21 @@ export function runTour(stage, { force = false } = {}) {
   if (tourActive) return;
   if (!force && (isSkipAll() || hasSeenTour(stage))) return;
 
-  const shown = (TOURS[stage] || []).filter(
-    (s) =>
-      (!s.element || document.querySelector(s.element)) &&
-      (force || !s.id || !hasSeenStep(s.id)),
+  // Lọc bước đã giới thiệu (theo id) trước. Hết bước MỚI -> đánh dấu đã xem & dừng hẳn.
+  const candidates = (TOURS[stage] || []).filter(
+    (s) => force || !s.id || !hasSeenStep(s.id),
   );
-  if (shown.length === 0) {
+  if (candidates.length === 0) {
     if (!force) markSeen(stage);
     return;
   }
+  // Chỉ giữ bước có element đã render. Nếu CHƯA element nào sẵn sàng (DOM của bước tải bất
+  // đồng bộ chưa kịp render: chọn/sinh học liệu, đồng bộ) thì KHÔNG đánh dấu đã xem -> để
+  // effect gọi lại khi UI sẵn sàng. Tránh lỗi "vào step lần đầu chưa thấy hướng dẫn".
+  const shown = candidates.filter(
+    (s) => !s.element || document.querySelector(s.element),
+  );
+  if (shown.length === 0) return;
 
   tourActive = true;
   let d;

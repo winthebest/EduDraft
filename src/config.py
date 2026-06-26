@@ -57,15 +57,6 @@ class Settings(BaseSettings):
     materials_model: str = ""
     quiz_model: str = ""
 
-    # Sinh ẢNH minh họa cho học liệu loại "image" (DashScope Tongyi Wanxiang / qwen-image).
-    # Endpoint NATIVE (khác /compatible-mode chat) — đồng bộ, trả URL ảnh. Để trống image_api_url
-    # -> tắt sinh ảnh (học liệu ảnh chỉ còn mô tả chữ). Dùng chung OPENAI_API_KEY.
-    image_model: str = "qwen-image-2.0"
-    image_api_url: str = (
-        "https://dashscope-intl.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation"
-    )
-    image_size: str = "1024*1024"
-    image_timeout_seconds: int = 60
     llm_temperature: float = Field(default=0.4, ge=0.0, le=2.0)
     # Core (Call 1) sinh giáo án dài (~8k ký tự) có thể mất 40-60s với model pro -> để
     # 60s dễ timeout giữa chừng rồi retry (tốn gấp đôi). Nới 120s cho an toàn.
@@ -91,6 +82,15 @@ class Settings(BaseSettings):
     # mặc định max_tokens rất thấp (~128) -> JSON bị cắt -> đặt rõ (vd 8192) cho Qwen.
     llm_max_tokens: int = 0
 
+    # Quota & kiểm soát chi phí (GĐ5). Hạn mức tháng theo giờ VN; 0 = KHÔNG giới hạn.
+    #  - quota_enforce: TẮT mặc định (không đổi hành vi) -> bật khi muốn CHẶN lúc vượt.
+    #  - default_*: hạn mức mặc định áp cho mọi user chưa có override riêng (bảng user_quotas).
+    # Per-user override chỉnh ở /admin/users/{id}/quota (ghi audit).
+    quota_enforce: bool = False
+    quota_default_cost_usd: float = Field(default=0.0, ge=0.0)
+    quota_default_tokens: int = Field(default=0, ge=0)
+    quota_default_lessons: int = Field(default=0, ge=0)
+
     # Database
     database_url: str = "sqlite:///./data/edudraft.db"
 
@@ -108,9 +108,15 @@ class Settings(BaseSettings):
     rag_chunk_size: int = 800
     rag_chunk_overlap: int = 120
 
+    # Đăng nhập Google (OAuth) — đặt Client ID web ở .env để bật. Trống = tắt nút Google.
+    google_client_id: str = ""
+
     # Auth demo
     demo_email: str = "demo@edudraft.ai"
     demo_password: str = "demo123"
+    # Tài khoản giáo viên demo (role thường) — để thử luồng người dùng, tách khỏi admin.
+    demo_teacher_email: str = "giaovien@edudraft.ai"
+    demo_teacher_password: str = "giaovien123"
     jwt_secret_key: str = "edudraft-dev-jwt-secret-change-me"
     jwt_algorithm: Literal["HS256"] = "HS256"
     jwt_expires_minutes: int = Field(default=60 * 24, ge=1, le=60 * 24 * 30)

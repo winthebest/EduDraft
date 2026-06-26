@@ -48,21 +48,6 @@ async def test_approve_and_sync(auth_client):
     assert any(first["title"] in m for m in body["draft"]["materials"])
 
 
-async def test_regenerate_material_resets_approved(auth_client):
-    pid, materials = await _project_with_materials(auth_client)
-    first = materials[0]
-    # Duyệt rồi sinh lại -> approved về False
-    await auth_client.put(
-        f"/api/v1/projects/{pid}/materials/{first['id']}/approve", json={"approved": True}
-    )
-    res = await auth_client.post(
-        f"/api/v1/projects/{pid}/materials/{first['id']}/regenerate",
-        json={"instruction": "Làm dễ hơn cho học sinh lớp 9"},
-    )
-    assert res.status_code == 200
-    assert res.json()["material"]["approved"] is False
-
-
 async def test_approve_unknown_material_404(auth_client):
     pid, _ = await _project_with_materials(auth_client)
     res = await auth_client.put(

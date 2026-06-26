@@ -1,16 +1,15 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../auth.jsx";
 
-const CapIcon = ({ size = 24, color = "#fff" }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.4">
-    <path d="M12 3 L22 8 L12 13 L2 8 Z" fill={`${color}1f`} />
-    <path d="M5 9.5 V14 C5 14 8 16 12 16 C16 16 19 14 19 14 V9.5" />
-    <line x1="22" y1="8" x2="22" y2="13" />
-    <circle cx="8.5" cy="9.5" r="0.9" fill={color} stroke="none" />
-    <circle cx="15.5" cy="9.5" r="0.9" fill={color} stroke="none" />
-  </svg>
-);
+// Bật nút "Đăng nhập với Google" khi có Client ID (đặt VITE_GOOGLE_CLIENT_ID ở frontend/.env).
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
+
+// Tài khoản demo gợi ý ngay tại màn đăng nhập (khớp seed ở backend database.py).
+const DEMO_ACCOUNTS = [
+  { role: "Admin", email: "demo@edudraft.ai", password: "demo123" },
+  { role: "Giáo viên", email: "giaovien@edudraft.ai", password: "giaovien123" },
+];
 
 const features = [
   {
@@ -48,25 +47,34 @@ const features = [
 ];
 
 export default function Login() {
-  const { login, register } = useAuth();
+  const { login, loginWithGoogle, register } = useAuth();
   const navigate = useNavigate();
+  const googleBtnRef = useRef(null);
   const [mode, setMode] = useState("login");
   const [displayName, setDisplayName] = useState("");
-  const [email, setEmail] = useState("demo@edudraft.ai");
-  const [password, setPassword] = useState("demo123");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
   const isRegister = mode === "register";
 
+  function fillDemo(acc) {
+    setMode("login");
+    setError("");
+    setSuccess("");
+    setEmail(acc.email);
+    setPassword(acc.password);
+  }
+
   function switchMode(nextMode) {
     setMode(nextMode);
     setError("");
     setSuccess("");
     setDisplayName("");
-    setEmail(nextMode === "login" ? "demo@edudraft.ai" : "");
-    setPassword(nextMode === "login" ? "demo123" : "");
+    setEmail("");
+    setPassword("");
   }
 
   async function handleSubmit(e) {
@@ -112,13 +120,59 @@ export default function Login() {
     }
   }
 
+  // Nạp Google Identity Services + render nút chính chủ. Chỉ chạy ở chế độ đăng nhập.
+  useEffect(() => {
+    if (!GOOGLE_CLIENT_ID || isRegister) return undefined;
+    let cancelled = false;
+    function renderBtn() {
+      const g = window.google;
+      if (cancelled || !g?.accounts?.id || !googleBtnRef.current) return;
+      g.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: async (resp) => {
+          try {
+            await loginWithGoogle(resp.credential);
+            navigate("/");
+          } catch (err) {
+            setError(err.message || "Đăng nhập Google không thành công.");
+          }
+        },
+      });
+      googleBtnRef.current.innerHTML = "";
+      g.accounts.id.renderButton(googleBtnRef.current, {
+        theme: "outline",
+        size: "large",
+        text: "continue_with",
+        shape: "pill",
+        width: 330,
+        locale: "vi",
+      });
+    }
+    const existing = document.getElementById("google-gsi");
+    if (existing) {
+      renderBtn();
+    } else {
+      const s = document.createElement("script");
+      s.src = "https://accounts.google.com/gsi/client";
+      s.async = true;
+      s.defer = true;
+      s.id = "google-gsi";
+      s.onload = renderBtn;
+      document.head.appendChild(s);
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [isRegister]);
+
   return (
     <div className="auth-page">
       <div className="auth-split">
         {/* LEFT — hero / branding */}
         <section className="auth-left">
+          <div className="auth-left-card">
           <div className="auth-brand">
-            <CapIcon size={46} />
+            <img src="/edudraft_icon.png" alt="" className="auth-brand-logo" />
             <div>
               <div className="auth-brand-name">EduDraft AI</div>
               <div className="auth-brand-tag">Hỗ trợ bởi AI. Giáo viên kiểm duyệt.</div>
@@ -145,14 +199,14 @@ export default function Login() {
               </div>
             ))}
           </div>
+          </div>
         </section>
 
         {/* RIGHT — sign-in card */}
         <section className="auth-right">
           <div className="auth-card2">
             <div className="auth-card-brand">
-              <CapIcon size={42} color="#143a8f" />
-              <div className="auth-card-brand-name">EduDraft AI</div>
+              <img src="/edudraft_logo.png" alt="EduDraft AI" className="auth-card-logo" />
             </div>
 
             <h2 className="auth-title">{isRegister ? "Tạo tài khoản" : "Chào mừng trở lại!"}</h2>
@@ -287,6 +341,37 @@ export default function Login() {
               </button>
             </form>
 
+            {!isRegister && GOOGLE_CLIENT_ID && (
+              <>
+                <div className="auth-divider"><span>hoặc</span></div>
+                <div className="auth-google" ref={googleBtnRef} />
+              </>
+            )}
+
+            {!isRegister && (
+              <div className="auth-demo">
+                <div className="auth-demo-head">
+                  <span>Tài khoản dùng thử</span>
+                  <small>bấm để điền nhanh</small>
+                </div>
+                <div className="auth-demo-list">
+                  {DEMO_ACCOUNTS.map((acc) => (
+                    <button
+                      type="button"
+                      className="auth-demo-item"
+                      key={acc.email}
+                      onClick={() => fillDemo(acc)}
+                    >
+                      <span className="auth-demo-role">{acc.role}</span>
+                      <span className="auth-demo-cred">
+                        {acc.email} · {acc.password}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <p className="auth-signup">
               {isRegister ? "Đã có tài khoản? " : "Chưa có tài khoản? "}
               <a
@@ -300,12 +385,6 @@ export default function Login() {
                 {isRegister ? "Đăng nhập" : "Đăng ký"}
               </a>
             </p>
-
-            {!isRegister && (
-              <p className="auth-demo">
-                Tài khoản dùng thử: <b>demo@edudraft.ai</b> / <b>demo123</b>
-              </p>
-            )}
           </div>
         </section>
       </div>

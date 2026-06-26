@@ -1,26 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api.js";
-import Checklist from "../components/Checklist.jsx";
-import DocxPreviewPanel from "../components/DocxPreviewPanel.jsx";
+import ChecklistPanel from "../components/ChecklistPanel.jsx";
+import DocxPreviewPanel, { GiaoAnDoc } from "../components/DocxPreviewPanel.jsx";
+import ExportPanel from "../components/ExportPanel.jsx";
 import FlowStepper from "../components/FlowStepper.jsx";
 import GenerateProgress from "../components/GenerateProgress.jsx";
+import Header from "../components/Header.jsx";
 import Icon from "../components/Icon.jsx";
+import QualityPanel from "../components/QualityPanel.jsx";
 import InfoChip from "../components/InfoChip.jsx";
-import OnboardingWelcome from "../components/OnboardingWelcome.jsx";
+import StepGuide from "../components/StepGuide.jsx";
 import StepWaiting from "../components/StepWaiting.jsx";
 import Toast from "../components/Toast.jsx";
-import {
-  hasTour,
-  hasWelcomed,
-  isSkipAll,
-  runTour,
-  setSkipAll,
-  setWelcomed,
-} from "../onboarding.js";
+import { hasSeenTour, hasTour, isSkipAll, runTour } from "../onboarding.js";
 
 const linesToArr = (s) => s.split("\n").map((x) => x.trim()).filter(Boolean);
 const arrToLines = (a) => (Array.isArray(a) ? a.join("\n") : "");
+
+// Khoá luồng "Sinh nhanh toàn bộ" (one-shot): tạm tắt để dành cập nhật sau. Cờ này chặn cả
+// nút bấm lẫn đường tự chạy qua URL ?generate=1. Đặt lại true để bật lại nguyên trạng.
+const QUICK_GENERATE_ENABLED = false;
 
 // Module phức tạp chỉnh qua JSON textarea (editor đơn giản — mục 6.7).
 const JSON_FIELDS = ["quiz", "answer_key"];
@@ -35,13 +36,9 @@ const STAGE_ORDER = [
   "info", "skeleton", "proposed", "configured", "generated", "synced", "checked", "exported",
 ];
 const stageIdx = (s) => Math.max(0, STAGE_ORDER.indexOf(s));
-// Nhãn giai đoạn (khớp STEPS của FlowStepper) — dùng cho banner "đang xem lại".
-const STAGE_LABELS = {
-  info: "Thông tin", skeleton: "Khung", proposed: "Đề xuất học liệu",
-  configured: "Chọn & cấu hình", generated: "Sinh học liệu", synced: "Đồng bộ",
-  checked: "Kiểm tra", exported: "Xuất file",
-};
-
+// Bước "configured" (cấu hình) đã GỘP vào "proposed" (Chọn & cấu hình chung 1 màn) -> khi hiển
+// thị quy về "proposed". Backend vẫn giữ stage configured (đi ngầm khi sinh học liệu).
+const normStage = (s) => (s === "configured" ? "proposed" : s || "info");
 // Các hành động "bấm qua bước tiếp theo" -> hiện overlay chờ. Map busy -> câu chờ.
 const STEP_WAIT_LABELS = {
   skeleton: "Đang tạo khung giáo án…",
@@ -49,7 +46,12 @@ const STEP_WAIT_LABELS = {
   propose: "Đang đề xuất học liệu…",
   genmat: "Đang sinh học liệu…",
   sync: "Đang đồng bộ học liệu vào giáo án…",
-  precheck: "Đang kiểm tra trước khi xuất…",
+};
+// Nhãn + tông màu trạng thái giáo án cho header (thay chữ "draft" trơ trọi).
+const STATUS_META = {
+  draft: { label: "Bản nháp", cls: "draft" },
+  reviewed: { label: "Đã duyệt", cls: "reviewed" },
+  exported: { label: "Đã xuất", cls: "exported" },
 };
 
 export default function Editor() {
@@ -72,7 +74,6 @@ export default function Editor() {
   // Panel xem trước bản in (DOCX) hiển thị song song bên phải ở mọi giai đoạn.
   const [previewOpen, setPreviewOpen] = useState(false);
   // Layout hỏi "có muốn nhận hướng dẫn?" — chỉ 1 lần sau khi nhập thông tin.
-  const [showWelcome, setShowWelcome] = useState(false);
   // Câu chờ đang hiện trên overlay (rỗng = ẩn). Giữ thêm chút sau khi xong cho đỡ chớp.
   const [waitLabel, setWaitLabel] = useState("");
   // Phần vừa sửa (key + nonce) -> panel xem trước nhấp nháy/cuộn tới đúng khối đó.
@@ -83,8 +84,8 @@ export default function Editor() {
   const [selections, setSelections] = useState({});
   // Bước 6: học liệu đã sinh (bản HS + bản GV).
   const [materials, setMaterials] = useState([]);
-  // Bước 9: kết quả kiểm tra trước xuất.
-  const [precheck, setPrecheck] = useState(null);
+  // Bước Kiểm tra: kết quả chấm chất lượng (null = chưa chấm / đã bị huỷ do sửa).
+  const [evaluation, setEvaluation] = useState(null);
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
   const [error, setError] = useState("");
@@ -158,9 +159,19 @@ export default function Editor() {
     }
   }, [id, syncJsonText, advanceStage]);
 
+  // Giáo án được chia sẻ (chỉ xem) -> chặn mọi thao tác ghi, hiện thông báo nhẹ.
+  function blockReadOnly() {
+    if (project && (project.access || "owner") !== "owner") {
+      setError("Đây là giáo án được chia sẻ (chỉ xem) — bạn không thể chỉnh sửa.");
+      return true;
+    }
+    return false;
+  }
+
   // "Duyệt khung": lưu khung (skeleton -> proposed) RỒI gọi AI đề xuất học liệu luôn,
   // để vào thẳng màn đề xuất đã có sẵn danh sách (bỏ bước bấm "AI đề xuất học liệu").
   async function duyetKhung() {
+    if (blockReadOnly()) return;
     setBusy("duyet");
     setError("");
     setMsg("");
@@ -188,6 +199,7 @@ export default function Editor() {
 
   // Bước 3: gọi AI đề xuất loại học liệu cho từng hoạt động.
   async function propose() {
+    if (blockReadOnly()) return;
     setBusy("propose");
     setError("");
     setMsg("");
@@ -221,6 +233,7 @@ export default function Editor() {
   // dùng cấu hình mặc định). Phải đi NGẦM qua "configured" vì backend chỉ cho tiến 1 bước.
   // Vẫn vào được màn cấu hình qua stepper nếu muốn tinh chỉnh rồi sinh lại.
   async function generateFromProposals() {
+    if (blockReadOnly()) return;
     setBusy("genmat");
     setError("");
     setMsg("");
@@ -252,31 +265,9 @@ export default function Editor() {
       return { ...sel, [phaseId]: phase };
     });
 
-  // Bước 6: lưu cấu hình rồi sinh nội dung các học liệu đã chọn.
-  async function genMaterials() {
-    setBusy("genmat");
-    setError("");
-    setMsg("");
-    try {
-      await api.updateSelections(id, { selections }); // lưu config trước khi sinh
-      const res = await api.generateMaterials(id);
-      setMaterials(res.materials || []);
-      advanceStage(res.stage);
-      setUsedMock(res.used_mock);
-      setMsg(
-        res.used_mock
-          ? `Đã sinh ${res.materials.length} học liệu (mock fallback — chưa có API key thật).`
-          : `Đã sinh ${res.materials.length} học liệu. Xem trước và duyệt.`,
-      );
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy("");
-    }
-  }
-
   // Bước 7: duyệt / bỏ duyệt 1 học liệu.
   async function approveMat(materialId, approved) {
+    if (blockReadOnly()) return;
     setError("");
     try {
       const res = await api.approveMaterial(id, materialId, approved);
@@ -288,6 +279,7 @@ export default function Editor() {
 
   // Bước 7: GV sửa TAY 1 học liệu (bản HS + bản GV). Lưu xong reset approved -> duyệt lại.
   async function saveMatEdit(materialId, views) {
+    if (blockReadOnly()) return false;
     setBusy(`save-${materialId}`);
     setError("");
     setMsg("");
@@ -304,49 +296,9 @@ export default function Editor() {
     }
   }
 
-  // Bước 7: sinh lại 1 học liệu (kèm yêu cầu sửa của GV).
-  async function regenMat(materialId, instruction) {
-    setBusy(`regen-${materialId}`);
-    setError("");
-    setMsg("");
-    try {
-      const res = await api.regenerateMaterial(id, materialId, instruction || "");
-      setMaterials((ms) => ms.map((m) => (m.id === materialId ? res.material : m)));
-      setMsg(
-        res.used_mock
-          ? "Đã sinh lại học liệu (mock fallback — chưa có API key thật)."
-          : "Đã sinh lại học liệu. Hãy duyệt lại.",
-      );
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy("");
-    }
-  }
-
-  // Bước 9: kiểm tra trước xuất (tổng thời lượng + cảnh báo mạng).
-  async function runPrecheck() {
-    setBusy("precheck");
-    setError("");
-    setMsg("");
-    try {
-      const res = await api.precheck(id);
-      setPrecheck(res);
-      advanceStage(res.stage);
-      setMsg(
-        res.warnings.length
-          ? `Đã kiểm tra: ${res.warnings.length} cảnh báo cần xem.`
-          : "Đã kiểm tra: không có cảnh báo. Sẵn sàng xuất.",
-      );
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy("");
-    }
-  }
-
   // Bước 8: đồng bộ học liệu đã duyệt vào giáo án -> stage synced (về editor đầy đủ).
   async function syncGiaoAn() {
+    if (blockReadOnly()) return;
     setBusy("sync");
     setError("");
     setMsg("");
@@ -363,29 +315,38 @@ export default function Editor() {
     }
   }
 
+  // Sửa inline ô "d) Tổ chức thực hiện" của 1 hoạt động ở màn Đồng bộ read-only.
+  const updateToChuc = (idx, value) => {
+    const proc = (draft.procedure || []).map((s, i) =>
+      i === idx ? { ...s, to_chuc_thuc_hien: value } : s,
+    );
+    setField("procedure", proc);
+  };
+
   useEffect(() => {
     (async () => {
       try {
         const p = await api.getProject(id);
         setProject(p);
         setStatus(p.status);
-        setStage(p.stage || "info");
-        setReached(p.stage || "info");
+        setStage(normStage(p.stage));
+        setReached(normStage(p.stage));
         try {
           const d = await api.getDraft(id);
           setDraft(d.draft);
           setChecklist(d.checklist);
           setSources(d.source_chunks);
-          setStage(d.stage || p.stage || "info");
-          setReached(d.stage || p.stage || "info");
+          setStage(normStage(d.stage || p.stage));
+          setReached(normStage(d.stage || p.stage));
           setProposals(d.draft.material_proposals || {});
           setSelections(d.draft.selections || {});
           setMaterials(d.draft.generated_materials || []);
-          setPrecheck(d.draft.precheck || null);
+          setEvaluation(d.draft.evaluation || null);
           syncJsonText(d.draft);
         } catch {
           // Chưa có draft. Đến từ form (?generate=1) -> sinh nháp one-shot luôn.
-          if (params.get("generate") === "1") {
+          // Bỏ qua khi luồng sinh nhanh đang bị khoá (giữ link cũ không kích hoạt one-shot).
+          if (QUICK_GENERATE_ENABLED && params.get("generate") === "1") {
             await generate();
           }
         }
@@ -396,19 +357,39 @@ export default function Editor() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  // Progressive onboarding: lần ĐẦU (sau khi nhập thông tin) hỏi có muốn hướng dẫn không;
-  // đồng ý thì chạy coach-mark từng bước (đã xem/đã tắt thì tự bỏ qua).
+  // Hướng dẫn BẬT MẶC ĐỊNH: mỗi lần vào một bước, coach-mark tự mở để nhắc cần làm gì
+  // (chỉ 1 lần/bước, đã xem thì thôi). Người dùng có thể tắt hẳn bằng "Bỏ hướng dẫn"
+  // trong popover -> khi đó isSkipAll()=true và không tự mở nữa; vẫn xem lại qua nút "Hướng dẫn".
   useEffect(() => {
     if (!draft || busy === "generate" || previewOpen) return undefined;
-    // Chưa được hỏi -> luôn hiện layout welcome trước (ưu tiên hơn skipAll cũ).
-    if (!hasWelcomed()) {
-      setShowWelcome(true);
-      return undefined;
-    }
     if (isSkipAll()) return undefined;
-    const t = setTimeout(() => runTour(stage), 450);
-    return () => clearTimeout(t);
+    // Giáo án chỉ xem (được chia sẻ) -> không chạy hướng dẫn thao tác chỉnh sửa.
+    if (project && (project.access || "owner") !== "owner") return undefined;
+    // Các bước tải bất đồng bộ (chọn/sinh học liệu, đồng bộ) có thể chưa render xong ngay khi
+    // stage đổi -> thử lại vài nhịp cho tới khi mở được hướng dẫn (hoặc hết lượt).
+    let tries = 0;
+    const iv = setInterval(() => {
+      tries += 1;
+      runTour(stage);
+      if (isSkipAll() || hasSeenTour(stage) || tries >= 12) clearInterval(iv);
+    }, 400);
+    return () => clearInterval(iv);
   }, [stage, draft, busy, previewOpen]);
+
+  // Màn Đồng bộ (Flow, stage >= synced) đã hiện full giáo án ở cột chính -> tự tắt panel
+  // preview cho khỏi trùng. Đặt cùng cụm hook trên (trước mọi early-return) để hook order
+  // không đổi giữa các render.
+  useEffect(() => {
+    const flow = Object.keys(proposals || {}).length > 0 || materials.length > 0;
+    if (flow && stageIdx(stage) >= stageIdx("synced")) setPreviewOpen(false);
+  }, [stage, proposals, materials]);
+
+  // Các bước không dùng preview -> đóng panel khi bước vào, để không carry-over trạng thái mở.
+  useEffect(() => {
+    if (stage === "proposed" || stage === "configured" || stage === "generated") {
+      setPreviewOpen(false);
+    }
+  }, [stage]);
 
   // Overlay chờ khi bấm qua bước tiếp theo: hiện ngay khi busy là hành động chuyển bước,
   // giữ thêm 600ms sau khi xong để không bị nhấp nháy (vd mock trả về tức thì).
@@ -421,22 +402,10 @@ export default function Editor() {
     return () => clearTimeout(t);
   }, [busy]);
 
-  // Chọn "Hướng dẫn": ghi nhớ đã hỏi rồi chạy tour của bước hiện tại.
-  function acceptOnboarding() {
-    setWelcomed();
-    setShowWelcome(false);
-    setTimeout(() => runTour(stage), 300);
-  }
-  // Chọn "Bỏ qua": ghi nhớ đã hỏi + tắt hẳn auto-tour.
-  function skipOnboarding() {
-    setWelcomed();
-    setSkipAll(true);
-    setShowWelcome(false);
-  }
-
   const setField = (k, v) => {
     setDraft((d) => ({ ...d, [k]: v }));
     flagEdited(k);
+    setEvaluation(null); // sửa nội dung -> kết quả chấm cũ không còn đúng, buộc kiểm tra lại
   };
 
   function buildDraftPayload() {
@@ -503,6 +472,7 @@ export default function Editor() {
 
   // Sinh phiếu học tập cho 1 hoạt động (gọi AI), ghép vào procedure[i] để GV sửa tiếp.
   async function genPhieu(i, step) {
+    if (blockReadOnly()) return;
     setError("");
     setMsg("");
     setPhieuBusy(i);
@@ -533,6 +503,7 @@ export default function Editor() {
 
   // Sinh phân cấp 3 mức cho hoạt động Luyện tập (gọi AI), ghép vào procedure[i].phan_cap.
   async function genPhanCap(i, step) {
+    if (blockReadOnly()) return;
     setError("");
     setMsg("");
     setPhanCapBusy(i);
@@ -562,6 +533,7 @@ export default function Editor() {
   }
 
   async function save(newStatus) {
+    if (blockReadOnly()) return;
     setBusy("save");
     setError("");
     setMsg("");
@@ -591,6 +563,87 @@ export default function Editor() {
     } finally {
       setBusy("");
     }
+  }
+
+  // Bước Kiểm tra: chấm chất lượng (rule checks chặn Hoàn tất + LLM judge tư vấn).
+  async function runEvaluate() {
+    setBusy("evaluate");
+    setError("");
+    setMsg("");
+    try {
+      const res = await api.evaluate(id);
+      setEvaluation(res);
+      const fails = res.checks.filter((c) => c.status === "fail").length;
+      setMsg(res.ready ? "Đã kiểm tra: đạt yêu cầu cơ bản." : `Đã kiểm tra: còn ${fails} lỗi cần sửa.`);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  // Nút chính bước Kiểm tra: "Hoàn tất" — lưu lần cuối, chốt trạng thái "reviewed" và tiến
+  // sang bước "checked". Chỉ SAU khi hoàn tất mới mở khoá Xuất PDF / Word (gate `finalized`).
+  async function finalize() {
+    if (blockReadOnly()) return;
+    setBusy("finalize");
+    setError("");
+    setMsg("");
+    try {
+      const res = await api.updateDraft(id, {
+        draft: buildDraftPayload(),
+        recompute_checklist: true,
+        status: "reviewed",
+        stage: "checked", // lưu bước Kiểm tra xuống backend (synced→checked, +1 hợp lệ)
+      });
+      setChecklist(res.checklist);
+      setStatus("reviewed");
+      advanceStage("checked");
+      setMsg("Đã hoàn tất giáo án. Giờ bạn có thể Xuất PDF hoặc Word.");
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  // Nút "Chia sẻ": ưu tiên Web Share API (mobile mở sheet chia sẻ native), fallback sao chép
+  // liên kết vào clipboard. Lưu ý: link vẫn yêu cầu đăng nhập mới xem được (chưa có trang công khai).
+  async function shareLink() {
+    setError("");
+    const url = window.location.href;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: project?.title || "Giáo án", text: `Giáo án: ${project?.title || ""}`, url });
+        return;
+      } catch (e) {
+        if (e?.name === "AbortError") return; // người dùng đóng sheet -> không báo lỗi
+        // các lỗi khác -> rơi xuống copy clipboard
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setMsg("Đã sao chép liên kết giáo án.");
+    } catch {
+      setMsg("Không sao chép được — hãy copy thủ công từ thanh địa chỉ.");
+    }
+  }
+
+  // Nút "Xuất PDF": in bản giáo án (khớp bản xem trước A4) qua hộp thoại in của trình duyệt —
+  // GV chọn "Lưu thành PDF". Không gọi server, không thêm thư viện. Đặt tên file theo tiêu đề
+  // giáo án (trình duyệt lấy document.title làm tên file mặc định), khôi phục sau khi in.
+  function exportPdf() {
+    const prevTitle = document.title;
+    const safe = (project?.title || `giao_an_${id}`).replace(/[\\/:*?"<>|]+/g, " ").trim();
+    document.title = safe || `giao_an_${id}`;
+    const restore = () => {
+      document.title = prevTitle;
+      window.removeEventListener("afterprint", restore);
+    };
+    window.addEventListener("afterprint", restore);
+    setMsg('Mở hộp thoại in — chọn "Lưu thành PDF / Save as PDF" để xuất PDF.');
+    window.print();
+    setTimeout(restore, 1000); // phòng trình duyệt không bắn afterprint
   }
 
   // Bước 10: tải trọn bộ ZIP (giáo án + phiếu HS + đáp án GV) -> stage exported.
@@ -625,7 +678,6 @@ export default function Editor() {
     );
   }
 
-  const hasFail = checklist.some((c) => c.status === "fail");
   const citations = (draft && draft.citations) || {};
   // Nút bật/tắt "Xem trước bản in" — đặt chung trong nhóm side-actions của từng bước.
   // Là nút PHỤ (toggle): mở thì tô nhạt active, không cướp sự chú ý của nút chính mỗi màn.
@@ -647,6 +699,38 @@ export default function Editor() {
   );
   const approvedCount = materials.filter((m) => m.approved).length;
   const hasProposals = Object.keys(proposals || {}).length > 0;
+  // Luồng Flow quản lý phiếu học tập như HỌC LIỆU (ra Phụ lục) -> ẩn ô phiếu inline rỗng
+  // ở mục III cho đỡ rối/tránh trùng. Luồng "Sinh nhanh" (one-shot) không có học liệu/đề
+  // xuất nên vẫn giữ ô phiếu inline như cũ.
+  const isFlowDraft = hasProposals || materials.length > 0;
+  // Màn Đồng bộ (Flow, từ stage synced trở đi) đã hiện full giáo án read-only ở cột chính
+  // -> ẩn nút "Xem trước" và panel preview cho khỏi trùng.
+  const inSyncReview = isFlowDraft && stageIdx(stage) >= stageIdx("synced");
+  // Các bước Đề xuất / Chọn-cấu hình / Sinh học liệu không dùng panel xem trước: nội dung đã
+  // hiện inline ở cột trái, còn bản in đầy đủ để dành màn Đồng bộ -> tắt preview cho gọn.
+  const previewDisabled =
+    inSyncReview || stage === "proposed" || stage === "configured" || stage === "generated";
+  // Cặp nút Quay lại / Tiếp theo ở header chỉ ĐIỀU HƯỚNG giữa các bước (khớp FlowStepper):
+  // tiến chỉ tới mốc đã đạt (reached), lùi bỏ qua "info". Việc tiến bước thật (làm hành động)
+  // nằm ở nút riêng của mỗi bước phía dưới.
+  const STEP_KEYS = ["info", "skeleton", "proposed", "generated", "synced", "checked"];
+  // "configured" gộp về "proposed"; "exported" gộp về "checked" (mục cuối "Kiểm tra & Xuất").
+  const navKey = (s) => (s === "configured" ? "proposed" : s === "exported" ? "checked" : s || "info");
+  const curIdx = Math.max(0, STEP_KEYS.indexOf(navKey(stage)));
+  const navReachedIdx = Math.max(curIdx, STEP_KEYS.indexOf(navKey(reached)));
+  const prevKey = curIdx > 1 ? STEP_KEYS[curIdx - 1] : null; // >1: bỏ qua "info"
+  const nextKey = curIdx < navReachedIdx ? STEP_KEYS[curIdx + 1] : null;
+  // "Lưu nháp" chỉ có nghĩa ở màn có ô nhập tay (khung + editor đầy đủ); các bước đề xuất/sinh
+  // học liệu không sửa draft trực tiếp nên ẩn đi.
+  // Giáo án được chia sẻ cho mình (chỉ xem) -> ẩn các nút ghi.
+  const readOnly = Boolean(project && (project.access || "owner") !== "owner");
+  const canSaveDraft =
+    !readOnly &&
+    draft && busy !== "generate" && stage !== "proposed" && stage !== "configured" && stage !== "generated";
+  // Đã "Hoàn tất" (chốt giáo án) -> mở khoá Xuất PDF / Word. Trạng thái reviewed hoặc exported.
+  const finalized = status === "reviewed" || status === "exported";
+  // Chỉ cho Hoàn tất khi đã chấm chất lượng và KHÔNG còn lỗi đỏ (gate cứng).
+  const canFinalize = !finalized && Boolean(evaluation?.ready);
   const barToggle = (
     <button type="button" className="btn btn-sm preview-toggle active" onClick={() => setPreviewOpen(false)}>
       <Icon name="eye" /> Ẩn xem trước
@@ -666,9 +750,6 @@ export default function Editor() {
     if (stage === "proposed")
       return hasProposals ? (
         <>
-          <button className="btn btn-sm" onClick={propose} disabled={Boolean(busy)}>
-            {busy === "propose" ? spin : <Icon name="sparkles" />} Tạo lại đề xuất
-          </button>
           <button className="btn btn-sm btn-primary" onClick={generateFromProposals} disabled={Boolean(busy) || selectedCount === 0}>
             {busy === "genmat" ? spin : <Icon name="sparkles" />} {busy === "genmat" ? "Đang sinh…" : "Sinh học liệu"}
           </button>
@@ -682,36 +763,35 @@ export default function Editor() {
           {barToggle}
         </>
       );
-    if (stage === "configured")
-      return (
-        <>
-          <button className="btn btn-sm btn-primary" onClick={genMaterials} disabled={Boolean(busy)}>
-            {busy === "genmat" ? spin : <Icon name="sparkles" />} {busy === "genmat" ? "Đang sinh…" : "Sinh học liệu"}
-          </button>
-          {barToggle}
-        </>
-      );
     if (stage === "generated")
       return (
         <>
-          <button className="btn btn-sm" onClick={genMaterials} disabled={Boolean(busy)}>
-            {busy === "genmat" ? spin : <Icon name="sparkles" />} Sinh lại tất cả
-          </button>
           <button className="btn btn-sm btn-primary" onClick={syncGiaoAn} disabled={Boolean(busy) || approvedCount === 0}>
             {busy === "sync" ? spin : <Icon name="check" />} {busy === "sync" ? "Đang đồng bộ…" : "Đồng bộ →"}
           </button>
           {barToggle}
         </>
       );
-    // Màn editor đầy đủ (synced/checked/exported): lưu + xuất file.
+    // Màn editor đầy đủ (synced/checked/exported): nút chính Hoàn tất, phụ Lưu bản nháp.
+    // Xuất Word chỉ hiện SAU khi đã hoàn tất (PDF/Word đầy đủ nằm ở panel Xuất & chia sẻ).
     return (
       <>
-        <button className="btn btn-sm btn-primary" onClick={() => save()} disabled={busy === "save"}>
-          {busy === "save" ? spin : <Icon name="save" />} Lưu draft
+        <button
+          className="btn btn-sm btn-primary"
+          onClick={finalize}
+          disabled={busy === "finalize" || finalized || !canFinalize}
+          title={!finalized && !canFinalize ? "Cần Kiểm tra chất lượng đạt yêu cầu trước" : undefined}
+        >
+          {busy === "finalize" ? spin : <Icon name="check" />} {finalized ? "Đã hoàn tất" : "Hoàn tất"}
         </button>
-        <button className="btn btn-sm btn-cta" onClick={exportDocx} disabled={busy === "export"}>
-          {busy === "export" ? spin : <Icon name="download" />} Export DOCX
+        <button className="btn btn-sm" onClick={() => save()} disabled={busy === "save"}>
+          {busy === "save" ? spin : <Icon name="save" />} Lưu bản nháp
         </button>
+        {finalized && (
+          <button className="btn btn-sm btn-cta" onClick={exportDocx} disabled={busy === "export"}>
+            {busy === "export" ? spin : <Icon name="download" />} Xuất Word
+          </button>
+        )}
         {barToggle}
       </>
     );
@@ -727,31 +807,54 @@ export default function Editor() {
 
   return (
     <div>
-      <div className="page-head">
-        <div>
-          <h1>{project.title}</h1>
-          <p className="muted">
-            Lớp {project.grade_level} · {project.unit_topic || "—"} · Trạng thái: {status}
-          </p>
-        </div>
-        <div className="head-actions">
-          {draft && stage === "skeleton" && (
-            <button className="btn" onClick={generate} disabled={Boolean(busy)} title="Bỏ qua flow, sinh đầy đủ giáo án + học liệu + quiz">
-              <Icon name="zap" /> Sinh nhanh toàn bộ
-            </button>
-          )}
-          {draft && busy !== "generate" && hasTour(stage) && (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => runTour(stage, { force: true })}
-              title="Xem lại hướng dẫn bước này"
-            >
-              <Icon name="bulb" /> Hướng dẫn
-            </button>
-          )}
-        </div>
-      </div>
+      <Header
+        title={project.title}
+        subtitle={
+          <span className="ed-meta">
+            <span className="ed-chip">Lớp {project.grade_level}</span>
+            {project.unit_topic && <span className="ed-chip">{project.unit_topic}</span>}
+            <span className={`ed-status ${STATUS_META[status]?.cls || "draft"}`}>
+              <span className="ed-status-dot" aria-hidden="true" />
+              {STATUS_META[status]?.label || status}
+            </span>
+          </span>
+        }
+        canSave={canSaveDraft && stageIdx(stage) < stageIdx("synced")}
+        saving={busy === "save"}
+        onSave={() => save()}
+        nav={
+          draft && busy !== "generate"
+            ? {
+                onBack: prevKey ? () => setStage(prevKey) : undefined,
+                backDisabled: !prevKey,
+                onNext: nextKey ? () => setStage(nextKey) : undefined,
+                nextDisabled: !nextKey,
+              }
+            : null
+        }
+        tools={
+          <>
+            {draft && busy !== "generate" && hasTour(stage) && (
+              <button
+                type="button"
+                className="ed-btn ed-btn-ghost"
+                onClick={() => runTour(stage, { force: true })}
+                title="Xem lại hướng dẫn bước này"
+              >
+                <Icon name="bulb" /> Hướng dẫn
+              </button>
+            )}
+          </>
+        }
+      />
+
+      {readOnly && (
+        <p className="banner share-readonly-banner" role="status">
+          <Icon name="eye" /> Bạn đang xem giáo án được chia sẻ
+          {project?.owner_name ? ` từ ${project.owner_name}` : ""} — chế độ <b>chỉ xem</b>, không
+          thể chỉnh sửa.
+        </p>
+      )}
 
       {draft && busy !== "generate" && (
         <FlowStepper
@@ -761,19 +864,8 @@ export default function Editor() {
         />
       )}
 
-      {/* Đang xem lại một bước CŨ hơn tiến độ thực: nhắc rõ + nút tiện quay lại bước hiện tại. */}
-      {draft && busy !== "generate" && stageIdx(stage) < stageIdx(reached) && (
-        <div className="review-banner">
-          <Icon name="eye" />
-          <span>
-            Bạn đang <b>xem lại</b> bước “{STAGE_LABELS[stage]}”. Nội dung vẫn được giữ nguyên —
-            xem/sửa thoải mái rồi quay lại tiếp tục.
-          </span>
-          <button className="btn btn-sm btn-primary" onClick={() => setStage(reached)}>
-            Trở lại “{STAGE_LABELS[reached]}” <Icon name="arrowRight" />
-          </button>
-        </div>
-      )}
+      {/* Hướng dẫn ngắn cho bước hiện tại — luôn hiển thị (bổ sung cho coach-mark 1 lần). */}
+      {draft && busy !== "generate" && <StepGuide stage={stage} />}
 
       {/* Cảnh báo "luôn cần" thu gọn thành chip — bấm mới bung, không chiếm cả dòng. */}
       <div className="notice-chips">
@@ -804,9 +896,9 @@ export default function Editor() {
         </div>
       )}
 
-      <div className={`work-area${previewOpen && draft ? " with-preview" : ""}`}>
+      <div className={`work-area${previewOpen && draft && !previewDisabled ? " with-preview" : ""}`}>
         <div className="work-col">
-      {previewOpen && draft && busy !== "generate" && (
+      {previewOpen && draft && busy !== "generate" && !previewDisabled && (
         <div className="stage-actionbar">{renderActionBar()}</div>
       )}
       {busy === "generate" ? (
@@ -871,10 +963,20 @@ export default function Editor() {
                   <Icon name="info" /> Vẫn sửa lại được trong trình soạn
                 </li>
               </ul>
-              <button className="btn block" onClick={generate} disabled={Boolean(busy)}>
-                {busy === "generate" ? <Icon name="clock" className="spin" /> : <Icon name="zap" />}
-                {busy === "generate" ? "Đang sinh…" : "Sinh nhanh toàn bộ"}
-              </button>
+              {QUICK_GENERATE_ENABLED ? (
+                <button className="btn block" onClick={generate} disabled={Boolean(busy)}>
+                  {busy === "generate" ? <Icon name="clock" className="spin" /> : <Icon name="zap" />}
+                  {busy === "generate" ? "Đang sinh…" : "Sinh nhanh toàn bộ"}
+                </button>
+              ) : (
+                <button
+                  className="btn block"
+                  disabled
+                  title="Tính năng đang tạm khoá, sẽ cập nhật sau"
+                >
+                  <Icon name="info" /> Tạm khoá — sẽ cập nhật
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -886,41 +988,43 @@ export default function Editor() {
           busy={busy}
           previewBtn={previewBtn}
         />
-      ) : stage === "proposed" ? (
+      ) : stage === "proposed" || stage === "configured" ? (
         <ProposeStage
           draft={draft}
           proposals={proposals}
           selections={selections}
           onPropose={propose}
           onToggle={toggleSelect}
+          onSetConfig={setConfig}
           onGenerate={generateFromProposals}
           busy={busy}
-          previewBtn={previewBtn}
-        />
-      ) : stage === "configured" ? (
-        <ConfigureStage
-          draft={draft}
-          proposals={proposals}
-          selections={selections}
-          onSetConfig={setConfig}
-          onGenerate={genMaterials}
-          busy={busy}
-          previewBtn={previewBtn}
         />
       ) : stage === "generated" ? (
         <GeneratedView
           materials={materials}
           busy={busy}
           onApprove={approveMat}
-          onRegen={regenMat}
           onSaveEdit={saveMatEdit}
-          onRegenerateAll={genMaterials}
           onSync={syncGiaoAn}
-          previewBtn={previewBtn}
         />
       ) : (
         <div className="editor-layout">
           <div className="editor-main">
+            {isFlowDraft ? (
+            <div className="sync-review">
+              <div className="gv-page">
+                <GiaoAnDoc
+                  project={project}
+                  draft={previewDraftPayload()}
+                  checklist={checklist}
+                  materials={materials}
+                  onEditSection={(step) => setStage(step)}
+                  onToChucChange={updateToChuc}
+                />
+              </div>
+            </div>
+            ) : (
+            <>
             <EditorSection num="I" title="Mục tiêu bài học" hint="Tổng quan và mục tiêu theo CV 5512.">
               <Field icon="file" label="Tổng quan" {...fp("lesson_overview")}>
                 <textarea rows={3} value={draft.lesson_overview || ""} onChange={(e) => setField("lesson_overview", e.target.value)} />
@@ -943,7 +1047,7 @@ export default function Editor() {
 
             <EditorSection num="III" title="Tiến trình dạy học" hint="Các hoạt động và thời lượng (mục tiêu · nội dung · sản phẩm · tổ chức).">
               <Field icon="clock" label="Tiến trình (45 phút)" {...fp("procedure")}>
-                <ProcedureEditor value={draft.procedure || []} onChange={(v) => setField("procedure", v)} onGenPhieu={genPhieu} phieuBusy={phieuBusy} onGenPhanCap={genPhanCap} phanCapBusy={phanCapBusy} />
+                <ProcedureEditor value={draft.procedure || []} onChange={(v) => setField("procedure", v)} onGenPhieu={genPhieu} phieuBusy={phieuBusy} onGenPhanCap={genPhanCap} phanCapBusy={phanCapBusy} isFlow={isFlowDraft} />
               </Field>
             </EditorSection>
 
@@ -986,125 +1090,91 @@ export default function Editor() {
                 <textarea rows={2} value={draft.homework || ""} onChange={(e) => setField("homework", e.target.value)} />
               </Field>
             </EditorSection>
+            </>
+            )}
           </div>
 
           <aside className="editor-side">
+            <ChecklistPanel />
+
+            <QualityPanel
+              evaluation={evaluation}
+              onRun={runEvaluate}
+              running={busy === "evaluate"}
+            />
+
+            {/* Bước Kiểm tra: nút chính Hoàn tất + phụ Lưu bản nháp. Hoàn tất mới mở khoá xuất file. */}
             <div className="card sticky">
-              <h3>Hành động</h3>
-              <div className="side-actions">
-                {previewBtn}
-                <button className="btn btn-primary block" data-tour="primary-action" onClick={() => save()} disabled={busy === "save"}>
-                  {busy === "save" ? <Icon name="clock" className="spin" /> : <Icon name="save" />} Lưu draft
-                </button>
-                <button className="btn block" onClick={() => save("reviewed")} disabled={busy === "save"}>
-                  <Icon name="check" /> Đánh dấu đã duyệt
-                </button>
-                <button className="btn btn-cta block" onClick={exportDocx} disabled={busy === "export"}>
-                  {busy === "export" ? <Icon name="clock" className="spin" /> : <Icon name="download" />} Export DOCX
-                </button>
-                <button className="btn block" onClick={exportBundle} disabled={busy === "bundle"}>
-                  {busy === "bundle" ? <Icon name="clock" className="spin" /> : <Icon name="download" />} Xuất trọn bộ (ZIP)
-                </button>
-              </div>
-              {hasFail && (
-                <p className="banner warn-banner small">
-                  <Icon name="warning" />
-                  <span>Checklist còn mục thiếu — vẫn export được nhưng nên xem lại.</span>
-                </p>
-              )}
-            </div>
-
-            <div className="card">
-              <h3>Kiểm tra trước xuất</h3>
+              <h3>{finalized ? "Đã hoàn tất" : "Hoàn tất giáo án"}</h3>
               <p className="muted small">
-                Tổng thời lượng và cảnh báo phụ thuộc Internet trước khi xuất giáo án.
+                {finalized
+                  ? "Giáo án đã chốt. Bạn có thể Xuất PDF, Word hoặc chia sẻ ở dưới."
+                  : canFinalize
+                    ? "Đã đạt kiểm tra. Bấm Hoàn tất để chốt giáo án và mở khoá xuất file."
+                    : "Chạy “Kiểm tra chất lượng” ở trên và đạt yêu cầu mới Hoàn tất được."}
               </p>
-              <button
-                className="btn block"
-                onClick={runPrecheck}
-                disabled={busy === "precheck"}
-              >
-                {busy === "precheck" ? <Icon name="clock" className="spin" /> : <Icon name="shield" />}
-                {busy === "precheck" ? "Đang kiểm tra…" : "Kiểm tra trước xuất"}
-              </button>
-              {precheck && (
-                <div className="precheck-result">
-                  <p className="small" style={{ marginTop: "0.6rem" }}>
-                    Tổng thời lượng: <b>{precheck.total_minutes}</b>/{precheck.target_minutes} phút
-                  </p>
-                  {precheck.warnings.length === 0 ? (
-                    <p className="banner ok-banner small">
-                      <Icon name="checkCircle" /> <span>Không có cảnh báo. Sẵn sàng xuất.</span>
-                    </p>
-                  ) : (
-                    <ul className="precheck-warns">
-                      {precheck.warnings.map((w, i) => (
-                        <li key={i} className="banner warn-banner small">
-                          <Icon name="warning" />
-                          <span>
-                            <b>{w.message}</b>
-                            {w.suggestion ? <div className="muted">{w.suggestion}</div> : null}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <div className="card">
-              <h3>Quality checklist</h3>
-              <Checklist items={checklist} />
-            </div>
-
-            {sources.length > 0 && (
-              <div className="card">
-                <h3>
-                  <Icon name="file" /> Đối chiếu nguồn (SGK)
-                </h3>
-                <p className="muted small">
-                  Các đoạn SGK đã dùng để sinh giáo án. Đối chiếu công thức, số liệu, định nghĩa
-                  trong giáo án với đoạn gốc trước khi duyệt.
-                </p>
-                <ul className="src-list">
-                  {sources.map((s, i) => (
-                    <li key={i} className="src-item">
-                      <details>
-                        <summary>
-                          <b>{s.heading || s.filename || `Đoạn ${i + 1}`}</b>{" "}
-                          <span className="muted small">
-                            {s.filename && s.heading ? `· ${s.filename} ` : ""}
-                            ({Number(s.score).toFixed(2)})
-                          </span>
-                        </summary>
-                        <p className="src-text">{s.text}</p>
-                      </details>
-                    </li>
-                  ))}
-                </ul>
+              <div className="side-actions">
+                <button
+                  className="btn btn-primary block"
+                  onClick={finalize}
+                  disabled={busy === "finalize" || finalized || !canFinalize}
+                >
+                  {busy === "finalize" ? spin : <Icon name="check" />}
+                  {finalized ? "Đã hoàn tất" : "Hoàn tất"}
+                </button>
+                <button className="btn block" onClick={() => save()} disabled={busy === "save"}>
+                  {busy === "save" ? spin : <Icon name="save" />} Lưu bản nháp
+                </button>
               </div>
-            )}
+            </div>
+
+            <ExportPanel
+              canExport={finalized}
+              onExportPdf={exportPdf}
+              onExportWord={exportDocx}
+              exporting={busy === "export"}
+              onShare={shareLink}
+              onBundle={exportBundle}
+              bundling={busy === "bundle"}
+              onTogglePreview={inSyncReview ? undefined : () => setPreviewOpen((v) => !v)}
+              previewOpen={previewOpen}
+            />
+
           </aside>
         </div>
       )}
         </div>
-        {previewOpen && draft && (
+        {previewOpen && draft && !previewDisabled && (
           <DocxPreviewPanel
             project={project}
             draft={previewDraftPayload()}
             checklist={checklist}
             materials={materials}
             flash={lastEdited}
+            stage={stage}
             onClose={() => setPreviewOpen(false)}
           />
         )}
       </div>
 
+      {/* Container in PDF: render ra THẲNG body (portal) để khi @media print chỉ cần ẩn #root,
+          không bị trang trắng thừa do layout editor. Luôn là bản giáo án ĐẦY ĐỦ (mọi mục). */}
+      {draft &&
+        createPortal(
+          <div className="print-doc" aria-hidden="true">
+            <div className="gv-page">
+              <GiaoAnDoc
+                project={project}
+                draft={previewDraftPayload()}
+                checklist={checklist}
+                materials={materials}
+              />
+            </div>
+          </div>,
+          document.body,
+        )}
+
       <Toast message={msg} onClose={() => setMsg("")} />
-      {showWelcome && (
-        <OnboardingWelcome onAccept={acceptOnboarding} onSkip={skipOnboarding} />
-      )}
       {waitLabel && <StepWaiting label={waitLabel} />}
     </div>
   );
@@ -1209,7 +1279,7 @@ function SkeletonProcedureEditor({ value, onChange }) {
 }
 
 // Bước 3-4 (flow): màn ĐỀ XUẤT học liệu theo hoạt động + GV chọn nhanh, rồi sinh thẳng.
-function ProposeStage({ draft, proposals, selections, onPropose, onToggle, onGenerate, busy, previewBtn }) {
+function ProposeStage({ draft, proposals, selections, onPropose, onToggle, onSetConfig, onGenerate, busy }) {
   const procedure = draft.procedure || [];
   const hasProposals = Object.keys(proposals || {}).length > 0;
   const selectedCount = Object.values(selections || {}).reduce(
@@ -1250,6 +1320,8 @@ function ProposeStage({ draft, proposals, selections, onPropose, onToggle, onGen
               <ul className="proposal-list">
                 {items.map((it) => {
                   const checked = Boolean(selections[pid]?.[it.id]?.selected);
+                  const cfgFields = CONFIG_FIELDS[it.type] || [];
+                  const cfg = selections[pid]?.[it.id]?.config || {};
                   return (
                     <li key={it.id} className={`proposal-item${checked ? " selected" : ""}`}>
                       <label className="proposal-label">
@@ -1270,6 +1342,19 @@ function ProposeStage({ draft, proposals, selections, onPropose, onToggle, onGen
                           ) : null}
                         </span>
                       </label>
+                      {/* Đã tick + loại có tham số -> chỉnh ngay tại chỗ (gộp từ bước cấu hình cũ). */}
+                      {checked && cfgFields.length > 0 && (
+                        <div className="proposal-config config-grid">
+                          {cfgFields.map((f) => (
+                            <ConfigField
+                              key={f.key}
+                              f={f}
+                              value={cfg[f.key] ?? f.def}
+                              onChange={(v) => onSetConfig(pid, it.id, f.key, v)}
+                            />
+                          ))}
+                        </div>
+                      )}
                     </li>
                   );
                 })}
@@ -1281,16 +1366,12 @@ function ProposeStage({ draft, proposals, selections, onPropose, onToggle, onGen
 
       <aside className="editor-side">
         <div className="card sticky">
-          <h3>Bước 3-4 / Chọn học liệu</h3>
+          <h3>Chọn &amp; cấu hình học liệu</h3>
           <p className="muted small">
-            Đã chọn <b>{selectedCount}</b> học liệu. AI chỉ sinh những gì bạn chọn. Muốn tinh
-            chỉnh (số câu, số nhiệm vụ…) thì mở bước “Chọn &amp; cấu hình” trên thanh tiến trình.
+            Đã chọn <b>{selectedCount}</b> học liệu. AI chỉ sinh những gì bạn chọn. Tick xong có
+            thể chỉnh nhanh (số câu, số nhiệm vụ…) ngay dưới mỗi mục đã chọn.
           </p>
           <div className="side-actions">
-            <button className="btn block" onClick={onPropose} disabled={Boolean(busy)}>
-              {busy === "propose" ? <Icon name="clock" className="spin" /> : <Icon name="sparkles" />}
-              {busy === "propose" ? "Đang đề xuất…" : "Tạo lại đề xuất"}
-            </button>
             <button
               className="btn btn-primary block"
               data-tour="primary-action"
@@ -1300,7 +1381,6 @@ function ProposeStage({ draft, proposals, selections, onPropose, onToggle, onGen
               {busy === "genmat" ? <Icon name="clock" className="spin" /> : <Icon name="sparkles" />}
               {busy === "genmat" ? "Đang sinh…" : "Sinh học liệu"}
             </button>
-            {previewBtn}
           </div>
         </div>
       </aside>
@@ -1321,82 +1401,8 @@ const CONFIG_FIELDS = {
     { key: "co_giai_thich", label: "Có giải thích", type: "checkbox", def: true },
   ],
   cau_hoi: [{ key: "so_cau", label: "Số câu", type: "number", def: 3 }],
-  video: [
-    { key: "link", label: "Liên kết video", type: "text", def: "" },
-    { key: "thoi_luong", label: "Thời lượng dùng (phút)", type: "number", def: 2 },
-  ],
+  video: [{ key: "thoi_luong", label: "Thời lượng dùng (phút)", type: "number", def: 2 }],
 };
-
-// Helper: thu danh sách (hoạt động, đề xuất, config) đã chọn theo thứ tự hoạt động.
-function collectSelected(draft, proposals, selections) {
-  const out = [];
-  (draft.procedure || []).forEach((step, i) => {
-    const pid = step.phase_id || `hd${i + 1}`;
-    const sel = selections[pid] || {};
-    (proposals[pid] || []).forEach((prop) => {
-      if (sel[prop.id]?.selected) {
-        out.push({ step, pid, prop, config: sel[prop.id]?.config || {} });
-      }
-    });
-  });
-  return out;
-}
-
-// Bước 5-6 (flow): màn CẤU HÌNH nhanh từng học liệu đã chọn + sinh nội dung.
-function ConfigureStage({ draft, proposals, selections, onSetConfig, onGenerate, busy, previewBtn }) {
-  const selected = collectSelected(draft, proposals, selections);
-  return (
-    <div className="editor-layout">
-      <div className="editor-main">
-        {selected.map(({ pid, prop, step, config }) => {
-          const fields = CONFIG_FIELDS[prop.type] || [];
-          return (
-            <div key={prop.id} className="field-block card">
-              <p className="field-label">
-                <Icon name="file" /> {prop.label}
-                <span className="muted small"> · {step.phase}</span>
-              </p>
-              {fields.length === 0 ? (
-                <p className="muted small">Loại này không cần cấu hình thêm.</p>
-              ) : (
-                <div className="config-grid">
-                  {fields.map((f) => (
-                    <ConfigField
-                      key={f.key}
-                      f={f}
-                      value={config[f.key] ?? f.def}
-                      onChange={(v) => onSetConfig(pid, prop.id, f.key, v)}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-      <aside className="editor-side">
-        <div className="card sticky">
-          <h3>Bước 5-6 / Sinh học liệu</h3>
-          <p className="muted small">
-            {selected.length} học liệu sẽ được sinh (bản học sinh + bản giáo viên).
-          </p>
-          <div className="side-actions">
-            <button
-              className="btn btn-primary block"
-              data-tour="primary-action"
-              onClick={onGenerate}
-              disabled={Boolean(busy) || selected.length === 0}
-            >
-              {busy === "genmat" ? <Icon name="clock" className="spin" /> : <Icon name="sparkles" />}
-              {busy === "genmat" ? "Đang sinh…" : "Sinh học liệu"}
-            </button>
-            {previewBtn}
-          </div>
-        </div>
-      </aside>
-    </div>
-  );
-}
 
 function ConfigField({ f, value, onChange }) {
   if (f.type === "checkbox") {
@@ -1420,7 +1426,7 @@ function ConfigField({ f, value, onChange }) {
 }
 
 // Bước 6-8 (flow): xem học liệu (bản HS + bản GV), duyệt/sinh lại từng cái, rồi đồng bộ.
-function GeneratedView({ materials, busy, onApprove, onRegen, onSaveEdit, onRegenerateAll, onSync, previewBtn }) {
+function GeneratedView({ materials, busy, onApprove, onSaveEdit, onSync }) {
   const approvedCount = materials.filter((m) => m.approved).length;
   return (
     <div className="editor-layout">
@@ -1431,7 +1437,6 @@ function GeneratedView({ materials, busy, onApprove, onRegen, onSaveEdit, onRege
             m={m}
             busy={busy}
             onApprove={onApprove}
-            onRegen={onRegen}
             onSaveEdit={onSaveEdit}
           />
         ))}
@@ -1453,11 +1458,6 @@ function GeneratedView({ materials, busy, onApprove, onRegen, onSaveEdit, onRege
               {busy === "sync" ? <Icon name="clock" className="spin" /> : <Icon name="check" />}
               {busy === "sync" ? "Đang đồng bộ…" : "Đồng bộ vào giáo án →"}
             </button>
-            <button className="btn block" onClick={onRegenerateAll} disabled={Boolean(busy)}>
-              {busy === "genmat" ? <Icon name="clock" className="spin" /> : <Icon name="sparkles" />}
-              {busy === "genmat" ? "Đang sinh…" : "Sinh lại tất cả"}
-            </button>
-            {previewBtn}
           </div>
         </div>
       </aside>
@@ -1465,13 +1465,16 @@ function GeneratedView({ materials, busy, onApprove, onRegen, onSaveEdit, onRege
   );
 }
 
-function MaterialCard({ m, busy, onApprove, onRegen, onSaveEdit }) {
-  const [instruction, setInstruction] = useState("");
+function MaterialCard({ m, busy, onApprove, onSaveEdit }) {
   // Chế độ sửa tay: giữ bản nháp 2 view, lưu mới ghi DB; Hủy bỏ thay đổi.
   const [editing, setEditing] = useState(false);
   const [edit, setEdit] = useState(null);
-  const regenBusy = busy === `regen-${m.id}`;
+  // Học liệu video: ô GẮN LINK ngay trên thẻ (không cần vào chế độ Sửa).
+  const savedLink = typeof m.student_view?.video_url === "string" ? m.student_view.video_url : "";
+  const [videoLink, setVideoLink] = useState(savedLink);
   const saveBusy = busy === `save-${m.id}`;
+  const isVideo = m.type === "video";
+  const linkValid = /^https?:\/\//i.test(videoLink.trim());
 
   function startEdit() {
     setEdit({
@@ -1483,6 +1486,13 @@ function MaterialCard({ m, busy, onApprove, onRegen, onSaveEdit }) {
   async function save() {
     const ok = await onSaveEdit(m.id, edit);
     if (ok) setEditing(false);
+  }
+  // Lưu riêng link video (gộp vào student_view, giữ nguyên các phần khác).
+  function saveVideoLink() {
+    onSaveEdit(m.id, {
+      student_view: { ...(m.student_view || {}), video_url: videoLink.trim() },
+      teacher_view: m.teacher_view || {},
+    });
   }
 
   return (
@@ -1542,23 +1552,34 @@ function MaterialCard({ m, busy, onApprove, onRegen, onSaveEdit }) {
           )}
         </div>
       </div>
-      {!editing && (
-        <div className="material-regen">
-          <input
-            type="text"
-            placeholder="Yêu cầu AI sửa (vd: làm dễ hơn cho lớp 9)…"
-            value={instruction}
-            onChange={(e) => setInstruction(e.target.value)}
-          />
-          <button
-            type="button"
-            className="btn btn-sm btn-ghost"
-            disabled={Boolean(busy)}
-            onClick={() => onRegen(m.id, instruction)}
-          >
-            {regenBusy ? <Icon name="clock" className="spin" /> : <Icon name="sparkles" />}
-            {regenBusy ? "Đang sinh…" : "AI sinh lại"}
-          </button>
+      {!editing && isVideo && (
+        <div className="material-videolink">
+          <label className="small">
+            <Icon name="file" /> Liên kết video — sẽ được gắn vào giáo án khi đồng bộ
+          </label>
+          <div className="videolink-row">
+            <input
+              type="url"
+              inputMode="url"
+              placeholder="Dán link video (vd https://youtu.be/...)"
+              value={videoLink}
+              onChange={(e) => setVideoLink(e.target.value)}
+            />
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              disabled={Boolean(busy) || videoLink.trim() === savedLink}
+              onClick={saveVideoLink}
+            >
+              {saveBusy ? <Icon name="clock" className="spin" /> : <Icon name="check" />}
+              {saveBusy ? "Đang lưu…" : "Lưu link"}
+            </button>
+          </div>
+          {linkValid && (
+            <a className="mv-link-prev" href={videoLink.trim()} target="_blank" rel="noreferrer">
+              <Icon name="eye" /> Mở thử liên kết
+            </a>
+          )}
         </div>
       )}
     </div>
@@ -1577,6 +1598,7 @@ const MV_LABELS = {
   guidance: "Gợi ý chấm", criteria: "Tiêu chí", rules: "Luật chơi", content: "Nội dung",
   setup: "Chuẩn bị", quiz: "Câu hỏi trắc nghiệm", tieu_chi: "Tiêu chí", id: "Số",
   image_url: "Hình minh họa", image: "Hình minh họa",
+  video_url: "Liên kết video", video_link: "Liên kết video", video: "Liên kết video",
 };
 
 function mvLabel(k) {
@@ -1588,6 +1610,39 @@ function isImageValue(k, v) {
   if (typeof v !== "string") return false;
   if (v.startsWith("data:image")) return true;
   return (k === "image_url" || k === "image") && /^https?:\/\//.test(v);
+}
+
+// Khóa dành cho ẢNH (kể cả khi đang trống) -> editor hiện ô tải/dán ảnh thay vì textarea base64.
+const isImageKey = (k) => k === "image_url" || k === "image";
+// Khóa dành cho LINK VIDEO -> editor hiện ô nhập đường dẫn (dán link) thay vì textarea.
+const isVideoKey = (k) => k === "video_url" || k === "video_link" || k === "video";
+
+// Thu nhỏ ảnh client-side: cạnh dài ≤ 1200px, nén JPEG -> tránh phình draft/DOCX. Trả data URI.
+function shrinkImage(blob) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      const MAX = 1200;
+      const scale = Math.min(1, MAX / Math.max(img.width, img.height));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#fff"; // nền trắng cho ảnh PNG trong suốt khỏi thành đen khi nén JPEG
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL("image/jpeg", 0.85));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(null);
+    };
+    img.src = url;
+  });
 }
 
 // Render linh hoạt 1 view (student_view / teacher_view): object -> các mục có nhãn; mảng -> bullet.
@@ -1659,30 +1714,95 @@ function AutoTextarea({ value, onChange }) {
 // object -> mỗi khóa 1 ô; mảng -> danh sách ô (thêm/xóa dòng); scalar -> textarea. onChange
 // trả về giá trị MỚI (immutable) để cha ghép lại — không sửa tại chỗ.
 function EditableView({ view, onChange }) {
-  const entries = Object.entries(view || {});
+  // Link video không sửa ở đây — đã có ô "Gắn link video" riêng trên thẻ học liệu.
+  const entries = Object.entries(view || {}).filter(([k]) => !isVideoKey(k));
   if (entries.length === 0) return <p className="muted small">Không có nội dung để sửa.</p>;
   return (
     <div className="mv mv-edit">
       {entries.map(([k, v]) => (
         <div key={k} className="mv-block">
           <span className="mv-key">{mvLabel(k)}</span>
-          {isImageValue(k, v) ? (
-            <div className="mv-img-edit">
-              <img className="mv-img" src={v} alt={mvLabel(k)} />
-              <p className="muted small">Ảnh do AI sinh — bấm “AI sinh lại” để đổi, hoặc xóa.</p>
-              <button
-                type="button"
-                className="btn btn-sm btn-danger"
-                onClick={() => onChange({ ...view, [k]: "" })}
-              >
-                <Icon name="trash" /> Xóa ảnh
-              </button>
-            </div>
+          {isImageKey(k) ? (
+            <ImageEditField value={v} onChange={(nv) => onChange({ ...view, [k]: nv })} />
           ) : (
             <EditableValue value={v} onChange={(nv) => onChange({ ...view, [k]: nv })} />
           )}
         </div>
       ))}
+    </div>
+  );
+}
+
+// Ô ẢNH cho học liệu: GV tự DÁN (Ctrl+V), KÉO-THẢ hoặc TẢI ẢNH lên. Ảnh được thu nhỏ rồi
+// nhúng base64 thẳng vào view (thay ảnh AI sinh). value = data URI / URL ảnh, rỗng = chưa có.
+function ImageEditField({ value, onChange }) {
+  const fileRef = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const hasImg =
+    typeof value === "string" &&
+    value !== "" &&
+    (value.startsWith("data:image") || /^https?:\/\//.test(value));
+
+  async function setFromBlob(blob) {
+    if (!blob) return;
+    setBusy(true);
+    const uri = await shrinkImage(blob);
+    setBusy(false);
+    if (uri) onChange(uri);
+  }
+  function onPaste(e) {
+    const item = [...(e.clipboardData?.items || [])].find((it) => it.type.startsWith("image/"));
+    if (item) {
+      e.preventDefault();
+      setFromBlob(item.getAsFile());
+    }
+  }
+  function onDrop(e) {
+    const file = [...(e.dataTransfer?.files || [])].find((f) => f.type.startsWith("image/"));
+    if (file) {
+      e.preventDefault();
+      setFromBlob(file);
+    }
+  }
+  return (
+    <div
+      className="mv-img-edit img-drop"
+      tabIndex={0}
+      onPaste={onPaste}
+      onDrop={onDrop}
+      onDragOver={(e) => e.preventDefault()}
+    >
+      {hasImg ? (
+        <img className="mv-img" src={value} alt="Ảnh học liệu" />
+      ) : (
+        <div className="img-drop-empty">
+          <Icon name="clip" /> Chưa có ảnh
+        </div>
+      )}
+      <p className="muted small">
+        Bấm vào khung rồi <b>dán ảnh (Ctrl+V)</b>, hoặc kéo-thả / tải ảnh lên. Ảnh sẽ nhúng vào học liệu.
+      </p>
+      <div className="img-drop-actions">
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(e) => {
+            setFromBlob(e.target.files?.[0]);
+            e.target.value = ""; // cho phép chọn lại cùng 1 file
+          }}
+        />
+        <button type="button" className="btn btn-sm" disabled={busy} onClick={() => fileRef.current?.click()}>
+          {busy ? <Icon name="clock" className="spin" /> : <Icon name="upload" />}
+          {busy ? "Đang xử lý…" : hasImg ? "Đổi ảnh" : "Tải ảnh lên"}
+        </button>
+        {hasImg && (
+          <button type="button" className="btn btn-sm btn-danger" disabled={busy} onClick={() => onChange("")}>
+            <Icon name="trash" /> Xóa ảnh
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -1860,7 +1980,7 @@ const PHAN_CAP_PARTS = [
   ["mo_rong", "Mức mở rộng/thử thách", "Giải thích sâu, liên hệ hoặc xử lý tình huống mới."],
 ];
 
-function ProcedureEditor({ value, onChange, onGenPhieu, phieuBusy, onGenPhanCap, phanCapBusy }) {
+function ProcedureEditor({ value, onChange, onGenPhieu, phieuBusy, onGenPhanCap, phanCapBusy, isFlow }) {
   const update = (i, k, v) => {
     const next = value.map((s, idx) => (idx === i ? { ...s, [k]: v } : s));
     onChange(next);
@@ -1880,9 +2000,11 @@ function ProcedureEditor({ value, onChange, onGenPhieu, phieuBusy, onGenPhanCap,
             <input className="proc-phase" value={s.phase || ""} placeholder="Tên hoạt động" onChange={(e) => update(i, "phase", e.target.value)} />
             <input className="proc-dur" type="number" value={s.duration_minutes || 0} onChange={(e) => update(i, "duration_minutes", Number(e.target.value))} aria-label="Số phút" />
             <span className="proc-unit">phút</span>
-            <button type="button" className="btn btn-sm btn-danger" onClick={() => remove(i)} aria-label="Xóa hoạt động">
-              <Icon name="trash" />
-            </button>
+            {!isFlow && (
+              <button type="button" className="btn btn-sm btn-danger" onClick={() => remove(i)} aria-label="Xóa hoạt động">
+                <Icon name="trash" />
+              </button>
+            )}
           </div>
           {PROC_PARTS.map(([k, label]) => (
             <div key={k} className="proc-field">
@@ -1895,7 +2017,7 @@ function ProcedureEditor({ value, onChange, onGenPhieu, phieuBusy, onGenPhanCap,
               />
             </div>
           ))}
-          {!isWarmupPhase(s.phase) && (
+          {!isWarmupPhase(s.phase) && (!isFlow || s.phieu_hoc_tap?.length > 0) && (
             <div className="proc-field">
               <label className="small">Phiếu học tập (mỗi dòng 1 câu/nhiệm vụ)</label>
               <textarea
@@ -1946,9 +2068,16 @@ function ProcedureEditor({ value, onChange, onGenPhieu, phieuBusy, onGenPhanCap,
           )}
         </div>
       ))}
-      <button type="button" className="btn btn-sm" onClick={add}>
-        <Icon name="plus" /> Thêm hoạt động
-      </button>
+      {isFlow ? (
+        <p className="muted small">
+          Cấu trúc hoạt động được giữ cố định theo <b>Khung</b> đã sinh, để không gãy liên kết
+          với Phụ lục học liệu. Bạn vẫn sửa được nội dung từng hoạt động.
+        </p>
+      ) : (
+        <button type="button" className="btn btn-sm" onClick={add}>
+          <Icon name="plus" /> Thêm hoạt động
+        </button>
+      )}
     </div>
   );
 }

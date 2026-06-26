@@ -5,21 +5,23 @@ import Icon from "./Icon.jsx";
 const STEPS = [
   { key: "info", label: "Thông tin" },
   { key: "skeleton", label: "Khung" },
-  { key: "proposed", label: "Đề xuất học liệu" },
-  { key: "configured", label: "Chọn & cấu hình" },
+  { key: "proposed", label: "Chọn học liệu" },
   { key: "generated", label: "Sinh học liệu" },
   { key: "synced", label: "Đồng bộ" },
-  { key: "checked", label: "Kiểm tra" },
-  { key: "exported", label: "Xuất file" },
+  { key: "checked", label: "Kiểm tra & Xuất" },
 ];
 
+// Bước backend "exported" gộp hiển thị chung mục cuối "checked" (Kiểm tra & Xuất) — như cách
+// "configured" gộp về "proposed". Backend vẫn giữ 2 stage riêng.
+const normKey = (s) => (s === "exported" ? "checked" : s || "info");
+
 export default function FlowStepper({ stage, reached, onJump }) {
-  const cur = Math.max(0, STEPS.findIndex((s) => s.key === (stage || "info")));
+  const cur = Math.max(0, STEPS.findIndex((s) => s.key === normKey(stage)));
   // Mốc xa nhất đã đạt (mặc định = bước hiện tại nếu không truyền). Cho phép quay lại XEM
   // bất kỳ bước nào đã đi qua — kể cả nhảy tiến tới bước đã đạt — mà không phải làm lại.
   const reachedIdx = Math.max(
     cur,
-    STEPS.findIndex((s) => s.key === (reached || stage || "info")),
+    STEPS.findIndex((s) => s.key === normKey(reached || stage)),
   );
   return (
     <ol className="stepper" aria-label="Tiến trình tạo giáo án">

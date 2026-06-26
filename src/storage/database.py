@@ -24,12 +24,18 @@ def _ensure_sqlite_dir(url: str) -> None:
             os.makedirs(directory, exist_ok=True)
 
 
-_ensure_sqlite_dir(_settings.database_url)
+# Supabase đôi khi đưa connection string scheme cũ `postgres://`; SQLAlchemy 2.0 chỉ nhận
+# `postgresql://` -> tự chuẩn hóa để dán chuỗi kiểu nào cũng chạy, khỏi sửa tay.
+_db_url = _settings.database_url
+if _db_url.startswith("postgres://"):
+    _db_url = "postgresql://" + _db_url[len("postgres://"):]
+
+_ensure_sqlite_dir(_db_url)
 
 engine = create_engine(
-    _settings.database_url,
+    _db_url,
     connect_args={"check_same_thread": False}
-    if _settings.database_url.startswith("sqlite")
+    if _db_url.startswith("sqlite")
     else {},
 )
 
@@ -90,19 +96,97 @@ def _migrate_document_schema(bind=engine) -> None:
             conn.execute(text(f"ALTER TABLE documents ADD COLUMN {name} {ddl}"))
 
 
+def _migrate_user_schema(bind=engine) -> None:
+    """Thêm cột role/is_active cho bảng users có sẵn trước khi có phân quyền admin."""
+    inspector = inspect(bind)
+    if not inspector.has_table("users"):
+        return
+
+    existing = {column["name"] for column in inspector.get_columns("users")}
+    additions = {
+        "role": "VARCHAR(20) DEFAULT 'user'",
+        "is_active": "BOOLEAN DEFAULT TRUE",
+    }
+    missing = [(name, ddl) for name, ddl in additions.items() if name not in existing]
+    if not missing:
+        return
+
+    with bind.begin() as conn:
+        for name, ddl in missing:
+            conn.execute(text(f"ALTER TABLE users ADD COLUMN {name} {ddl}"))
+
+
+def _migrate_usage_events_schema(bind=engine) -> None:
+    """Thêm cột làm giàu telemetry (request_id/provider/...) cho usage_events có sẵn."""
+    inspector = inspect(bind)
+    if not inspector.has_table("usage_events"):
+        return
+
+    existing = {column["name"] for column in inspector.get_columns("usage_events")}
+    additions = {
+        "request_id": "VARCHAR(32) DEFAULT ''",
+        "provider": "VARCHAR(40) DEFAULT ''",
+        "total_tokens": "INTEGER DEFAULT 0",
+        "tokens_estimated": "BOOLEAN DEFAULT FALSE",
+        "error_type": "VARCHAR(40) DEFAULT ''",
+    }
+    missing = [(name, ddl) for name, ddl in additions.items() if name not in existing]
+    if not missing:
+        return
+
+    with bind.begin() as conn:
+        for name, ddl in missing:
+            conn.execute(text(f"ALTER TABLE usage_events ADD COLUMN {name} {ddl}"))
+
+
 def init_db() -> None:
     """Tạo bảng và seed demo account (idempotent)."""
+    # Fail-fast: chặn cấu hình production làm mất dữ liệu/mất phiên (SQLite ephemeral hoặc
+    # JWT secret mặc định công khai) -> dừng ngay lúc khởi động thay vì chạy sai âm thầm.
+    if _settings.app_env == "production":
+        if _db_url.startswith("sqlite"):
+            raise RuntimeError(
+                "Production đang dùng SQLite (ephemeral) — set DATABASE_URL trỏ Postgres/Supabase."
+            )
+        if _settings.jwt_secret_key == "edudraft-dev-jwt-secret-change-me":
+            raise RuntimeError(
+                "JWT_SECRET_KEY vẫn là giá trị mặc định — set khóa bí mật riêng cho production."
+            )
     Base.metadata.create_all(bind=engine)
     _migrate_lesson_project_schema()
     _migrate_document_schema()
+    _migrate_user_schema()
+    _migrate_usage_events_schema()
     with SessionLocal() as db:
-        existing = db.query(User).filter(User.email == _settings.demo_email).first()
-        if existing is None:
+        demo = db.query(User).filter(User.email == _settings.demo_email).first()
+        if demo is None:
             db.add(
                 User(
                     email=_settings.demo_email,
                     display_name="Giáo viên Demo",
                     password_hash=hash_password(_settings.demo_password),
+                    role="admin",
+                )
+            )
+            db.commit()
+        elif demo.role != "admin":
+            # Đảm bảo luôn có 1 admin để đăng nhập quản trị (tài khoản demo).
+            demo.role = "admin"
+            db.commit()
+
+        # Tài khoản giáo viên demo (role thường) để thử luồng người dùng.
+        teacher = (
+            db.query(User)
+            .filter(User.email == _settings.demo_teacher_email)
+            .first()
+        )
+        if teacher is None:
+            db.add(
+                User(
+                    email=_settings.demo_teacher_email,
+                    display_name="Giáo viên Demo",
+                    password_hash=hash_password(_settings.demo_teacher_password),
+                    role="user",
                 )
             )
             db.commit()

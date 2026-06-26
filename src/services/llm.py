@@ -165,6 +165,9 @@ def call_json(
     Raise LLMError nếu không có key thật hoặc thất bại sau khi retry.
     """
     if not llm_available():
+        from src.services.usage import record_event
+
+        record_event(ok=True, used_mock=True, model=get_settings().resolved_model)
         raise LLMError("Chưa cấu hình OPENAI_API_KEY thật — dùng mock fallback")
 
     from langchain_core.messages import HumanMessage, SystemMessage
@@ -185,6 +188,20 @@ def call_json(
             data = _extract_json(content)
             if not isinstance(data, dict):
                 raise LLMError("Output JSON không phải object")
+            from src.services.usage import record_event, tokens_from_response
+
+            in_tok, out_tok, estimated = tokens_from_response(
+                resp, f"{system_prompt}\n{user_prompt}", content
+            )
+            record_event(
+                ok=True,
+                used_mock=False,
+                model=used_model,
+                input_tokens=in_tok,
+                output_tokens=out_tok,
+                tokens_estimated=estimated,
+                latency_ms=int((time.perf_counter() - start) * 1000),
+            )
             logger.info(
                 "LLM call_json OK model=%s trong %.2fs (lần %d/%d, %d ký tự out)",
                 used_model,
@@ -214,4 +231,12 @@ def call_json(
                 )
                 time.sleep(delay)
             continue
+    from src.services.usage import classify_error, record_event
+
+    record_event(
+        ok=False,
+        used_mock=False,
+        model=used_model,
+        error_type=classify_error(last_err),
+    )
     raise LLMError(f"Gọi LLM thất bại sau {max_retries + 1} lần (model={used_model}): {last_err}")

@@ -390,13 +390,11 @@ def generate_material(
     activity: dict[str, Any],
     config: dict[str, Any] | None = None,
     sources: list[dict[str, Any]] | None = None,
-    instruction: str = "",
 ) -> tuple[dict[str, Any], bool]:
     """Bước 6 (flow) — sinh NỘI DUNG 1 học liệu theo loại + cấu hình GV chọn.
 
     Trả ``({"student_view": {...}, "teacher_view": {...}}, used_mock)``. Loại lạ -> coi như
     phiếu học tập. Mỗi học liệu có cả bản học sinh và bản giáo viên (đáp án/hướng dẫn).
-    ``instruction`` (Bước 7): yêu cầu chỉnh sửa thêm của GV khi sinh lại (vd "dễ hơn").
     """
     mtype = material_type if material_type in _MATERIAL_HINTS else "phieu_hoc_tap"
     hint = _MATERIAL_HINTS[mtype]
@@ -410,16 +408,10 @@ def generate_material(
         if config
         else ""
     )
-    instruction_block = (
-        f"\n\nYÊU CẦU CHỈNH SỬA CỦA GIÁO VIÊN (ưu tiên tuân theo): {instruction}"
-        if instruction
-        else ""
-    )
     prompt = (
         _context_block(context, sources)
         + f"\n\nHOẠT ĐỘNG CẦN SOẠN HỌC LIỆU:\n{activity_block}"
         + config_block
-        + instruction_block
         + f"\n\nSoạn HỌC LIỆU loại “{label}” cho hoạt động trên, bám nội dung hoạt động + "
         "nguồn SGK. Trả DUY NHẤT 1 JSON gồm 2 khóa student_view (bản học sinh) và "
         f"teacher_view (bản giáo viên):\n{{{hint}}}\n"
@@ -435,21 +427,14 @@ def generate_material(
     student_view = data.get("student_view") or {}
     teacher_view = data.get("teacher_view") or {}
 
-    # Học liệu loại ảnh: LLM chỉ MÔ TẢ ảnh -> sinh ẢNH THẬT (DashScope) nhúng base64 vào
-    # student_view['image_url']. Phụ trợ: lỗi/None -> bỏ qua, vẫn còn mô tả + câu hỏi chữ.
-    if mtype == "image" and not used_mock:
-        from src.services.image_gen import generate_image
-
-        desc = student_view.get("description") or activity.get("noi_dung") or label
-        topic = context.get("unit_topic") or context.get("lesson_name") or ""
-        img_prompt = (
-            "Hình minh họa giáo dục cho bài học Hóa học THCS, phong cách vẽ phẳng rõ ràng, "
-            "KHÔNG kèm chữ/nhãn trong hình. "
-            f"Chủ đề: {topic}. Nội dung cần minh họa: {desc}"
-        )
-        data_uri = generate_image(img_prompt)
-        if data_uri:
-            student_view["image_url"] = data_uri
+    # Học liệu loại ảnh: KHÔNG sinh ảnh bằng AI nữa — luôn để sẵn khóa image_url rỗng để editor
+    # hiện "ô ảnh" cho GV TỰ DÁN/TẢI ảnh của mình. Bản in bỏ qua image_url rỗng nên không lủng củng.
+    if mtype == "image":
+        student_view.setdefault("image_url", "")
+    # Học liệu loại video: để sẵn khóa video_url rỗng -> editor hiện ô để GV DÁN LINK video;
+    # link tự được gắn vào giáo án (clickable trong preview, URL trong DOCX) khi đồng bộ.
+    if mtype == "video":
+        student_view.setdefault("video_url", "")
 
     return ({"student_view": student_view, "teacher_view": teacher_view}, used_mock)
 
@@ -471,9 +456,12 @@ def enrich_to_chuc(
     approved = [m for m in (content.get("generated_materials") or []) if m.get("approved")]
     refs_by_phase: dict[str, list[str]] = {}
     for m in approved:
-        refs_by_phase.setdefault(m.get("phase_id", ""), []).append(
-            f"{m.get('title', '')} (Phụ lục {m.get('appendix_no', '')})"
-        )
+        ref = f"{m.get('title', '')} (Phụ lục {m.get('appendix_no', '')})"
+        # Học liệu video có link GV dán -> kèm theo để LLM chèn vào ĐÚNG bước cho HS xem.
+        video_url = (m.get("student_view") or {}).get("video_url") or ""
+        if isinstance(video_url, str) and video_url.strip():
+            ref += f" [video: {video_url.strip()}]"
+        refs_by_phase.setdefault(m.get("phase_id", ""), []).append(ref)
 
     acts = [
         {
@@ -497,6 +485,8 @@ def enrich_to_chuc(
         "'Bước 2: Thực hiện nhiệm vụ', 'Bước 3: Báo cáo, thảo luận', 'Bước 4: Kết luận, đánh "
         "giá'. Mô tả cụ thể GV làm gì / HS làm gì để đạt mục tiêu và tạo ra sản phẩm. Khi hoạt "
         "động CÓ học liệu, DẪN CHIẾU đúng tên kèm '(Phụ lục N)' ở bước phù hợp. "
+        "NẾU học liệu kèm '[video: <link>]', CHÈN nguyên văn đường link đó vào đúng bước cho HS "
+        "xem video (vd: 'GV cho HS xem video tại: <link>'); KHÔNG bịa link khác. "
         'Trả DUY NHẤT 1 JSON: {"to_chuc": {"<phase_id>": "<nội dung 4 bước>"}}'
     )
     try:

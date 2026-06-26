@@ -3,7 +3,17 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -23,6 +33,9 @@ class User(Base):
     display_name: Mapped[str] = mapped_column(String(255), default="")
     password_hash: Mapped[str] = mapped_column(String(255), default="")
     demo_token: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    # Phân quyền: "user" (mặc định) hoặc "admin". is_active=False -> tài khoản bị khóa.
+    role: Mapped[str] = mapped_column(String(20), default="user", index=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 
     projects: Mapped[list[LessonProject]] = relationship(
@@ -85,6 +98,111 @@ class Document(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 
     project: Mapped[LessonProject] = relationship(back_populates="documents")
+
+
+class LessonShare(Base):
+    """Chia sẻ 1 giáo án cho user khác xem (role hiện hỗ trợ 'viewer' = chỉ xem)."""
+
+    __tablename__ = "lesson_shares"
+    __table_args__ = (
+        UniqueConstraint("project_id", "shared_with_user_id", name="uq_share_project_user"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("lesson_projects.id"), index=True
+    )
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    shared_with_user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id"), index=True
+    )
+    role: Mapped[str] = mapped_column(String(20), default="viewer")  # viewer | editor
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+
+class UsageEvent(Base):
+    """1 lượt gọi LLM: token/độ trễ/chi phí ước tính, quy về user -> đo usage & cost."""
+
+    __tablename__ = "usage_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    request_id: Mapped[str] = mapped_column(String(32), default="", index=True)
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True, index=True
+    )
+    project_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    kind: Mapped[str] = mapped_column(String(40), default="llm")  # operation
+    provider: Mapped[str] = mapped_column(String(40), default="", index=True)
+    model: Mapped[str] = mapped_column(String(80), default="", index=True)
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    total_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    tokens_estimated: Mapped[bool] = mapped_column(Boolean, default=False)
+    latency_ms: Mapped[int] = mapped_column(Integer, default=0)
+    cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
+    used_mock: Mapped[bool] = mapped_column(Boolean, default=False)
+    ok: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    error_type: Mapped[str] = mapped_column(String(40), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now, index=True)
+
+
+class AdminAuditLog(Base):
+    """Nhật ký thao tác quản trị (cấp/bỏ admin, khóa/mở, xóa…) — mục 11/14.3."""
+
+    __tablename__ = "admin_audit_logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    actor_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True, index=True
+    )
+    action: Mapped[str] = mapped_column(String(60), index=True)
+    target_type: Mapped[str] = mapped_column(String(30), default="")
+    target_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    before_data: Mapped[dict] = mapped_column(JSON, default=dict)
+    after_data: Mapped[dict] = mapped_column(JSON, default=dict)
+    success: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now, index=True)
+
+
+class UserQuota(Base):
+    """Hạn mức tháng RIÊNG của 1 user (override mặc định env). NULL = không giới hạn chiều đó.
+
+    Chỉ giữ override khác mặc định; user không có dòng -> dùng quota_default_* trong config.
+    """
+
+    __tablename__ = "user_quotas"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id"), unique=True, index=True
+    )
+    monthly_cost_limit: Mapped[float | None] = mapped_column(Float, nullable=True)
+    monthly_token_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    monthly_lesson_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
+
+
+class SupportMessage(Base):
+    """Tin nhắn Hỗ trợ + Góp ý người dùng gửi về cho admin xem (kind phân biệt 2 loại).
+
+    Góp ý ẩn danh -> user_id=None & email='' (không gắn danh tính theo lựa chọn của user).
+    Yêu cầu hỗ trợ luôn gắn user_id + email để admin phản hồi.
+    """
+
+    __tablename__ = "support_messages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True, index=True
+    )
+    kind: Mapped[str] = mapped_column(String(20), default="support", index=True)  # support|feedback
+    category: Mapped[str] = mapped_column(String(40), default="")  # loại góp ý (idea/issue/...)
+    email: Mapped[str] = mapped_column(String(255), default="")
+    content: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="new", index=True)  # new|read
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now, index=True)
 
 
 class Draft(Base):

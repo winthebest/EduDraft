@@ -46,6 +46,60 @@ export const api = {
     request("/api/v1/auth/login", { method: "POST", body: { email, password }, auth: false }),
   me: () => request("/api/v1/auth/me", { auth: false }),
   logout: () => request("/api/v1/auth/logout", { method: "POST", auth: false }),
+  googleLogin: (credential) =>
+    request("/api/v1/auth/google", { method: "POST", body: { credential }, auth: false }),
+  changePassword: (currentPassword, newPassword) =>
+    request("/api/v1/auth/change-password", {
+      method: "POST",
+      body: { current_password: currentPassword, new_password: newPassword },
+    }),
+
+  // Quản trị (chỉ admin): liệt kê / đổi vai trò + khóa-mở / xóa user.
+  listUsers: (q = "") =>
+    request(`/api/v1/admin/users${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+  updateUser: (id, data) =>
+    request(`/api/v1/admin/users/${id}`, { method: "PATCH", body: data }),
+  deleteUser: (id) => request(`/api/v1/admin/users/${id}`, { method: "DELETE" }),
+  metricsOverview: () => request("/api/v1/admin/metrics/overview"),
+  adminContent: () => request("/api/v1/admin/content"),
+  adminLessons: (q = "") =>
+    request(`/api/v1/admin/lessons${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+  adminUsageEvents: (params = {}) => {
+    const qs = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== ""),
+    ).toString();
+    return request(`/api/v1/admin/ai/usage/events${qs ? `?${qs}` : ""}`);
+  },
+  adminAiErrors: () => request("/api/v1/admin/ai/errors"),
+  adminAiCosts: () => request("/api/v1/admin/ai/costs"),
+  adminDashboard: (range = "7d") =>
+    request(`/api/v1/admin/metrics/dashboard?range=${range}`),
+  adminTimeseries: (range = "7d") =>
+    request(`/api/v1/admin/metrics/timeseries?range=${range}`),
+  adminUserDetail: (id) => request(`/api/v1/admin/users/${id}`),
+  // Quota (GĐ5): xem tình trạng + đặt hạn mức riêng cho user.
+  adminUserQuota: (id) => request(`/api/v1/admin/users/${id}/quota`),
+  updateUserQuota: (id, data) =>
+    request(`/api/v1/admin/users/${id}/quota`, { method: "PATCH", body: data }),
+  adminResources: (q = "") =>
+    request(`/api/v1/admin/resources${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+  adminSettings: () => request("/api/v1/admin/settings"),
+  adminAuditLogs: (page = 1, pageSize = 50) =>
+    request(`/api/v1/admin/audit-logs?page=${page}&page_size=${pageSize}`),
+
+  // Hỗ trợ & Góp ý: người dùng gửi -> admin xem.
+  submitSupport: (data) => request("/api/v1/support", { method: "POST", body: data }),
+  submitFeedback: (data) => request("/api/v1/feedback", { method: "POST", body: data }),
+  adminMessages: (kind = "", page = 1, pageSize = 50, archived = false) => {
+    const qs = new URLSearchParams({ page, page_size: pageSize });
+    if (kind) qs.set("kind", kind);
+    if (archived) qs.set("archived", "true");
+    return request(`/api/v1/admin/messages?${qs.toString()}`);
+  },
+  adminMarkMessage: (id, status) =>
+    request(`/api/v1/admin/messages/${id}`, { method: "PATCH", body: { status } }),
+  adminDeleteMessage: (id) =>
+    request(`/api/v1/admin/messages/${id}`, { method: "DELETE" }),
 
   listTemplates: () => request("/api/v1/templates"),
 
@@ -54,6 +108,14 @@ export const api = {
   getProject: (id) => request(`/api/v1/projects/${id}`),
   updateProject: (id, data) => request(`/api/v1/projects/${id}`, { method: "PUT", body: data }),
   deleteProject: (id) => request(`/api/v1/projects/${id}`, { method: "DELETE" }),
+
+  // Chia sẻ giáo án
+  sharedWithMe: () => request("/api/v1/projects/shared-with-me"),
+  listShares: (id) => request(`/api/v1/projects/${id}/shares`),
+  shareProject: (id, email, role = "viewer") =>
+    request(`/api/v1/projects/${id}/shares`, { method: "POST", body: { email, role } }),
+  removeShare: (id, shareId) =>
+    request(`/api/v1/projects/${id}/shares/${shareId}`, { method: "DELETE" }),
 
   addDocument: (id, doc) =>
     request(`/api/v1/projects/${id}/documents`, { method: "POST", body: doc }),
@@ -99,12 +161,6 @@ export const api = {
       method: "PUT",
       body: { approved },
     }),
-  // Flow Bước 7: sinh lại 1 học liệu (kèm yêu cầu sửa của GV).
-  regenerateMaterial: (id, materialId, instruction) =>
-    request(`/api/v1/projects/${id}/materials/${materialId}/regenerate`, {
-      method: "POST",
-      body: { instruction },
-    }),
   // Flow Bước 7: GV sửa TAY nội dung 1 học liệu (bản HS + bản GV).
   updateMaterial: (id, materialId, views) =>
     request(`/api/v1/projects/${id}/materials/${materialId}`, {
@@ -113,8 +169,8 @@ export const api = {
     }),
   // Flow Bước 8: đồng bộ học liệu đã duyệt vào giáo án (mục II + III + phụ lục).
   syncGiaoAn: (id) => request(`/api/v1/projects/${id}/sync`, { method: "POST" }),
-  // Flow Bước 9: kiểm tra trước xuất (thời lượng + cảnh báo mạng).
-  precheck: (id) => request(`/api/v1/projects/${id}/precheck`, { method: "POST" }),
+  // Bước Kiểm tra: chấm chất lượng (rule checks chặn + LLM judge tư vấn).
+  evaluate: (id) => request(`/api/v1/projects/${id}/evaluate`, { method: "POST" }),
   // FR-10: sinh lại đúng 1 cột của draft, giữ nguyên các cột khác.
   regenerateField: (id, payload) =>
     request(`/api/v1/projects/${id}/regenerate-field`, { method: "POST", body: payload }),
