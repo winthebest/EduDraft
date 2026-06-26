@@ -2,13 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth.jsx";
 
-function pageTitle(path) {
-  if (path === "/") return "Dashboard";
-  if (path === "/projects/new") return "New Project";
-  if (path.startsWith("/projects/")) return "Lesson Editor";
-  return "EduDraft AI";
-}
-
 const ic = {
   dashboard: (
     <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="3" y="14" width="7" height="7" /><rect x="14" y="14" width="7" height="7" /></svg>
@@ -17,13 +10,83 @@ const ic = {
   settings: <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.65 1.65 0 0 0 15 19.4a1.65 1.65 0 0 0-1 .6 1.65 1.65 0 0 0-.33 1.1V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-.6-1 1.65 1.65 0 0 0-1.1-.33H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-.6A1.65 1.65 0 0 0 10.33 3V3a2 2 0 1 1 4 0v.09A1.65 1.65 0 0 0 15 4.6a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.36.16.67.37 1 .6.31.23.7.33 1.1.33H21a2 2 0 1 1 0 4h-.09A1.65 1.65 0 0 0 19.4 15Z" /></svg>,
   logout: <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="m16 17 5-5-5-5" /><path d="M21 12H9" /></svg>,
   profile: <svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>,
+  library: <svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z" /></svg>,
+  editor: <svg viewBox="0 0 24 24"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>,
+  support: <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /><path d="M12 17h.01" /></svg>,
+  ai: <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" /><rect x="9" y="9" width="6" height="6" /><path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3" /></svg>,
+  cost: <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v10" /><path d="M14.5 9.3a2.6 2 0 0 0-2.5-1.3c-1.4 0-2.5.7-2.5 1.8 0 1 .8 1.5 2.5 1.7 1.7.2 2.5.8 2.5 1.8 0 1.1-1.1 1.8-2.5 1.8a2.6 2 0 0 1-2.5-1.3" /></svg>,
+  alert: <svg viewBox="0 0 24 24"><path d="M10.3 3.6 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.6a2 2 0 0 0-3.4 0Z" /><path d="M12 9v4" /><path d="M12 17h.01" /></svg>,
+  list: <svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /></svg>,
+  crown: <svg viewBox="0 0 24 24"><path d="M5 18h14" /><path d="M4 8l4 3 4-6 4 6 4-3-1.6 8H5.6L4 8Z" /></svg>,
+  lifebuoy: <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3.5" /><path d="M5.6 5.6l3.3 3.3M15.1 15.1l3.3 3.3M18.4 5.6l-3.3 3.3M8.9 15.1l-3.3 3.3" /></svg>,
+  feedback: <svg viewBox="0 0 24 24"><path d="M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5" /><path d="M18.5 2.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5Z" /></svg>,
+  sliders: <svg viewBox="0 0 24 24"><line x1="4" y1="6" x2="20" y2="6" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="18" x2="20" y2="18" /><circle cx="9" cy="6" r="2" /><circle cx="15" cy="12" r="2" /><circle cx="8" cy="18" r="2" /></svg>,
+  card: <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20" /></svg>,
 };
 
-// label, icon, route (real) or null (static decoration)
-const NAV_ITEMS = [
-  { label: "Dashboard", icon: ic.dashboard, to: "/" },
-  { label: "Projects", icon: ic.projects, to: null },
+// Nav của user thường. to=null => mục tĩnh (chưa có trang).
+const USER_NAV = [
+  { label: "Trang chủ", icon: ic.dashboard, to: "/app" },
 ];
+
+// Nav admin theo nhóm (Phương án 2).
+const ADMIN_GROUPS = [
+  { label: "Tổng quan", items: [{ label: "Bảng điều hành", icon: ic.dashboard, to: "/admin/dashboard" }] },
+  {
+    label: "Sản phẩm",
+    items: [
+      { label: "Người dùng", icon: ic.profile, to: "/admin/users" },
+      { label: "Giáo án", icon: ic.editor, to: "/admin/lessons" },
+      { label: "Học liệu", icon: ic.library, to: "/admin/resources" },
+      { label: "Hỗ trợ & Góp ý", icon: ic.feedback, to: "/admin/messages" },
+    ],
+  },
+  {
+    label: "Vận hành AI",
+    items: [
+      { label: "Sử dụng AI", icon: ic.ai, to: "/admin/ai/usage" },
+      { label: "Chi phí", icon: ic.cost, to: "/admin/ai/costs" },
+      { label: "Lỗi & độ trễ", icon: ic.alert, to: "/admin/ai/errors" },
+    ],
+  },
+  {
+    label: "Hệ thống",
+    items: [
+      { label: "Nhật ký quản trị", icon: ic.list, to: "/admin/audit-logs" },
+      { label: "Cài đặt", icon: ic.settings, to: "/admin/settings" },
+    ],
+  },
+];
+
+// Breadcrumb [nhóm, trang] cho route admin.
+const ADMIN_CRUMBS = {
+  "/admin/dashboard": ["Tổng quan", "Bảng điều hành"],
+  "/admin/users": ["Sản phẩm", "Người dùng"],
+  "/admin/lessons": ["Sản phẩm", "Giáo án"],
+  "/admin/resources": ["Sản phẩm", "Học liệu"],
+  "/admin/messages": ["Sản phẩm", "Hỗ trợ & Góp ý"],
+  "/admin/ai/usage": ["Vận hành AI", "Sử dụng AI"],
+  "/admin/ai/costs": ["Vận hành AI", "Chi phí"],
+  "/admin/ai/errors": ["Vận hành AI", "Lỗi & độ trễ"],
+  "/admin/audit-logs": ["Hệ thống", "Nhật ký quản trị"],
+  "/admin/settings": ["Hệ thống", "Cài đặt"],
+};
+
+function userPageTitle(path) {
+  if (path === "/app") return "Trang chủ";
+  if (path === "/projects/new") return "Tạo bài học mới";
+  if (path.startsWith("/projects/")) return "Trình soạn giáo án";
+  if (path === "/settings") return "Cài đặt";
+  if (path === "/support") return "Hỗ trợ";
+  if (path === "/feedback") return "Gửi góp ý";
+  return "EduDraft AI";
+}
+
+// [root, current] cho breadcrumb — admin: nhóm › trang; user: EduDraft AI › trang.
+function crumbFor(path) {
+  if (ADMIN_CRUMBS[path]) return ADMIN_CRUMBS[path];
+  return ["EduDraft AI", userPageTitle(path)];
+}
 
 export default function Shell({ children }) {
   const { pathname } = useLocation();
@@ -33,10 +96,19 @@ export default function Shell({ children }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const accountRef = useRef(null);
 
+  const isAdmin = user?.role === "admin";
+  const isAdminPath = pathname.startsWith("/admin");
+  const [crumbRoot, crumbCur] = crumbFor(pathname);
+
   async function handleLogout() {
     setMenuOpen(false);
     await logout();
     navigate("/login");
+  }
+
+  function goSettings(tab) {
+    setMenuOpen(false);
+    navigate(tab ? `/settings?tab=${tab}` : "/settings");
   }
 
   // Close the account menu on outside click or Escape.
@@ -61,40 +133,110 @@ export default function Shell({ children }) {
   return (
     <div className={`app-shell${open ? " sb-open" : ""}`}>
       <aside className="sb">
-        <Link to="/" className="sb-brand" aria-label="EduDraft AI — home">
-          <span className="sb-brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 48 48" width="38" height="38" fill="none">
-              <path d="M24 4 4 14l20 10 20-10L24 4Z" fill="#fff" />
-              <path d="M10 20v10l14 7 14-7V20L24 27 10 20Z" fill="#dbeafe" />
-            </svg>
-          </span>
+        <Link to={isAdmin ? "/admin/dashboard" : "/app"} className="sb-brand" aria-label="EduDraft AI — home">
+          <img src="/edudraft_icon.png" alt="" className="sb-brand-img" aria-hidden="true" />
           <span className="sb-brand-name">EduDraft <small>AI</small></span>
         </Link>
 
         <nav className="sb-nav" aria-label="Primary">
-          {NAV_ITEMS.map((item) => {
-            const active = item.to && item.to === pathname;
-            if (item.to) {
-              return (
-                <Link key={item.label} to={item.to} className={`sb-link${active ? " active" : ""}`}>
+          {isAdmin
+            ? ADMIN_GROUPS.map((group) => (
+                <div key={group.key} className="sb-nav-group">
+                  <div className="sb-nav-label">{group.label}</div>
+                  {group.items.map((item) => (
+                    <Link
+                      key={item.to}
+                      to={item.to}
+                      className={`sb-link${pathname === item.to ? " active" : ""}`}
+                    >
+                      {item.icon}
+                      <span>{item.label}</span>
+                    </Link>
+                  ))}
+                </div>
+              ))
+            : USER_NAV.map((item) => (
+                <Link key={item.to} to={item.to} className={`sb-link${item.to === pathname ? " active" : ""}`}>
                   {item.icon}
                   <span>{item.label}</span>
                 </Link>
-              );
-            }
-            return (
-              <a key={item.label} href="#" className="sb-link" onClick={(e) => e.preventDefault()}>
-                {item.icon}
-                <span>{item.label}</span>
-              </a>
-            );
-          })}
+              ))}
         </nav>
 
-        <button type="button" className="sb-link sb-logout" onClick={handleLogout}>
-          {ic.logout}
-          <span>Log out</span>
-        </button>
+        <div className="sb-foot">
+          {!isAdmin && (
+            <div className="sb-upgrade">
+              <div className="sb-upgrade-title">
+                <span className="sb-upgrade-ic">{ic.crown}</span>
+                <span>
+                  Nâng cấp Pro
+                  <small>Dùng không giới hạn</small>
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Gửi hỗ trợ/góp ý là kênh của người dùng; admin đọc ở /admin/messages. */}
+          {!isAdmin && (
+            <>
+              <Link to="/support" className={`sb-link${pathname === "/support" ? " active" : ""}`}>
+                {ic.lifebuoy}
+                <span>Hỗ trợ</span>
+              </Link>
+              <Link to="/feedback" className={`sb-link${pathname === "/feedback" ? " active" : ""}`}>
+                {ic.feedback}
+                <span>Gửi góp ý</span>
+              </Link>
+            </>
+          )}
+
+          <div className="sb-account" ref={accountRef}>
+            {menuOpen && (
+              <div className="sb-account-menu" role="menu">
+                <div className="sb-account-menu-head">
+                  <span className="sb-avatar" aria-hidden="true" />
+                  <div className="sb-account-info">
+                    <strong>{user?.display_name || "Giáo viên"}</strong>
+                    <span>{user?.email || ""}</span>
+                  </div>
+                </div>
+                <div className="tb-menu-sep" />
+                <button type="button" className="tb-menu-item" role="menuitem" onClick={() => goSettings()}>
+                  {ic.settings}
+                  <span>Cài đặt</span>
+                </button>
+                <button type="button" className="tb-menu-item" role="menuitem" onClick={() => goSettings("preferences")}>
+                  {ic.sliders}
+                  <span>Tùy chọn</span>
+                </button>
+                <button type="button" className="tb-menu-item" role="menuitem" onClick={() => goSettings("subscription")}>
+                  {ic.card}
+                  <span>Gói dịch vụ</span>
+                </button>
+                <div className="tb-menu-sep" />
+                <button type="button" className="tb-menu-item danger" role="menuitem" onClick={handleLogout}>
+                  {ic.logout}
+                  <span>Đăng xuất</span>
+                </button>
+              </div>
+            )}
+            <button
+              type="button"
+              className="sb-account-btn"
+              onClick={() => setMenuOpen((v) => !v)}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              title="Tài khoản"
+            >
+              <span className="sb-avatar" aria-hidden="true" />
+              <span className="sb-account-info">
+                <strong>{user?.display_name || "Giáo viên"}</strong>
+                <span>{user?.email || ""}</span>
+              </span>
+              <span className={`sb-account-chevron${menuOpen ? " open" : ""}`} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
       </aside>
 
       {open && <div className="sb-backdrop" onClick={() => setOpen(false)} aria-hidden="true" />}
@@ -102,58 +244,34 @@ export default function Shell({ children }) {
       <main className="app-main">
         <header className="app-topbar">
           <div className="tb-left">
-            <button className="tb-hamburger" aria-label="Toggle menu" onClick={() => setOpen((v) => !v)}>
+            <button className="tb-hamburger" aria-label="Mở/đóng menu" onClick={() => setOpen((v) => !v)}>
               <span /><span /><span />
             </button>
-            <div className="tb-title">{pageTitle(pathname)}</div>
+            <nav className="tb-crumb" aria-label="Breadcrumb">
+              <span className="tb-crumb-root">{crumbRoot}</span>
+              <span className="tb-crumb-sep" aria-hidden="true">›</span>
+              <span className="tb-crumb-cur">{crumbCur}</span>
+            </nav>
+          </div>
+          <div className="tb-brand" aria-hidden="true">
+            <span className="tb-brand-ic">
+              <img src="/edudraft_icon.png" alt="" className="tb-brand-img" />
+            </span>
+            <span>{isAdminPath ? "Trung tâm quản trị" : "Trình soạn giáo án"}</span>
           </div>
           <div className="tb-right">
-            <button className="tb-icon" aria-label="Notifications" onClick={(e) => e.preventDefault()}>
+            <button className="tb-icon" aria-label="Thông báo" title="Thông báo" onClick={(e) => e.preventDefault()}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 7h18s-3 0-3-7" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></svg>
             </button>
-            <div className="tb-account" ref={accountRef}>
-              <button
-                type="button"
-                className="tb-user"
-                onClick={() => setMenuOpen((v) => !v)}
-                aria-haspopup="menu"
-                aria-expanded={menuOpen}
-                title="Tài khoản"
-              >
-                <span className="tb-avatar" aria-hidden="true" />
-                <span className="tb-user-info">
-                  <strong>{user?.display_name || "Teacher"}</strong>
-                  <span>{user?.email || ""}</span>
-                </span>
-                <span className={`tb-chevron${menuOpen ? " open" : ""}`} aria-hidden="true" />
-              </button>
-
-              {menuOpen && (
-                <div className="tb-menu" role="menu">
-                  <div className="tb-menu-head">
-                    <strong>{user?.display_name || "Teacher"}</strong>
-                    <span>{user?.email || ""}</span>
-                  </div>
-                  <button type="button" className="tb-menu-item" role="menuitem" onClick={() => setMenuOpen(false)}>
-                    {ic.profile}
-                    <span>Hồ sơ</span>
-                  </button>
-                  <button type="button" className="tb-menu-item" role="menuitem" onClick={() => setMenuOpen(false)}>
-                    {ic.settings}
-                    <span>Cài đặt</span>
-                  </button>
-                  <div className="tb-menu-sep" />
-                  <button type="button" className="tb-menu-item danger" role="menuitem" onClick={handleLogout}>
-                    {ic.logout}
-                    <span>Đăng xuất</span>
-                  </button>
-                </div>
-              )}
-            </div>
           </div>
         </header>
 
         <section className="app-content">{children}</section>
+
+        <footer className="app-footer">
+          <span>© {new Date().getFullYear()} EduDraft AI · Nền tảng soạn giáo án</span>
+          <span className="app-footer-sync"><span className="app-footer-dot" /> Đã đồng bộ</span>
+        </footer>
       </main>
     </div>
   );

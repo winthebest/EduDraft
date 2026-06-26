@@ -25,15 +25,23 @@ export default function LessonForm() {
   const [lowConfidence, setLowConfidence] = useState(false);
   const [usedOcr, setUsedOcr] = useState(false);
   const [templates, setTemplates] = useState([]);
-  const [f, setF] = useState({
-    title: "",
-    grade_level: 10,
-    textbook_series: "CanhDieu",
-    num_periods: 1,
-    template_id: "cv5512",
-    lesson_type: "ly_thuyet",
-    safety_constraints: "",
-    source_text: "",
+  const [f, setF] = useState(() => {
+    // Điền sẵn khối lớp / bộ sách theo Tùy chọn đã lưu ở trang Cài đặt (localStorage).
+    let prefs = {};
+    try {
+      prefs = JSON.parse(localStorage.getItem("c2.prefs")) || {};
+    } catch {
+      prefs = {};
+    }
+    return {
+      title: "",
+      grade_level: prefs.grade_level || 10,
+      textbook_series: prefs.textbook_series || "CanhDieu",
+      num_periods: 1,
+      template_id: "cv5512",
+      lesson_type: "ly_thuyet",
+      source_text: "",
+    };
   });
 
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -119,8 +127,6 @@ export default function LessonForm() {
         num_periods: numPeriods,
         template_id: f.template_id,
         lesson_type: f.lesson_type,
-        safety_constraints: f.safety_constraints,
-        classroom_context: { safety_constraints: f.safety_constraints },
       };
       const project = await api.createProject(payload);
       if (f.source_text.trim()) {
@@ -140,10 +146,13 @@ export default function LessonForm() {
 
   return (
     <div className="lesson-form-page">
-      <div className="page-head">
-        <div>
+      <div className="lesson-hero">
+        <span className="lesson-hero-ic" aria-hidden="true">
+          <Icon name="sparkles" />
+        </span>
+        <div className="lesson-hero-text">
           <h1>Tạo bài học mới</h1>
-          <p className="muted">
+          <p>
             Nhập thông tin bài học và (tùy chọn) tài liệu nguồn để AI sinh nháp giáo án.
           </p>
         </div>
@@ -225,15 +234,6 @@ export default function LessonForm() {
             </div>
           </div>
 
-          <div className="field">
-            <label htmlFor="safety">Giới hạn / lưu ý an toàn (tùy chọn)</label>
-            <input
-              id="safety"
-              value={f.safety_constraints}
-              onChange={set("safety_constraints")}
-              placeholder="VD: chỉ dùng dung dịch loãng"
-            />
-          </div>
         </section>
 
         <hr className="form-divider" />
@@ -352,7 +352,7 @@ export default function LessonForm() {
 
         {/* Hành động */}
         <div className="form-actions">
-          <button type="button" className="btn" onClick={() => navigate("/")} disabled={saving}>
+          <button type="button" className="btn" onClick={() => navigate("/app")} disabled={saving}>
             <Icon name="arrowLeft" /> Hủy
           </button>
           <button

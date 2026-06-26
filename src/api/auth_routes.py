@@ -1,13 +1,25 @@
 """Auth routes: đăng ký, đăng nhập JWT qua HttpOnly cookie, đăng xuất."""
 from __future__ import annotations
 
+import json
+import secrets
+import urllib.parse
+import urllib.request
+
 from fastapi import APIRouter, HTTPException, Response, status
 from sqlalchemy.exc import IntegrityError
 
 from src.api.deps import DbDep, UserDep
 from src.config import get_settings
 from src.models.db_models import User
-from src.models.schemas import AuthResponse, LoginRequest, RegisterRequest, UserOut
+from src.models.schemas import (
+    AuthResponse,
+    ChangePasswordRequest,
+    GoogleLoginRequest,
+    LoginRequest,
+    RegisterRequest,
+    UserOut,
+)
 from src.services.security import create_access_token, hash_password, verify_password
 from src.storage import repositories
 
@@ -25,7 +37,12 @@ def _normalize_email(email: str) -> str:
 
 
 def _user_out(user: User) -> UserOut:
-    return UserOut(id=user.id, email=user.email, display_name=user.display_name)
+    return UserOut(
+        id=user.id,
+        email=user.email,
+        display_name=user.display_name,
+        role=user.role,
+    )
 
 
 def _auth_response(user: User) -> AuthResponse:
@@ -105,6 +122,11 @@ async def login(payload: LoginRequest, response: Response, db: DbDep) -> AuthRes
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Email hoặc mật khẩu không đúng",
         )
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tài khoản đã bị khóa",
+        )
     _set_auth_cookie(response, _create_user_token(user))
     return _auth_response(user)
 
@@ -118,3 +140,85 @@ async def me(user: UserDep) -> UserOut:
 async def logout(response: Response) -> dict:
     _clear_auth_cookie(response)
     return {"status": "ok"}
+
+
+@router.post("/change-password")
+async def change_password(
+    payload: ChangePasswordRequest, user: UserDep, db: DbDep
+) -> dict:
+    """Đổi mật khẩu: cần mật khẩu hiện tại đúng, mật khẩu mới khác mật khẩu cũ."""
+    if not verify_password(payload.current_password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Mật khẩu hiện tại không đúng",
+        )
+    if verify_password(payload.new_password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Mật khẩu mới phải khác mật khẩu hiện tại",
+        )
+    repositories.update_user(
+        db, user, {"password_hash": hash_password(payload.new_password)}
+    )
+    return {"status": "ok"}
+
+
+def _verify_google_credential(credential: str, client_id: str) -> dict:
+    """Xác thực ID token Google qua endpoint tokeninfo (không cần thư viện crypto thêm)."""
+    url = "https://oauth2.googleapis.com/tokeninfo?" + urllib.parse.urlencode(
+        {"id_token": credential}
+    )
+    try:
+        with urllib.request.urlopen(url, timeout=10) as resp:  # noqa: S310 (URL cố định)
+            info = json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:  # mạng lỗi / token sai -> coi như không hợp lệ
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Không xác thực được tài khoản Google",
+        ) from exc
+    if info.get("aud") != client_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token Google không khớp ứng dụng",
+        )
+    if info.get("iss") not in ("accounts.google.com", "https://accounts.google.com"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Token Google không hợp lệ"
+        )
+    if str(info.get("email_verified", "")).lower() != "true":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Email Google chưa được xác minh",
+        )
+    return info
+
+
+@router.post("/google", response_model=AuthResponse)
+def google_login(
+    payload: GoogleLoginRequest, response: Response, db: DbDep
+) -> AuthResponse:
+    """Đăng nhập bằng Google: xác thực ID token, tự tạo tài khoản nếu email chưa có."""
+    settings = get_settings()
+    if not settings.google_client_id:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Đăng nhập Google chưa được cấu hình",
+        )
+    info = _verify_google_credential(payload.credential, settings.google_client_id)
+    email = _normalize_email(info.get("email", ""))
+    user = repositories.get_user_by_email(db, email)
+    if user is None:
+        display_name = (info.get("name") or email.split("@", 1)[0]).strip()
+        # Tài khoản Google không dùng mật khẩu cục bộ -> đặt mật khẩu ngẫu nhiên không thể đoán.
+        user = repositories.create_user(
+            db,
+            email=email,
+            display_name=display_name,
+            password_hash=hash_password(secrets.token_urlsafe(32)),
+        )
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Tài khoản đã bị khóa"
+        )
+    _set_auth_cookie(response, _create_user_token(user))
+    return _auth_response(user)

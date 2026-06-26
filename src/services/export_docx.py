@@ -112,6 +112,7 @@ _MV_LABELS = {
     "guidance": "Gợi ý chấm", "criteria": "Tiêu chí", "rules": "Luật chơi", "content": "Nội dung",
     "setup": "Chuẩn bị", "quiz": "Câu hỏi trắc nghiệm", "tieu_chi": "Tiêu chí", "id": "Số",
     "image_url": "Hình minh họa", "image": "Hình minh họa",
+    "video_url": "Liên kết video", "video_link": "Liên kết video", "video": "Liên kết video",
 }
 
 
@@ -180,7 +181,7 @@ def _render_generated_materials(doc, draft: dict[str, Any], view_key: str) -> in
     Trả số học liệu đã render (0 nếu không có) -> caller quyết định in tiêu đề mục."""
     materials = draft.get("generated_materials") or []
     for m in materials:
-        _heading(doc, f"{m.get('title', '')} ({m.get('type', '')})", level=2)
+        _heading(doc, f"{m.get('title', '')}", level=2)
         _render_view(doc, m.get(view_key) or {})
     return len(materials)
 
@@ -201,7 +202,7 @@ def _periods(project: dict[str, Any]) -> str:
 
 
 def build_docx(
-    project: dict[str, Any], draft: dict[str, Any], checklist: list[dict[str, Any]]
+    project: dict[str, Any], draft: dict[str, Any], _checklist: list[dict[str, Any]] | None = None
 ) -> bytes:
     doc = _new_doc()
 
@@ -361,27 +362,13 @@ def build_docx(
         _heading(doc, "PHỤ LỤC — HỌC LIỆU")
         for i, m in enumerate(_appendix_mats, start=1):
             no = m.get("appendix_no") or i
-            _heading(doc, f"Phụ lục {no} — {m.get('title', '')} ({m.get('type', '')})", level=2)
+            _heading(doc, f"Phụ lục {no} — {m.get('title', '')}", level=2)
             if m.get("student_view"):
                 doc.add_paragraph("Bản học sinh:").runs[0].bold = True
                 _render_view(doc, m["student_view"])
             if m.get("teacher_view"):
                 doc.add_paragraph("Bản giáo viên:").runs[0].bold = True
                 _render_view(doc, m["teacher_view"])
-
-    # --- Bảng kiểm chất lượng (EduDraft, không thuộc CV 5512) ---
-    if checklist:
-        _heading(doc, "BẢNG KIỂM CHẤT LƯỢNG (EduDraft)")
-        table = doc.add_table(rows=1, cols=3)
-        table.style = "Light Grid Accent 1"
-        hdr = table.rows[0].cells
-        for i, h in enumerate(["Tiêu chí", "Kết quả", "Ghi chú"]):
-            hdr[i].paragraphs[0].add_run(h).bold = True
-        for item in checklist:
-            cells = table.add_row().cells
-            cells[0].text = item.get("label", "")
-            cells[1].text = item.get("status", "").upper()
-            cells[2].text = item.get("suggestion") or item.get("explanation", "")
 
     buffer = io.BytesIO()
     doc.save(buffer)

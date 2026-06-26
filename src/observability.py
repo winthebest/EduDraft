@@ -26,12 +26,35 @@ logger = logging.getLogger("edudraft.timing")
 # request_id của request đang xử lý; "-" khi ngoài request (startup, job nền, test).
 request_id_var: ContextVar[str] = ContextVar("request_id", default="-")
 
+# Quy lượt gọi LLM về user/project/kind để đo usage (token/cost/latency theo user).
+# Set ở dependency get_current_user (user) + endpoint sinh (project/kind); LAN xuống
+# run_in_threadpool nơi call_json chạy nhờ anyio copy contextvars.
+current_user_id_var: ContextVar[int | None] = ContextVar("current_user_id", default=None)
+current_project_id_var: ContextVar[int | None] = ContextVar("current_project_id", default=None)
+current_kind_var: ContextVar[str] = ContextVar("current_kind", default="llm")
+
 
 def new_request_id() -> str:
     """Sinh + set request_id mới cho contextvar hiện tại (gọi đầu mỗi request)."""
     rid = uuid.uuid4().hex[:8]
     request_id_var.set(rid)
     return rid
+
+
+import re as _re
+
+_PROJECT_RE = _re.compile(r"/projects/(\d+)")
+
+
+def set_path_attribution(path: str) -> None:
+    """Gắn project_id + operation cho request từ URL (LAN xuống call_json để ghi usage).
+
+    Vd ``/api/v1/projects/5/generate-skeleton`` -> project_id=5, operation='generate-skeleton'.
+    """
+    match = _PROJECT_RE.search(path or "")
+    current_project_id_var.set(int(match.group(1)) if match else None)
+    seg = (path or "").rstrip("/").rsplit("/", 1)[-1]
+    current_kind_var.set(seg if seg and not seg.isdigit() else "llm")
 
 
 def install_request_id_log_factory() -> None:

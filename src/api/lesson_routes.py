@@ -10,10 +10,10 @@ from fastapi import APIRouter, HTTPException, Response, status
 from fastapi.concurrency import run_in_threadpool
 
 from src.agents.graph import run_generator
-from src.api.deps import DbDep, UserDep
+from src.api.deps import DbDep, QuotaUserDep, UserDep
 from src.config import get_settings
 from src.meminfo import peak_rss_mb
-from src.models.db_models import LessonProject
+from src.models.db_models import LessonProject, User
 from src.models.schemas import (
     STAGE_ORDER,
     ApproveMaterialRequest,
@@ -21,6 +21,7 @@ from src.models.schemas import (
     DocumentOut,
     DraftOut,
     DraftUpdate,
+    EvaluateResponse,
     GenerateMaterialsResponse,
     GeneratePhanCapResponse,
     GeneratePhieuRequest,
@@ -35,14 +36,15 @@ from src.models.schemas import (
     ProposeMaterialsResponse,
     RegenerateFieldRequest,
     RegenerateFieldResponse,
-    RegenerateMaterialRequest,
     SelectionsResponse,
     SelectionsUpdate,
+    ShareCreate,
+    ShareRow,
     SkeletonResponse,
     SyncResponse,
     UpdateMaterialRequest,
 )
-from src.services import generator
+from src.services import evaluator, generator
 from src.services.assemble import assemble_giaoan
 from src.services.checklist import run_checklist
 from src.services.export_docx import build_docx, build_student_docx, build_teacher_docx
@@ -60,9 +62,13 @@ router = APIRouter(prefix="/projects", tags=["projects"])
 # --------------------------------------------------------------------------- #
 
 
-def _to_out(db, project: LessonProject) -> ProjectOut:
+def _to_out(
+    db, project: LessonProject, *, access: str = "owner", owner_name: str = ""
+) -> ProjectOut:
     out = ProjectOut.model_validate(project)
     out.has_draft = repositories.get_draft(db, project.id) is not None
+    out.access = access
+    out.owner_name = owner_name
     return out
 
 
@@ -93,6 +99,25 @@ def _get_owned(db, project_id: int, user) -> LessonProject:
     if project is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy project")
     return project
+
+
+def _get_readable(db, project_id: int, user) -> tuple[LessonProject, str]:
+    """Project + quyền: 'owner' nếu sở hữu, hoặc role chia sẻ ('viewer'). Không có quyền -> 404.
+
+    Dùng cho các endpoint CHỈ ĐỌC (xem/ tải) để người được chia sẻ cũng truy cập được.
+    Các endpoint ghi vẫn dùng _get_owned -> người được chia sẻ không sửa được.
+    """
+    project = repositories.get_project(db, project_id, user.id)
+    if project is not None:
+        return project, "owner"
+    project = repositories.get_project_any(db, project_id)
+    if project is not None:
+        share = repositories.get_share_for_user(db, project_id, user.id)
+        if share is not None:
+            return project, share.role
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy project"
+    )
 
 
 def _set_stage(db, project: LessonProject, target: str) -> None:
@@ -135,9 +160,31 @@ async def create_project(payload: ProjectCreate, db: DbDep, user: UserDep) -> Pr
     return _to_out(db, project)
 
 
+@router.get("/shared-with-me", response_model=list[ProjectOut])
+async def shared_with_me(db: DbDep, user: UserDep) -> list[ProjectOut]:
+    """Các giáo án người khác chia sẻ cho mình (chỉ xem)."""
+    out: list[ProjectOut] = []
+    for project, role in repositories.list_projects_shared_with(db, user.id):
+        owner = db.get(User, project.owner_id)
+        out.append(
+            _to_out(
+                db,
+                project,
+                access=role,
+                owner_name=(owner.display_name or owner.email) if owner else "",
+            )
+        )
+    return out
+
+
 @router.get("/{project_id}", response_model=ProjectOut)
 async def get_project(project_id: int, db: DbDep, user: UserDep) -> ProjectOut:
-    return _to_out(db, _get_owned(db, project_id, user))
+    project, access = _get_readable(db, project_id, user)
+    owner_name = ""
+    if access != "owner":
+        owner = db.get(User, project.owner_id)
+        owner_name = (owner.display_name or owner.email) if owner else ""
+    return _to_out(db, project, access=access, owner_name=owner_name)
 
 
 @router.put("/{project_id}", response_model=ProjectOut)
@@ -156,8 +203,76 @@ async def update_project(
 async def delete_project(project_id: int, db: DbDep, user: UserDep) -> Response:
     """Xóa project (kèm draft + documents). Không thuộc quyền sở hữu -> 404."""
     project = _get_owned(db, project_id, user)
+    repositories.delete_shares_for_project(db, project_id)  # gỡ mọi chia sẻ liên quan
     repositories.delete_project(db, project)
     purge_project(project_id)  # dọn chunk khỏi vector store -> không để orphan
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# --------------------------------------------------------------------------- #
+# Chia sẻ giáo án (owner chia sẻ cho user khác xem)
+# --------------------------------------------------------------------------- #
+
+
+def _share_row(share, u: User | None) -> ShareRow:
+    return ShareRow(
+        id=share.id,
+        user_id=share.shared_with_user_id,
+        email=u.email if u else "",
+        display_name=(u.display_name if u else ""),
+        role=share.role,
+        created_at=share.created_at,
+    )
+
+
+@router.get("/{project_id}/shares", response_model=list[ShareRow])
+async def list_shares(project_id: int, db: DbDep, user: UserDep) -> list[ShareRow]:
+    """Danh sách người đang được chia sẻ giáo án này (chỉ owner)."""
+    _get_owned(db, project_id, user)
+    rows = repositories.list_shares_for_project(db, project_id)
+    return [_share_row(s, db.get(User, s.shared_with_user_id)) for s in rows]
+
+
+@router.post("/{project_id}/shares", response_model=ShareRow, status_code=status.HTTP_201_CREATED)
+async def add_share(
+    project_id: int, payload: ShareCreate, db: DbDep, user: UserDep
+) -> ShareRow:
+    """Chia sẻ giáo án cho 1 email (chỉ owner)."""
+    _get_owned(db, project_id, user)
+    email = payload.email.strip().lower()
+    target = repositories.get_user_by_email(db, email)
+    if target is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy người dùng với email này.",
+        )
+    if target.id == user.id:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Không thể tự chia sẻ cho chính mình.",
+        )
+    share = repositories.create_share(
+        db,
+        project_id=project_id,
+        owner_id=user.id,
+        shared_with_user_id=target.id,
+        role=payload.role,
+    )
+    return _share_row(share, target)
+
+
+@router.delete("/{project_id}/shares/{share_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_share(
+    project_id: int, share_id: int, db: DbDep, user: UserDep
+) -> Response:
+    """Thu hồi 1 chia sẻ (chỉ owner)."""
+    _get_owned(db, project_id, user)
+    share = repositories.get_share(db, share_id)
+    if share is None or share.project_id != project_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy chia sẻ"
+        )
+    repositories.delete_share(db, share)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -229,7 +344,7 @@ async def list_project_documents(
     project_id: int, db: DbDep, user: UserDep
 ) -> list[DocumentOut]:
     """Liệt kê tài liệu nguồn của project kèm status nạp kho (uploaded/embedded/failed)."""
-    _get_owned(db, project_id, user)
+    _get_readable(db, project_id, user)
     return [DocumentOut.model_validate(d) for d in repositories.list_documents(db, project_id)]
 
 
@@ -239,7 +354,7 @@ async def list_project_documents(
 
 
 @router.post("/{project_id}/generate-skeleton", response_model=SkeletonResponse)
-async def generate_skeleton(project_id: int, db: DbDep, user: UserDep) -> SkeletonResponse:
+async def generate_skeleton(project_id: int, db: DbDep, user: QuotaUserDep) -> SkeletonResponse:
     """Bước 2 (flow) — sinh CHỈ khung giáo án (mục tiêu + thiết bị dự kiến + tiến trình).
 
     Lưu khung vào draft (merge, giữ các phần cũ nếu có) và chuyển stage -> skeleton. Học
@@ -292,7 +407,7 @@ async def generate_skeleton(project_id: int, db: DbDep, user: UserDep) -> Skelet
 
 @router.post("/{project_id}/propose-materials", response_model=ProposeMaterialsResponse)
 async def propose_materials(
-    project_id: int, db: DbDep, user: UserDep
+    project_id: int, db: DbDep, user: QuotaUserDep
 ) -> ProposeMaterialsResponse:
     """Bước 3 (flow) — AI đề xuất loại học liệu cho từng hoạt động (chưa sinh nội dung).
 
@@ -372,7 +487,7 @@ async def update_selections(
 
 @router.post("/{project_id}/generate-materials", response_model=GenerateMaterialsResponse)
 async def generate_materials(
-    project_id: int, db: DbDep, user: UserDep
+    project_id: int, db: DbDep, user: QuotaUserDep
 ) -> GenerateMaterialsResponse:
     """Bước 6 (flow) — sinh nội dung CHỈ các học liệu GV đã chọn (theo type + config).
 
@@ -524,59 +639,8 @@ async def update_material(
     return MaterialResponse(material=materials[idx])
 
 
-@router.post(
-    "/{project_id}/materials/{material_id}/regenerate", response_model=MaterialResponse
-)
-async def regenerate_material(
-    project_id: int,
-    material_id: str,
-    payload: RegenerateMaterialRequest,
-    db: DbDep,
-    user: UserDep,
-) -> MaterialResponse:
-    """Bước 7 (flow) — sinh lại 1 học liệu (kèm yêu cầu sửa của GV). Reset approved=False."""
-    project = _get_owned(db, project_id, user)
-    draft, content = _draft_content_or_404(db, project_id)
-    materials, idx = _find_material(content, material_id)
-    target = materials[idx]
-
-    procedure = content.get("procedure") or []
-    activity = next(
-        (s for s in procedure if s.get("phase_id") == target.get("phase_id")), {}
-    )
-    selections = content.get("selections") or {}
-    config = (
-        (selections.get(target.get("phase_id"), {}) or {}).get(material_id, {}) or {}
-    ).get("config") or {}
-
-    documents = [
-        {"id": d.id, "project_id": project_id, "filename": d.filename, "content": d.content}
-        for d in repositories.list_documents(db, project_id)
-    ]
-    context = _build_context(project)
-
-    def _run() -> tuple[dict, bool]:
-        srcs = retrieve_documents(documents, context, top_k=get_settings().rag_top_k)
-        return generator.generate_material(
-            target.get("type", ""), context, activity, config, srcs, payload.instruction
-        )
-
-    data, used_mock = await run_in_threadpool(_run)
-    materials[idx] = {
-        **target,
-        "student_view": data["student_view"],
-        "teacher_view": data["teacher_view"],
-        "approved": False,
-    }
-    _save_materials(db, project_id, draft, content, materials)
-    logger.info(
-        "regenerate-material: project=%d id=%s (used_mock=%s)", project_id, material_id, used_mock
-    )
-    return MaterialResponse(material=materials[idx], used_mock=used_mock)
-
-
 @router.post("/{project_id}/sync", response_model=SyncResponse)
-async def sync_giaoan(project_id: int, db: DbDep, user: UserDep) -> SyncResponse:
+async def sync_giaoan(project_id: int, db: DbDep, user: QuotaUserDep) -> SyncResponse:
     """Bước 8 (flow) — đồng bộ học liệu ĐÃ DUYỆT vào giáo án (mục II + III + phụ lục).
 
     Cần ít nhất 1 học liệu approved. Đánh số phụ lục + dẫn chiếu (rule-based), rồi AI viết
@@ -648,8 +712,34 @@ async def precheck(project_id: int, db: DbDep, user: UserDep) -> PrecheckRespons
     return PrecheckResponse(project_id=project_id, stage=project.stage, **result)
 
 
+@router.post("/{project_id}/evaluate", response_model=EvaluateResponse)
+async def evaluate_lesson(project_id: int, db: DbDep, user: QuotaUserDep) -> EvaluateResponse:
+    """Bước Kiểm tra — chấm chất lượng giáo án sau khi sinh.
+
+    Gồm rule checks tất định (fail = chặn Hoàn tất) + LLM judge 3 trục mềm (tư vấn).
+    Lưu kết quả vào draft['evaluation'] để hiển thị lại khi tải trang.
+    """
+    project = _get_owned(db, project_id, user)
+    draft, content = _draft_content_or_404(db, project_id)
+    sources = draft.source_chunks_json or []
+    # judge gọi LLM (blocking) -> đẩy threadpool để không chặn event loop (như /generate).
+    result = await run_in_threadpool(
+        evaluator.evaluate, content, _build_context(project), sources
+    )
+
+    content["evaluation"] = result
+    repositories.upsert_draft(
+        db,
+        project_id,
+        content_json=content,
+        checklist_json=draft.checklist_json,
+        source_chunks_json=draft.source_chunks_json,
+    )
+    return EvaluateResponse(project_id=project_id, **result)
+
+
 @router.post("/{project_id}/generate", response_model=GenerateResponse)
-async def generate(project_id: int, db: DbDep, user: UserDep) -> GenerateResponse:
+async def generate(project_id: int, db: DbDep, user: QuotaUserDep) -> GenerateResponse:
     """Chạy LangGraph generator (blocking) -> lưu draft + checklist."""
     project = _get_owned(db, project_id, user)
     documents = [
@@ -702,7 +792,7 @@ async def generate(project_id: int, db: DbDep, user: UserDep) -> GenerateRespons
 
 @router.post("/{project_id}/regenerate-field", response_model=RegenerateFieldResponse)
 async def regenerate_field(
-    project_id: int, payload: RegenerateFieldRequest, db: DbDep, user: UserDep
+    project_id: int, payload: RegenerateFieldRequest, db: DbDep, user: QuotaUserDep
 ) -> RegenerateFieldResponse:
     """Sinh lại đúng một cột của draft, giữ nguyên các cột còn lại (FR-10).
 
@@ -738,7 +828,7 @@ async def regenerate_field(
 
 @router.post("/{project_id}/generate-phieu", response_model=GeneratePhieuResponse)
 async def generate_phieu(
-    project_id: int, payload: GeneratePhieuRequest, db: DbDep, user: UserDep
+    project_id: int, payload: GeneratePhieuRequest, db: DbDep, user: QuotaUserDep
 ) -> GeneratePhieuResponse:
     """Sinh phiếu học tập cho 1 hoạt động (từ editor) — không lưu, trả về để FE ghép."""
     project = _get_owned(db, project_id, user)
@@ -754,7 +844,7 @@ async def generate_phieu(
 
 @router.post("/{project_id}/generate-phan-cap", response_model=GeneratePhanCapResponse)
 async def generate_phan_cap(
-    project_id: int, payload: GeneratePhieuRequest, db: DbDep, user: UserDep
+    project_id: int, payload: GeneratePhieuRequest, db: DbDep, user: QuotaUserDep
 ) -> GeneratePhanCapResponse:
     """Sinh phân cấp 3 mức cho hoạt động Luyện tập (từ editor) — không lưu, trả FE ghép."""
     project = _get_owned(db, project_id, user)
@@ -770,7 +860,7 @@ async def generate_phan_cap(
 
 @router.get("/{project_id}/draft", response_model=DraftOut)
 async def get_draft(project_id: int, db: DbDep, user: UserDep) -> DraftOut:
-    project = _get_owned(db, project_id, user)
+    project, _ = _get_readable(db, project_id, user)
     draft = repositories.get_draft(db, project_id)
     if draft is None:
         raise HTTPException(
@@ -847,7 +937,7 @@ async def recompute_checklist(project_id: int, db: DbDep, user: UserDep) -> list
 
 @router.get("/{project_id}/export.docx")
 async def export_docx(project_id: int, db: DbDep, user: UserDep) -> Response:
-    project = _get_owned(db, project_id, user)
+    project, access = _get_readable(db, project_id, user)
     draft = repositories.get_draft(db, project_id)
     if draft is None:
         raise HTTPException(
@@ -855,7 +945,8 @@ async def export_docx(project_id: int, db: DbDep, user: UserDep) -> Response:
             detail="Chưa có draft để export.",
         )
     data = build_docx(_build_context(project), draft.content_json, draft.checklist_json)
-    repositories.update_project(db, project, {"status": "exported"})
+    if access == "owner":
+        repositories.update_project(db, project, {"status": "exported"})
 
     filename = f"giao_an_{project_id}.docx"
     return Response(
@@ -873,7 +964,7 @@ async def export_bundle(project_id: int, db: DbDep, user: UserDep) -> Response:
 
     Đóng gói nhiều artifact để GV tải 1 lần. Chuyển stage -> exported.
     """
-    project = _get_owned(db, project_id, user)
+    project, access = _get_readable(db, project_id, user)
     draft = repositories.get_draft(db, project_id)
     if draft is None:
         raise HTTPException(
@@ -892,10 +983,11 @@ async def export_bundle(project_id: int, db: DbDep, user: UserDep) -> Response:
         for name, data in artifacts.items():
             zf.writestr(name, data)
 
-    updates = {"status": "exported"}
-    if project.stage != "exported":
-        updates["stage"] = "exported"
-    repositories.update_project(db, project, updates)
+    if access == "owner":
+        updates = {"status": "exported"}
+        if project.stage != "exported":
+            updates["stage"] = "exported"
+        repositories.update_project(db, project, updates)
 
     return Response(
         content=buffer.getvalue(),

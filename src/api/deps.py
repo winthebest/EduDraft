@@ -48,8 +48,47 @@ async def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Người dùng không còn tồn tại",
         )
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tài khoản đã bị khóa",
+        )
+    # Quy mọi lượt gọi LLM trong request này về user (đo usage); LAN xuống threadpool.
+    from src.observability import current_user_id_var
+
+    current_user_id_var.set(user.id)
+    return user
+
+
+async def get_current_admin(
+    user: Annotated[User, Depends(get_current_user)],
+) -> User:
+    """Chỉ cho phép admin. Dùng cho các route quản lý user."""
+    if user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Yêu cầu quyền quản trị",
+        )
+    return user
+
+
+async def get_user_within_quota(
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> User:
+    """Chặn sinh khi user đã vượt hạn mức tháng (chỉ khi QUOTA_ENFORCE bật) -> 429."""
+    from src.services import quota
+
+    message = quota.over_limit(db, user.id)
+    if message:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=message
+        )
     return user
 
 
 DbDep = Annotated[Session, Depends(get_db)]
 UserDep = Annotated[User, Depends(get_current_user)]
+AdminDep = Annotated[User, Depends(get_current_admin)]
+# Dùng cho các endpoint TIÊU TỐN LLM: như UserDep nhưng chặn nếu vượt hạn mức.
+QuotaUserDep = Annotated[User, Depends(get_user_within_quota)]

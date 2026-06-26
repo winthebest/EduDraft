@@ -7,7 +7,11 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from src.api.routes import router
 from src.config import get_settings
-from src.observability import install_request_id_log_factory, new_request_id
+from src.observability import (
+    install_request_id_log_factory,
+    new_request_id,
+    set_path_attribution,
+)
 from src.storage.database import init_db
 
 # Thư viện ngoài log rất ồn -> ghim mức tối thiểu để log của app không bị chìm.
@@ -88,6 +92,7 @@ class ObservabilityMiddleware:
 
         rid = new_request_id()
         method, path = scope.get("method", "?"), scope.get("path", "?")
+        set_path_attribution(path)  # gắn project_id + operation cho usage telemetry
         start = time.perf_counter()
         status = {"code": 500}
 
