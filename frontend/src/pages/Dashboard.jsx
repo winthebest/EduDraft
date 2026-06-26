@@ -3,9 +3,9 @@ import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api.js";
 
 const STATUS = {
-  draft: { label: "DRAFT", cls: "draft", tone: "blue" },
-  reviewed: { label: "APPROVED", cls: "approved", tone: "green" },
-  exported: { label: "EXPORTED", cls: "exported", tone: "purple" },
+  draft: { label: "BẢN NHÁP", cls: "draft", tone: "blue" },
+  reviewed: { label: "ĐÃ DUYỆT", cls: "approved", tone: "green" },
+  exported: { label: "ĐÃ XUẤT", cls: "exported", tone: "purple" },
 };
 
 const PAGE_SIZE = 8;
@@ -91,7 +91,7 @@ export default function Dashboard() {
   async function handleDelete(e, p) {
     e.preventDefault();
     e.stopPropagation();
-    if (!window.confirm(`Delete "${p.title}"? This cannot be undone.`)) return;
+    if (!window.confirm(`Xóa "${p.title}"? Hành động này không thể hoàn tác.`)) return;
     try {
       await api.deleteProject(p.id);
       setProjects((prev) => prev.filter((x) => x.id !== p.id));
@@ -106,12 +106,11 @@ export default function Dashboard() {
     <div>
       <div className="dash-hero">
         <div className="dash-welcome">
-          <h1>Welcome back! 👋</h1>
-          <p>Here's what's happening with your projects today.</p>
+          <h1>Chào mừng trở lại! 👋</h1>
+          <p>Đây là tình hình các giáo án của bạn hôm nay.</p>
         </div>
         <button className="dash-create-btn" onClick={() => navigate("/projects/new")}>
-          <PlusIcon /> Create New Project
-          
+          <PlusIcon /> Tạo giáo án mới
         </button>
       </div>
 
@@ -122,45 +121,45 @@ export default function Dashboard() {
       )}
 
       <div className="stat-grid">
-        <StatCard tone="blue" icon={<CardGlyph />} label="Total Projects" value={stats.total} hint="Across all statuses" />
-        <StatCard tone="blue" icon={<CardGlyph />} label="Drafts" value={stats.draft} hint="Projects in progress" hintCls="link-blue" />
+        <StatCard tone="blue" icon={<CardGlyph />} label="Tổng giáo án" value={stats.total} hint="Tất cả trạng thái" />
+        <StatCard tone="blue" icon={<CardGlyph />} label="Bản nháp" value={stats.draft} hint="Đang thực hiện" hintCls="link-blue" />
         <StatCard
           tone="green"
           icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" /></svg>}
-          label="Approved"
+          label="Đã duyệt"
           value={stats.reviewed}
-          hint="Ready for use"
+          hint="Sẵn sàng sử dụng"
           hintCls="link-green"
         />
         <StatCard
           tone="purple"
           icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4 9h16" /><path d="M9 14h6" /></svg>}
-          label="Exported"
+          label="Đã xuất"
           value={stats.exported}
-          hint="Completed projects"
+          hint="Giáo án hoàn thành"
         />
       </div>
 
       <div className="dash-section-head">
-        <h2>Recent Projects</h2>
+        <h2>Giáo án gần đây</h2>
         <div className="dash-tools">
           <label className="dash-search">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
             <input
               type="search"
-              placeholder="Search projects..."
+              placeholder="Tìm giáo án..."
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              aria-label="Search projects"
+              aria-label="Tìm giáo án"
             />
           </label>
           <div className="dash-filter">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 3H2l8 9.5V20l4-2v-5.5L22 3Z" /></svg>
-            <select value={statusF} onChange={(e) => setStatusF(e.target.value)} aria-label="Filter by status">
-              <option value="all">All statuses</option>
-              <option value="draft">Draft</option>
-              <option value="reviewed">Approved</option>
-              <option value="exported">Exported</option>
+            <select value={statusF} onChange={(e) => setStatusF(e.target.value)} aria-label="Lọc theo trạng thái">
+              <option value="all">Tất cả trạng thái</option>
+              <option value="draft">Bản nháp</option>
+              <option value="reviewed">Đã duyệt</option>
+              <option value="exported">Đã xuất</option>
             </select>
           </div>
         </div>
@@ -176,16 +175,16 @@ export default function Dashboard() {
 
       {!loading && !hasProjects && !error && (
         <div className="dash-empty">
-          <p>No projects yet. Create your first lesson.</p>
+          <p>Chưa có giáo án nào. Hãy tạo giáo án đầu tiên của bạn.</p>
           <button className="dash-create-btn" onClick={() => navigate("/projects/new")}>
-            <PlusIcon /> Create New Project
+            <PlusIcon /> Tạo giáo án mới
           </button>
         </div>
       )}
 
       {!loading && hasProjects && filtered.length === 0 && (
         <div className="dash-empty">
-          <p>No projects match your filters.</p>
+          <p>Không có giáo án nào khớp với bộ lọc.</p>
         </div>
       )}
 
@@ -199,8 +198,8 @@ export default function Dashboard() {
                   type="button"
                   className="proj-menu"
                   onClick={(e) => handleDelete(e, p)}
-                  aria-label={`Delete ${p.title}`}
-                  title="Delete project"
+                  aria-label={`Xóa ${p.title}`}
+                  title="Xóa giáo án"
                 >
                   <DotsIcon />
                 </button>
@@ -211,14 +210,14 @@ export default function Dashboard() {
                   <div>
                     <h3 className="proj-title">{p.title}</h3>
                     <div className="proj-meta">
-                      {p.unit_topic || "Chemistry"} &nbsp;•&nbsp; Grade {p.grade_level}
+                      {p.unit_topic || "Hóa học"} &nbsp;•&nbsp; Lớp {p.grade_level}
                     </div>
                   </div>
                 </div>
                 <span className={`proj-badge ${st.cls}`}>{st.label}</span>
                 <div className="proj-footer">
                   <span className="proj-clock">
-                    <ClockIcon /> Updated {new Date(p.updated_at).toLocaleDateString("en-GB")}
+                    <ClockIcon /> Cập nhật {new Date(p.updated_at).toLocaleDateString("vi-VN")}
                   </span>
                   <span className="proj-mini-avatar" aria-hidden="true" />
                 </div>
@@ -229,14 +228,14 @@ export default function Dashboard() {
       )}
 
       {!loading && totalPages > 1 && (
-        <nav className="dash-pagination" aria-label="Pagination">
+        <nav className="dash-pagination" aria-label="Phân trang">
           <button
             type="button"
             className="page-btn muted"
             onClick={() => setPage((pg) => Math.max(1, pg - 1))}
             disabled={currentPage === 1}
           >
-            ‹ Previous
+            ‹ Trước
           </button>
           {Array.from({ length: totalPages }, (_, i) => i + 1).map((pg) => (
             <button
@@ -255,7 +254,7 @@ export default function Dashboard() {
             onClick={() => setPage((pg) => Math.min(totalPages, pg + 1))}
             disabled={currentPage === totalPages}
           >
-            Next ›
+            Sau ›
           </button>
         </nav>
       )}

@@ -3,9 +3,9 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth.jsx";
 
 function pageTitle(path) {
-  if (path === "/") return "Dashboard";
-  if (path === "/projects/new") return "New Project";
-  if (path.startsWith("/projects/")) return "Lesson Editor";
+  if (path === "/") return "Trang chủ";
+  if (path === "/projects/new") return "Tạo giáo án mới";
+  if (path.startsWith("/projects/")) return "Soạn giáo án";
   return "EduDraft AI";
 }
 
@@ -21,8 +21,8 @@ const ic = {
 
 // label, icon, route (real) or null (static decoration)
 const NAV_ITEMS = [
-  { label: "Dashboard", icon: ic.dashboard, to: "/" },
-  { label: "Projects", icon: ic.projects, to: null },
+  { label: "Trang chủ", icon: ic.dashboard, to: "/" },
+  { label: "Giáo án", icon: ic.projects, to: null },
 ];
 
 export default function Shell({ children }) {
@@ -93,7 +93,7 @@ export default function Shell({ children }) {
 
         <button type="button" className="sb-link sb-logout" onClick={handleLogout}>
           {ic.logout}
-          <span>Log out</span>
+          <span>Đăng xuất</span>
         </button>
       </aside>
 
