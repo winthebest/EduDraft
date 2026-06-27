@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api.js";
 import { useAuth, isAnyAdmin } from "../auth.jsx";
 import { useGeneration } from "../generation.jsx";
+import Toast from "./Toast.jsx";
 import ScrollTopButton from "./ScrollTopButton.jsx";
 
 const ic = {
@@ -104,6 +105,7 @@ export default function Shell({ children }) {
     localStorage.setItem("sb_collapsed", collapsed ? "1" : "0");
   }, [collapsed]);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [toast, setToast] = useState("");
   const accountRef = useRef(null);
 
   // Thông báo (phản hồi của admin) cho chuông.
@@ -252,7 +254,11 @@ export default function Shell({ children }) {
 
         <div className="sb-foot">
           {!isAdmin && (
-            <Link to="/settings?tab=subscription" className="sb-upgrade">
+            <button
+              type="button"
+              className="sb-upgrade"
+              onClick={() => setToast("Tính năng đang phát triển")}
+            >
               <div className="sb-upgrade-title">
                 <span className="sb-upgrade-ic">{ic.crown}</span>
                 <span>
@@ -260,7 +266,7 @@ export default function Shell({ children }) {
                   <small>Dùng không giới hạn</small>
                 </span>
               </div>
-            </Link>
+            </button>
           )}
 
           {/* Gửi hỗ trợ/góp ý là kênh của người dùng; admin đọc ở /admin/messages. */}
@@ -453,6 +459,7 @@ export default function Shell({ children }) {
       </main>
 
       <ScrollTopButton />
+      <Toast message={toast} onClose={() => setToast("")} />
     </div>
   );
 }

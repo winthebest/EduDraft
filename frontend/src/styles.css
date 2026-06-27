@@ -1167,7 +1167,7 @@ textarea.json-bad { border-color: var(--fail); box-shadow: 0 0 0 2px var(--fail-
 .sb-foot { margin-top: auto; display: flex; flex-direction: column; gap: 4px; padding-top: 8px; }
 
 /* Hộp "Nâng cấp Pro" — banner coral đặc (theo mẫu Eduaide) */
-.sb-upgrade { display: block; text-decoration: none; background: linear-gradient(150deg, #f2774f, var(--primary)); border-radius: 14px; padding: 13px 14px; margin-bottom: 6px; box-shadow: 0 8px 18px rgba(236, 98, 68, 0.28); cursor: pointer; transition: transform var(--t), box-shadow var(--t); }
+.sb-upgrade { display: block; width: 100%; text-align: left; border: 0; font: inherit; background: linear-gradient(150deg, #f2774f, var(--primary)); border-radius: 14px; padding: 13px 14px; margin-bottom: 6px; box-shadow: 0 8px 18px rgba(236, 98, 68, 0.28); cursor: pointer; transition: transform var(--t), box-shadow var(--t); }
 .sb-upgrade:hover { transform: translateY(-1px); box-shadow: 0 12px 24px rgba(236, 98, 68, 0.34); }
 .sb-upgrade-title { display: flex; align-items: center; gap: 12px; color: #fff; font-size: 14.5px; font-weight: 800; line-height: 1.15; }
 .sb-upgrade-title > span { display: flex; flex-direction: column; }
@@ -1406,11 +1406,17 @@ textarea.json-bad { border-color: var(--fail); box-shadow: 0 0 0 2px var(--fail-
 .dash-tools { display: flex; align-items: center; gap: 14px; }
 .dash-search { width: 286px; max-width: 100%; height: 45px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 12px; display: flex; align-items: center; gap: 12px; color: var(--muted); padding: 0 15px; }
 .dash-search svg { width: 21px; height: 21px; flex: none; }
-.dash-search input { width: 100%; border: 0; outline: none; font: inherit; color: var(--ink); background: transparent; }
+.dash-search:focus-within { border-color: var(--primary); box-shadow: var(--ring); }
+.dash-search input { width: 100%; border: 0; outline: none; font: inherit; color: var(--ink); background: transparent; -webkit-appearance: none; appearance: none; }
+.dash-search input:focus { background: transparent; border: 0; box-shadow: none; }
+.dash-search input::-webkit-search-decoration,
+.dash-search input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
 .dash-search input::placeholder { color: var(--muted); }
 .dash-filter { height: 45px; border: 1px solid var(--line-strong); background: var(--surface); border-radius: 12px; display: inline-flex; align-items: center; gap: 9px; padding: 0 14px; color: var(--ink); font-weight: 600; }
 .dash-filter svg { width: 19px; height: 19px; flex: none; }
+.dash-filter:focus-within { border-color: var(--primary); box-shadow: var(--ring); }
 .dash-filter select { border: 0; outline: none; background: transparent; font: inherit; font-weight: 600; color: #111827; cursor: pointer; }
+.dash-filter select:focus { background: transparent; border: 0; box-shadow: none; }
 
 .proj-grid { display: grid; grid-template-columns: repeat(4, minmax(220px, 1fr)); gap: 20px 19px; }
 .proj-card { min-height: 184px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--d-soft-shadow); padding: 24px 20px 19px; position: relative; display: flex; flex-direction: column; overflow: hidden; text-decoration: none; transition: transform var(--t), box-shadow var(--t), border-color var(--t); }
