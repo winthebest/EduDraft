@@ -60,7 +60,7 @@ def _llm_json(
         return on_error_fn(), True
 
 _SYSTEM = (
-    "Bạn là trợ lý soạn giáo án cho giáo viên Hóa học THCS (lớp 8-9) tại Việt Nam. "
+    "Bạn là trợ lý soạn giáo án cho giáo viên Hóa học THPT (lớp 10-12) tại Việt Nam. "
     "Luôn trả về DUY NHẤT một object JSON hợp lệ, không kèm giải thích ngoài JSON. "
     "Viết tiếng Việt. Công thức và phương trình hóa học PHẢI dùng chỉ số dưới Unicode "
     "(ví dụ H₂SO₄, Fe₃O₄, CuSO₄), mũi tên phản ứng dùng ký tự →. "

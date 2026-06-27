@@ -11,13 +11,14 @@ function handleUnauthorized() {
   }
 }
 
-async function request(path, { method = "GET", body, auth = true } = {}) {
+async function request(path, { method = "GET", body, auth = true, signal } = {}) {
   const headers = body !== undefined ? { "Content-Type": "application/json" } : {};
   const res = await fetch(`${BASE}${path}`, {
     method,
     headers,
     credentials: "include",
     body: body !== undefined ? JSON.stringify(body) : undefined,
+    signal,
   });
   if (!res.ok) {
     // 401 trên request đã đăng nhập -> phiên hỏng, dọn dẹp + chuyển về login.
@@ -153,19 +154,19 @@ export const api = {
     return res.json();
   },
 
-  generate: (id) => request(`/api/v1/projects/${id}/generate`, { method: "POST" }),
+  generate: (id, signal) => request(`/api/v1/projects/${id}/generate`, { method: "POST", signal }),
   // Flow Bước 2: sinh CHỈ khung giáo án (mục tiêu + thiết bị dự kiến + tiến trình).
-  generateSkeleton: (id) =>
-    request(`/api/v1/projects/${id}/generate-skeleton`, { method: "POST" }),
+  generateSkeleton: (id, signal) =>
+    request(`/api/v1/projects/${id}/generate-skeleton`, { method: "POST", signal }),
   // Flow Bước 3: AI đề xuất loại học liệu theo từng hoạt động (chưa sinh nội dung).
-  proposeMaterials: (id) =>
-    request(`/api/v1/projects/${id}/propose-materials`, { method: "POST" }),
+  proposeMaterials: (id, signal) =>
+    request(`/api/v1/projects/${id}/propose-materials`, { method: "POST", signal }),
   // Flow Bước 4: lưu lựa chọn học liệu của GV (kèm stage tùy chọn để tiến bước).
   updateSelections: (id, payload) =>
     request(`/api/v1/projects/${id}/selections`, { method: "PUT", body: payload }),
   // Flow Bước 6: sinh nội dung các học liệu đã chọn (bản HS + bản GV).
-  generateMaterials: (id) =>
-    request(`/api/v1/projects/${id}/generate-materials`, { method: "POST" }),
+  generateMaterials: (id, signal) =>
+    request(`/api/v1/projects/${id}/generate-materials`, { method: "POST", signal }),
   // Flow Bước 7: duyệt / bỏ duyệt 1 học liệu.
   approveMaterial: (id, materialId, approved) =>
     request(`/api/v1/projects/${id}/materials/${materialId}/approve`, {
@@ -179,7 +180,7 @@ export const api = {
       body: views,
     }),
   // Flow Bước 8: đồng bộ học liệu đã duyệt vào giáo án (mục II + III + phụ lục).
-  syncGiaoAn: (id) => request(`/api/v1/projects/${id}/sync`, { method: "POST" }),
+  syncGiaoAn: (id, signal) => request(`/api/v1/projects/${id}/sync`, { method: "POST", signal }),
   // Bước Kiểm tra: chấm chất lượng (rule checks chặn + LLM judge tư vấn).
   evaluate: (id) => request(`/api/v1/projects/${id}/evaluate`, { method: "POST" }),
   // FR-10: sinh lại đúng 1 cột của draft, giữ nguyên các cột khác.

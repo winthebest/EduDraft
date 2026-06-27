@@ -13,7 +13,8 @@ import InfoChip from "../components/InfoChip.jsx";
 import StepGuide from "../components/StepGuide.jsx";
 import StepWaiting from "../components/StepWaiting.jsx";
 import Toast from "../components/Toast.jsx";
-import { hasSeenTour, hasTour, isSkipAll, runTour } from "../onboarding.js";
+import { useGeneration } from "../generation.jsx";
+import { hasSeenTour, hasTour, isSkipAll, runTour, stopTour } from "../onboarding.js";
 
 const linesToArr = (s) => s.split("\n").map((x) => x.trim()).filter(Boolean);
 const arrToLines = (a) => (Array.isArray(a) ? a.join("\n") : "");
@@ -95,6 +96,64 @@ export default function Editor() {
   // Hoạt động đang sinh phân cấp 3 mức (-1 = không có).
   const [phanCapBusy, setPhanCapBusy] = useState(-1);
 
+  // Nút × trên box đợi: abort fetch của bước đang chạy -> action vào catch -> mở khoá UI.
+  const abortRef = useRef(null);
+  const freshSignal = () => {
+    abortRef.current = new AbortController();
+    return abortRef.current.signal;
+  };
+  const cancelWait = () => abortRef.current?.abort();
+  // Lỗi từ action: AbortError (do user huỷ) -> báo nhẹ, không hiện banner đỏ.
+  const showErr = (e) => {
+    if (e?.name === "AbortError") setMsg("Đã huỷ thao tác.");
+    else setError(e?.message || String(e));
+  };
+
+  // Thu gọn bảng bên phải (Kiểm tra chất lượng / Hoàn tất / Xuất) để giáo án rộng hơn. Nhớ qua localStorage.
+  const [sideOpen, setSideOpen] = useState(() => localStorage.getItem("editor_side_open") !== "0");
+  useEffect(() => {
+    localStorage.setItem("editor_side_open", sideOpen ? "1" : "0");
+  }, [sideOpen]);
+
+  // Bố cục B: A4 ở CỘT GIỮA (màn Đồng bộ) tự scale lấp đầy bề rộng cột (thay zoom cố định).
+  const syncRoRef = useRef(null);
+  const [syncZoom, setSyncZoom] = useState(0.62);
+  const syncPageRef = useCallback((el) => {
+    if (syncRoRef.current) {
+      syncRoRef.current.disconnect();
+      syncRoRef.current = null;
+    }
+    if (!el) return;
+    const PAGE_PX = 793.7; // 21cm @ 96dpi
+    const recompute = () => {
+      const w = el.clientWidth - 28; // trừ padding nền "mặt bàn"
+      if (w > 0) setSyncZoom(Math.max(0.4, Math.min(1, w / PAGE_PX)));
+    };
+    recompute();
+    const ro = new ResizeObserver(recompute);
+    ro.observe(el);
+    syncRoRef.current = ro;
+  }, []);
+
+  // Gợi ý khi vào bước Khung: trỏ tới nút "Hướng dẫn". Hiện cho tới khi bấm tắt (nhớ localStorage).
+  const [showGuideHint, setShowGuideHint] = useState(false);
+  useEffect(() => {
+    const seen = localStorage.getItem("guide_hint_skeleton") === "1";
+    setShowGuideHint(stage === "skeleton" && hasTour("skeleton") && !seen);
+  }, [stage]);
+  const dismissGuideHint = () => {
+    setShowGuideHint(false);
+    localStorage.setItem("guide_hint_skeleton", "1");
+  };
+
+  // Trạng thái sinh bài TOÀN CỤC (sống qua điều hướng) — xem generation.jsx.
+  const { gen, startGen, endGen, cancelGen, notifyDone } = useGeneration();
+  const genActive = gen?.projectId === String(id);
+  const startedHereRef = useRef(false); // instance này có TỰ bắt đầu lần sinh hiện tại không
+  // Overlay "đang đợi" có đang che màn không (bước cục bộ HOẶC quay lại bài đang sinh).
+  // Khi che thì hoãn coach-mark (kẻo nó mở sau lớp phủ rồi bị nuốt -> "mất hướng dẫn").
+  const showWaitOverlay = Boolean(waitLabel || (genActive && !startedHereRef.current));
+
   const syncJsonText = useCallback((d) => {
     const next = {};
     JSON_FIELDS.forEach((k) => (next[k] = JSON.stringify(d[k] ?? [], null, 2)));
@@ -108,14 +167,36 @@ export default function Editor() {
     setReached((r) => (stageIdx(s) > stageIdx(r) ? s : r));
   }, []);
 
+  // Nạp lại draft từ backend (sau khi 1 lần sinh hoàn tất ở instance KHÁC — vd ta rời
+  // trang lúc đang sinh rồi quay lại). Backend đã lưu kết quả; ta chỉ cần kéo về.
+  const reloadDraft = useCallback(async () => {
+    try {
+      const d = await api.getDraft(id);
+      setDraft(d.draft);
+      setChecklist(d.checklist);
+      setSources(d.source_chunks);
+      setStage(normStage(d.stage));
+      setReached(normStage(d.stage));
+      setProposals(d.draft.material_proposals || {});
+      setSelections(d.draft.selections || {});
+      setMaterials(d.draft.generated_materials || []);
+      setEvaluation(d.draft.evaluation || null);
+      syncJsonText(d.draft);
+    } catch {
+      /* chưa có draft / lỗi mạng -> giữ nguyên màn hiện tại */
+    }
+  }, [id, syncJsonText]);
+
   const generate = useCallback(async () => {
     if (generateInFlight.current) return;
     generateInFlight.current = true;
     setBusy("generate");
+    startedHereRef.current = true;
+    startGen(id, "Đang sinh giáo án…", cancelWait);
     setError("");
     setMsg("");
     try {
-      const res = await api.generate(id);
+      const res = await api.generate(id, freshSignal());
       setDraft(res.draft);
       setChecklist(res.checklist);
       setSources(res.source_chunks);
@@ -124,10 +205,12 @@ export default function Editor() {
       advanceStage("synced"); // one-shot sinh đủ -> nhảy thẳng synced
       syncJsonText(res.draft);
       setMsg(`Đã sinh nháp trong ${res.elapsed_seconds}s.`);
+      notifyDone(id, "Đã sinh xong giáo án");
     } catch (e) {
-      setError(e.message);
+      showErr(e);
     } finally {
       generateInFlight.current = false;
+      endGen(id);
       setBusy("");
     }
   }, [id, syncJsonText, advanceStage]);
@@ -137,10 +220,12 @@ export default function Editor() {
     if (generateInFlight.current) return;
     generateInFlight.current = true;
     setBusy("skeleton");
+    startedHereRef.current = true;
+    startGen(id, "Đang tạo khung giáo án…", cancelWait);
     setError("");
     setMsg("");
     try {
-      const res = await api.generateSkeleton(id);
+      const res = await api.generateSkeleton(id, freshSignal());
       setDraft(res.draft);
       advanceStage(res.stage);
       setUsedMock(res.used_mock);
@@ -150,10 +235,12 @@ export default function Editor() {
           ? `Đã tạo khung giáo án (mock fallback — chưa có API key thật) trong ${res.elapsed_seconds}s.`
           : `Đã tạo khung giáo án trong ${res.elapsed_seconds}s. Rà soát rồi bấm “Duyệt khung”.`,
       );
+      notifyDone(id, "Đã tạo xong khung giáo án");
     } catch (e) {
-      setError(e.message);
+      showErr(e);
     } finally {
       generateInFlight.current = false;
+      endGen(id);
       setBusy("");
     }
   }, [id, syncJsonText, advanceStage]);
@@ -172,6 +259,8 @@ export default function Editor() {
   async function duyetKhung() {
     if (blockReadOnly()) return;
     setBusy("duyet");
+    startedHereRef.current = true;
+    startGen(id, "Đang đề xuất học liệu…", cancelWait);
     setError("");
     setMsg("");
     try {
@@ -180,7 +269,7 @@ export default function Editor() {
         recompute_checklist: false,
         stage: "proposed",
       });
-      const res = await api.proposeMaterials(id);
+      const res = await api.proposeMaterials(id, freshSignal());
       setProposals(res.proposals || {});
       advanceStage(res.stage);
       setUsedMock(res.used_mock);
@@ -189,9 +278,11 @@ export default function Editor() {
           ? "Đã duyệt khung & đề xuất học liệu (mock fallback — chưa có API key thật). Chọn rồi bấm “Sinh học liệu”."
           : "Đã duyệt khung. AI đã đề xuất học liệu cho từng hoạt động — chọn rồi bấm “Sinh học liệu”.",
       );
+      notifyDone(id, "Đã đề xuất xong học liệu");
     } catch (e) {
-      setError(e.message);
+      showErr(e);
     } finally {
+      endGen(id);
       setBusy("");
     }
   }
@@ -200,10 +291,12 @@ export default function Editor() {
   async function propose() {
     if (blockReadOnly()) return;
     setBusy("propose");
+    startedHereRef.current = true;
+    startGen(id, "Đang đề xuất học liệu…", cancelWait);
     setError("");
     setMsg("");
     try {
-      const res = await api.proposeMaterials(id);
+      const res = await api.proposeMaterials(id, freshSignal());
       setProposals(res.proposals || {});
       advanceStage(res.stage);
       setUsedMock(res.used_mock);
@@ -212,9 +305,11 @@ export default function Editor() {
           ? "Đã đề xuất học liệu (mock fallback — chưa có API key thật). Chọn rồi bấm “Tiếp tục”."
           : "Đã đề xuất học liệu cho từng hoạt động. Chọn rồi bấm “Tiếp tục”.",
       );
+      notifyDone(id, "Đã đề xuất xong học liệu");
     } catch (e) {
-      setError(e.message);
+      showErr(e);
     } finally {
+      endGen(id);
       setBusy("");
     }
   }
@@ -234,11 +329,13 @@ export default function Editor() {
   async function generateFromProposals() {
     if (blockReadOnly()) return;
     setBusy("genmat");
+    startedHereRef.current = true;
+    startGen(id, "Đang sinh học liệu…", cancelWait);
     setError("");
     setMsg("");
     try {
       await api.updateSelections(id, { selections, stage: "configured" });
-      const res = await api.generateMaterials(id);
+      const res = await api.generateMaterials(id, freshSignal());
       setMaterials(res.materials || []);
       advanceStage(res.stage);
       setUsedMock(res.used_mock);
@@ -247,9 +344,11 @@ export default function Editor() {
           ? `Đã sinh ${res.materials.length} học liệu (mock fallback — chưa có API key thật).`
           : `Đã sinh ${res.materials.length} học liệu. Xem trước và duyệt.`,
       );
+      notifyDone(id, "Đã sinh xong học liệu");
     } catch (e) {
-      setError(e.message);
+      showErr(e);
     } finally {
+      endGen(id);
       setBusy("");
     }
   }
@@ -272,7 +371,7 @@ export default function Editor() {
       const res = await api.approveMaterial(id, materialId, approved);
       setMaterials((ms) => ms.map((m) => (m.id === materialId ? res.material : m)));
     } catch (e) {
-      setError(e.message);
+      showErr(e);
     }
   }
 
@@ -288,7 +387,7 @@ export default function Editor() {
       setMsg("Đã lưu chỉnh sửa học liệu. Hãy duyệt lại.");
       return true;
     } catch (e) {
-      setError(e.message);
+      showErr(e);
       return false;
     } finally {
       setBusy("");
@@ -299,17 +398,21 @@ export default function Editor() {
   async function syncGiaoAn() {
     if (blockReadOnly()) return;
     setBusy("sync");
+    startedHereRef.current = true;
+    startGen(id, "Đang đồng bộ học liệu vào giáo án…", cancelWait);
     setError("");
     setMsg("");
     try {
-      const res = await api.syncGiaoAn(id);
+      const res = await api.syncGiaoAn(id, freshSignal());
       setDraft(res.draft);
       advanceStage(res.stage);
       syncJsonText(res.draft);
       setMsg("Đã đồng bộ học liệu vào giáo án (mục II, mục III và phụ lục).");
+      notifyDone(id, "Đã đồng bộ xong giáo án");
     } catch (e) {
-      setError(e.message);
+      showErr(e);
     } finally {
+      endGen(id);
       setBusy("");
     }
   }
@@ -350,17 +453,28 @@ export default function Editor() {
           }
         }
       } catch (e) {
-        setError(e.message);
+        showErr(e);
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
+  // Instance QUAY LẠI bài đang sinh: lần sinh được khởi tạo ở instance đã đóng nên kết quả
+  // không vào state ở đây. Khi gen toàn cục cho bài này kết thúc (genActive true -> false) mà
+  // KHÔNG phải do instance này tự chạy, nạp lại draft để thấy nội dung mới.
+  const prevGenActiveRef = useRef(false);
+  useEffect(() => {
+    if (prevGenActiveRef.current && !genActive && !startedHereRef.current) {
+      reloadDraft();
+    }
+    prevGenActiveRef.current = genActive;
+  }, [genActive, reloadDraft]);
+
   // Hướng dẫn BẬT MẶC ĐỊNH: mỗi lần vào một bước, coach-mark tự mở để nhắc cần làm gì
   // (chỉ 1 lần/bước, đã xem thì thôi). Người dùng có thể tắt hẳn bằng "Bỏ hướng dẫn"
   // trong popover -> khi đó isSkipAll()=true và không tự mở nữa; vẫn xem lại qua nút "Hướng dẫn".
   useEffect(() => {
-    if (!draft || busy === "generate" || previewOpen) return undefined;
+    if (!draft || busy === "generate" || previewOpen || showWaitOverlay) return undefined;
     if (isSkipAll()) return undefined;
     // Giáo án chỉ xem (được chia sẻ) -> không chạy hướng dẫn thao tác chỉnh sửa.
     if (project && (project.access || "owner") !== "owner") return undefined;
@@ -373,7 +487,11 @@ export default function Editor() {
       if (isSkipAll() || hasSeenTour(stage) || tries >= 12) clearInterval(iv);
     }, 400);
     return () => clearInterval(iv);
-  }, [stage, draft, busy, previewOpen]);
+  }, [stage, draft, busy, previewOpen, showWaitOverlay]);
+
+  // Rời Editor (đổi trang / unmount) -> dọn coach-mark đang mở để driver không kẹt trong
+  // <body> và tourActive không treo true (kẻo lần sau hướng dẫn bị chặn). Chạy 1 lần.
+  useEffect(() => () => stopTour(), []);
 
   // Màn Đồng bộ (Flow, stage >= synced) đã hiện full giáo án ở cột chính -> tự tắt panel
   // preview cho khỏi trùng. Đặt cùng cụm hook trên (trước mọi early-return) để hook order
@@ -443,7 +561,7 @@ export default function Editor() {
     try {
       curDraft = buildDraftPayload();
     } catch (e) {
-      setError(e.message);
+      showErr(e);
       return;
     }
     setRegenBusy(fieldKey);
@@ -463,7 +581,7 @@ export default function Editor() {
           : `Đã sinh lại “${label}”.`,
       );
     } catch (e) {
-      setError(e.message);
+      showErr(e);
     } finally {
       setRegenBusy("");
     }
@@ -494,7 +612,7 @@ export default function Editor() {
           : "Đã sinh phiếu học tập.",
       );
     } catch (e) {
-      setError(e.message);
+      showErr(e);
     } finally {
       setPhieuBusy(-1);
     }
@@ -525,7 +643,7 @@ export default function Editor() {
           : "Đã sinh phân cấp bài tập 3 mức.",
       );
     } catch (e) {
-      setError(e.message);
+      showErr(e);
     } finally {
       setPhanCapBusy(-1);
     }
@@ -544,7 +662,7 @@ export default function Editor() {
       if (newStatus) setStatus(newStatus);
       setMsg("Đã lưu draft.");
     } catch (e) {
-      setError(e.message);
+      showErr(e);
     } finally {
       setBusy("");
     }
@@ -558,7 +676,7 @@ export default function Editor() {
       setStatus("exported");
       setMsg("Đã tải file DOCX.");
     } catch (e) {
-      setError(e.message);
+      showErr(e);
     } finally {
       setBusy("");
     }
@@ -575,7 +693,7 @@ export default function Editor() {
       const fails = res.checks.filter((c) => c.status === "fail").length;
       setMsg(res.ready ? "Đã kiểm tra: đạt yêu cầu cơ bản." : `Đã kiểm tra: còn ${fails} lỗi cần sửa.`);
     } catch (e) {
-      setError(e.message);
+      showErr(e);
     } finally {
       setBusy("");
     }
@@ -600,7 +718,7 @@ export default function Editor() {
       advanceStage("checked");
       setMsg("Đã hoàn tất giáo án. Giờ bạn có thể Xuất PDF hoặc Word.");
     } catch (e) {
-      setError(e.message);
+      showErr(e);
     } finally {
       setBusy("");
     }
@@ -655,7 +773,7 @@ export default function Editor() {
       advanceStage("exported");
       setMsg("Đã tải trọn bộ (ZIP).");
     } catch (e) {
-      setError(e.message);
+      showErr(e);
     } finally {
       setBusy("");
     }
@@ -834,14 +952,34 @@ export default function Editor() {
         tools={
           <>
             {draft && busy !== "generate" && hasTour(stage) && (
-              <button
-                type="button"
-                className="ed-btn ed-btn-ghost"
-                onClick={() => runTour(stage, { force: true })}
-                title="Xem lại hướng dẫn bước này"
-              >
-                <Icon name="bulb" /> Hướng dẫn
-              </button>
+              <div className="guide-hint-wrap">
+                <button
+                  type="button"
+                  className="ed-btn ed-btn-ghost"
+                  onClick={() => {
+                    dismissGuideHint();
+                    runTour(stage, { force: true });
+                  }}
+                  title="Xem lại hướng dẫn bước này"
+                >
+                  <Icon name="bulb" /> Hướng dẫn
+                </button>
+                {showGuideHint && (
+                  <div className="guide-hint" role="status">
+                    <span>
+                      Bạn có thể xem hướng dẫn ở các bước làm như thế nào bằng cách nhấn vào đây
+                    </span>
+                    <button
+                      type="button"
+                      className="guide-hint-close"
+                      onClick={dismissGuideHint}
+                      aria-label="Đóng gợi ý"
+                    >
+                      <Icon name="x" />
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
           </>
         }
@@ -1007,11 +1145,11 @@ export default function Editor() {
           onSync={syncGiaoAn}
         />
       ) : (
-        <div className="editor-layout">
+        <div className={`editor-layout${sideOpen ? "" : " side-collapsed"}`}>
           <div className="editor-main">
             {isFlowDraft ? (
-            <div className="sync-review">
-              <div className="gv-page">
+            <div className="sync-review" ref={syncPageRef}>
+              <div className="gv-page" style={{ zoom: syncZoom }}>
                 <GiaoAnDoc
                   project={project}
                   draft={previewDraftPayload()}
@@ -1093,11 +1231,13 @@ export default function Editor() {
             )}
           </div>
 
+          {sideOpen ? (
           <aside className="editor-side editor-side-follow">
             <QualityPanel
               evaluation={evaluation}
               onRun={runEvaluate}
               running={busy === "evaluate"}
+              onCollapse={() => setSideOpen(false)}
             />
 
             {/* Bước Kiểm tra: nút chính Hoàn tất + phụ Lưu bản nháp. Hoàn tất mới mở khoá xuất file. */}
@@ -1138,6 +1278,17 @@ export default function Editor() {
             />
 
           </aside>
+          ) : (
+            <button
+              type="button"
+              className="editor-side-rail"
+              onClick={() => setSideOpen(true)}
+              title="Mở bảng kiểm tra chất lượng"
+              aria-label="Mở bảng kiểm tra chất lượng"
+            >
+              <svg className="editor-side-rail-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 6l-6 6 6 6" /></svg>
+            </button>
+          )}
         </div>
       )}
         </div>
@@ -1172,7 +1323,15 @@ export default function Editor() {
         )}
 
       <Toast message={msg} onClose={() => setMsg("")} />
-      {waitLabel && <StepWaiting label={waitLabel} />}
+      {/* Overlay chờ: ưu tiên nhãn bước cục bộ (instance đang chạy). Nếu instance này KHÔNG
+          tự chạy nhưng gen toàn cục đang sinh cho đúng bài (ta vừa quay lại) -> vẫn hiện
+          để báo "đang đợi". Chỉ instance tự chạy mới có nút Huỷ (abort) thật. */}
+      {showWaitOverlay && busy !== "generate" && (
+        <StepWaiting
+          label={waitLabel || gen.label}
+          onCancel={startedHereRef.current ? cancelWait : cancelGen}
+        />
+      )}
     </div>
   );
 }

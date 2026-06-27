@@ -11,7 +11,7 @@ function fold(s) {
 }
 
 // Combobox chọn tên bài: gõ để lọc HOẶC mở danh sách bấm chọn; vẫn nhập tự do được.
-export default function LessonCombobox({ id, value, onChange, options, placeholder }) {
+export default function LessonCombobox({ id, value, onChange, options, placeholder, disabled }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1); // index đang highlight (bàn phím)
   const wrapRef = useRef(null);
@@ -74,6 +74,7 @@ export default function LessonCombobox({ id, value, onChange, options, placehold
           id={id}
           className="combo-input"
           value={value}
+          disabled={disabled}
           role="combobox"
           aria-expanded={open}
           aria-controls={listId}
@@ -98,6 +99,7 @@ export default function LessonCombobox({ id, value, onChange, options, placehold
           aria-label={open ? "Đóng danh sách" : "Mở danh sách bài"}
           title={isExact ? "Chọn bài khác" : "Mở danh sách bài"}
           tabIndex={-1}
+          disabled={disabled}
           onClick={() => {
             setOpen((o) => !o);
             // Mở để đổi bài -> cuộn/đánh dấu tới bài đang chọn.
@@ -109,7 +111,7 @@ export default function LessonCombobox({ id, value, onChange, options, placehold
         </button>
       </div>
 
-      {open && (
+      {open && !disabled && (
         <ul className="combo-pop" id={listId} role="listbox" ref={listRef}>
           {filtered.length === 0 ? (
             <li className="combo-empty">Không có bài khớp — bạn có thể gõ tên bài tự do.</li>

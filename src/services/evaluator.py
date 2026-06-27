@@ -328,7 +328,7 @@ _AXES = {
 }
 
 _JUDGE_SYSTEM = (
-    "Bạn là chuyên gia thẩm định giáo án Hóa học THCS Việt Nam theo Công văn 5512. "
+    "Bạn là chuyên gia thẩm định giáo án Hóa học THPT Việt Nam theo Công văn 5512. "
     "Chấm KHÁCH QUAN, nêu vấn đề cụ thể. Luôn trả về DUY NHẤT một object JSON hợp lệ, "
     "không kèm giải thích ngoài JSON. Viết tiếng Việt."
 )

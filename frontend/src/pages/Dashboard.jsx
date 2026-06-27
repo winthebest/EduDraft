@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api.js";
 import ShareDialog from "../components/ShareDialog.jsx";
+import ActionMenu from "../components/ActionMenu.jsx";
+import ConfirmDialog from "../components/ConfirmDialog.jsx";
 
 const ShareIcon = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" /></svg>
@@ -20,9 +22,6 @@ const PlusIcon = () => (
 );
 const ClockIcon = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></svg>
-);
-const DotsIcon = () => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="5" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="12" cy="19" r="1" /></svg>
 );
 const CardGlyph = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 2h9l5 5v15H6Z" /><path d="M14 2v6h6" /></svg>
@@ -51,6 +50,7 @@ export default function Dashboard() {
   const [page, setPage] = useState(1);
   const [shared, setShared] = useState([]);
   const [shareTarget, setShareTarget] = useState(null);
+  const [delTarget, setDelTarget] = useState(null); // bài đang chờ xác nhận xóa
 
   useEffect(() => {
     api
@@ -63,12 +63,6 @@ export default function Dashboard() {
       .then(setShared)
       .catch(() => setShared([]));
   }, []);
-
-  function openShare(e, p) {
-    e.preventDefault();
-    e.stopPropagation();
-    setShareTarget(p);
-  }
 
   const stats = useMemo(
     () => ({
@@ -105,15 +99,20 @@ export default function Dashboard() {
     [filtered, currentPage],
   );
 
-  async function handleDelete(e, p) {
-    e.preventDefault();
-    e.stopPropagation();
-    if (!window.confirm(`Xóa "${p.title}"? Thao tác này không thể hoàn tác.`)) return;
+  // Bấm "Xóa" -> mở hộp xác nhận (thay window.confirm để khớp giao diện app).
+  function doDelete(p) {
+    setDelTarget(p);
+  }
+  async function confirmDelete() {
+    const p = delTarget;
+    if (!p) return;
     try {
       await api.deleteProject(p.id);
       setProjects((prev) => prev.filter((x) => x.id !== p.id));
     } catch (err) {
       setError(err.message);
+    } finally {
+      setDelTarget(null);
     }
   }
 
@@ -212,25 +211,19 @@ export default function Dashboard() {
             const st = STATUS[p.status] || STATUS.draft;
             return (
               <Link to={`/projects/${p.id}`} key={p.id} className="proj-card">
-                <div className="proj-actions">
-                  <button
-                    type="button"
-                    className="proj-menu"
-                    onClick={(e) => openShare(e, p)}
-                    aria-label={`Chia sẻ ${p.title}`}
-                    title="Chia sẻ bài học"
-                  >
-                    <ShareIcon />
-                  </button>
-                  <button
-                    type="button"
-                    className="proj-menu"
-                    onClick={(e) => handleDelete(e, p)}
-                    aria-label={`Xóa ${p.title}`}
-                    title="Xóa bài học"
-                  >
-                    <DotsIcon />
-                  </button>
+                <div
+                  className="proj-actions"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }}
+                >
+                  <ActionMenu
+                    items={[
+                      { label: "Chia sẻ", onClick: () => setShareTarget(p) },
+                      { label: "Xoá", danger: true, onClick: () => doDelete(p) },
+                    ]}
+                  />
                 </div>
                 <div className="proj-main">
                   <div className={`proj-iconbox ${st.tone}`}>
@@ -324,6 +317,16 @@ Sau ›
       {shareTarget && (
         <ShareDialog project={shareTarget} onClose={() => setShareTarget(null)} />
       )}
+
+      <ConfirmDialog
+        open={!!delTarget}
+        title="Xóa bài học"
+        message={`Xóa "${delTarget?.title}"? Thao tác này không thể hoàn tác.`}
+        confirmLabel="Xóa bài học"
+        danger
+        onCancel={() => setDelTarget(null)}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

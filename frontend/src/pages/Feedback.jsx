@@ -76,10 +76,10 @@ export default function Feedback() {
           <input
             id="fb-email"
             type="email"
-            value={anon ? "" : email}
-            onChange={(e) => setEmail(e.target.value)}
-            disabled={anon}
-            placeholder="Email của bạn"
+            value={anon ? "" : user?.email || ""}
+            disabled
+            readOnly
+            placeholder={anon ? "Ẩn danh — không đính kèm email" : "Email của bạn"}
           />
         </div>
 

@@ -45,7 +45,7 @@ function AxisRow({ a }) {
   );
 }
 
-export default function QualityPanel({ evaluation, onRun, running }) {
+export default function QualityPanel({ evaluation, onRun, running, onCollapse }) {
   const checks = evaluation?.checks || [];
   const fails = checks.filter((c) => c.status === "fail");
   const warns = checks.filter((c) => c.status === "warn");
@@ -55,13 +55,35 @@ export default function QualityPanel({ evaluation, onRun, running }) {
 
   return (
     <section className="card quality-panel">
-      <h3>Kiểm tra chất lượng</h3>
-      <p className="muted small">
-        Chấm tự động cấu trúc CV 5512, học liệu và chuyên môn. <b>Lỗi đỏ</b> cần sửa trước khi
-        Hoàn tất; cảnh báo vàng chỉ để tham khảo.
-      </p>
+      <div className="ql-head">
+        {onCollapse && (
+          <button
+            type="button"
+            className="ql-collapse"
+            onClick={onCollapse}
+            title="Thu gọn bảng kiểm tra"
+            aria-label="Thu gọn bảng kiểm tra"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6" /></svg>
+          </button>
+        )}
+        <span className="ql-head-ic" aria-hidden="true">
+          <Icon name="shield" />
+        </span>
+        <div className="ql-head-text">
+          <h3>Kiểm tra chất lượng</h3>
+          <p className="ql-sub">
+            Chấm tự động cấu trúc CV 5512, học liệu &amp; chuyên môn. <b>Lỗi đỏ</b> cần sửa
+            trước khi Hoàn tất; cảnh báo vàng chỉ để tham khảo.
+          </p>
+        </div>
+      </div>
 
-      <button className="btn block" onClick={onRun} disabled={running}>
+      <button
+        className={`btn block ql-run${evaluation ? "" : " btn-primary"}`}
+        onClick={onRun}
+        disabled={running}
+      >
         {running ? <Icon name="clock" className="spin" /> : <Icon name="shield" />}
         {running ? "Đang chấm…" : evaluation ? "Kiểm tra lại" : "Kiểm tra chất lượng"}
       </button>

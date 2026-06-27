@@ -7,7 +7,6 @@ import Toast from "../components/Toast.jsx";
 
 export default function Support() {
   const { user } = useAuth();
-  const [email, setEmail] = useState(user?.email || "");
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -19,7 +18,7 @@ export default function Support() {
     setSending(true);
     setError("");
     try {
-      await api.submitSupport({ email: email.trim(), message: message.trim() });
+      await api.submitSupport({ email: (user?.email || "").trim(), message: message.trim() });
       setMessage("");
       setToast("Đã gửi yêu cầu hỗ trợ tới quản trị viên. Cảm ơn bạn!");
     } catch (err) {
@@ -82,8 +81,9 @@ export default function Support() {
             <input
               id="ct-email"
               type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              value={user?.email || ""}
+              disabled
+              readOnly
               placeholder="Email của bạn"
             />
           </div>

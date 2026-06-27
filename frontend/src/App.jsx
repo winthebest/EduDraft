@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 import Shell from "./components/Shell.jsx";
+import { GenerationProvider, GenerationPill } from "./generation.jsx";
 import { useAuth, isAnyAdmin } from "./auth.jsx";
 import Landing from "./pages/Landing.jsx";
 import Login from "./pages/Login.jsx";
@@ -30,6 +31,7 @@ function ProtectedLayout() {
   return (
     <Shell>
       <Outlet />
+      <GenerationPill />
     </Shell>
   );
 }
@@ -80,6 +82,7 @@ function AdminLayout() {
 
 export default function App() {
   return (
+    <GenerationProvider>
     <Routes>
       {/* Public — landing + auth (no app chrome). "/" shows landing cho khách,
           redirect vào khu làm việc nếu đã đăng nhập. */}
@@ -115,5 +118,6 @@ export default function App() {
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </GenerationProvider>
   );
 }

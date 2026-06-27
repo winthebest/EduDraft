@@ -12,6 +12,7 @@ from src.models.schemas import (
     ShareCreate,
     ShareRow,
 )
+from src.services import guardrails
 from src.services.retrieval import purge_project
 from src.storage import repositories
 
@@ -27,6 +28,7 @@ async def list_projects(db: DbDep, user: UserDep) -> list[ProjectOut]:
 async def create_project(payload: ProjectCreate, db: DbDep, user: UserDep) -> ProjectOut:
     data = payload.model_dump()
     data["classroom_context"] = payload.classroom_context.model_dump()
+    guardrails.enforce_project_text(data)  # chặn prompt-injection ở text giáo viên nhập
     project = repositories.create_project(db, user.id, data)
     return to_out(db, project)
 
@@ -66,6 +68,7 @@ async def update_project(
     data = payload.model_dump(exclude_unset=True)
     if "classroom_context" in data and data["classroom_context"] is not None:
         data["classroom_context"] = payload.classroom_context.model_dump()
+    guardrails.enforce_project_text(data)  # chặn prompt-injection ở text giáo viên nhập
     repositories.update_project(db, project, data)
     return to_out(db, project)
 
