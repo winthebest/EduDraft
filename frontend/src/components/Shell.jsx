@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth.jsx";
+import Toast from "./Toast.jsx";
 
 const ic = {
   dashboard: (
@@ -94,6 +95,7 @@ export default function Shell({ children }) {
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [toast, setToast] = useState("");
   const accountRef = useRef(null);
 
   const isAdmin = user?.role === "admin";
@@ -165,7 +167,11 @@ export default function Shell({ children }) {
 
         <div className="sb-foot">
           {!isAdmin && (
-            <div className="sb-upgrade">
+            <button
+              type="button"
+              className="sb-upgrade"
+              onClick={() => setToast("Tính năng đang phát triển")}
+            >
               <div className="sb-upgrade-title">
                 <span className="sb-upgrade-ic">{ic.crown}</span>
                 <span>
@@ -173,7 +179,7 @@ export default function Shell({ children }) {
                   <small>Dùng không giới hạn</small>
                 </span>
               </div>
-            </div>
+            </button>
           )}
 
           {/* Gửi hỗ trợ/góp ý là kênh của người dùng; admin đọc ở /admin/messages. */}
@@ -273,6 +279,8 @@ export default function Shell({ children }) {
           <span className="app-footer-sync"><span className="app-footer-dot" /> Đã đồng bộ</span>
         </footer>
       </main>
+
+      <Toast message={toast} onClose={() => setToast("")} />
     </div>
   );
 }
