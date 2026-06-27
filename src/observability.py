@@ -14,6 +14,7 @@ của request đó (qua LogRecord factory). Lần theo 1 request hỏng: ``grep 
 from __future__ import annotations
 
 import logging
+import re as _re
 import time
 import uuid
 from collections.abc import Iterator
@@ -40,8 +41,6 @@ def new_request_id() -> str:
     request_id_var.set(rid)
     return rid
 
-
-import re as _re
 
 _PROJECT_RE = _re.compile(r"/projects/(\d+)")
 

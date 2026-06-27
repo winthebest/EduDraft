@@ -263,16 +263,16 @@ def message_counts(db: Session) -> dict:
             stmt = stmt.where(cond)
         return db.scalar(stmt) or 0
 
-    M = SupportMessage
-    inbox = M.status != "archived"  # các tab hộp thư không tính tin đã vào Kho
+    msg = SupportMessage
+    inbox = msg.status != "archived"  # các tab hộp thư không tính tin đã vào Kho
     return {
         "all": c(inbox),
-        "support": c(inbox, M.kind == "support"),
-        "feedback": c(inbox, M.kind == "feedback"),
-        "unread": c(M.status == "new"),
-        "unread_support": c(M.kind == "support", M.status == "new"),
-        "unread_feedback": c(M.kind == "feedback", M.status == "new"),
-        "archived": c(M.status == "archived"),
+        "support": c(inbox, msg.kind == "support"),
+        "feedback": c(inbox, msg.kind == "feedback"),
+        "unread": c(msg.status == "new"),
+        "unread_support": c(msg.kind == "support", msg.status == "new"),
+        "unread_feedback": c(msg.kind == "feedback", msg.status == "new"),
+        "archived": c(msg.status == "archived"),
     }
 
 
@@ -384,8 +384,6 @@ def delete_share(db: Session, share) -> None:
 
 
 def delete_shares_for_project(db: Session, project_id: int) -> None:
-    from src.models.db_models import LessonShare
-
     for s in list_shares_for_project(db, project_id):
         db.delete(s)
     db.commit()
