@@ -284,7 +284,7 @@ async def reply_message(
 
 
 @router.delete("/messages/{message_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_message(message_id: int, db: DbDep, admin: AdminWriteDep) -> None:
+async def delete_message(message_id: int, db: DbDep, admin: AdminWriteDep) -> Response:
     """Xóa hẳn 1 tin Hỗ trợ/Góp ý."""
     msg = repositories.get_message(db, message_id)
     if msg is None:
@@ -292,6 +292,7 @@ async def delete_message(message_id: int, db: DbDep, admin: AdminWriteDep) -> No
             status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tin nhắn"
         )
     repositories.delete_message(db, msg)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/users/{user_id}", response_model=UserDetailOut)
