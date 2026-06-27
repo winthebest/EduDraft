@@ -1,4 +1,5 @@
 import Icon from "./Icon.jsx";
+import ProgressBar from "./ProgressBar.jsx";
 
 // Bảng KIỂM TRA CHẤT LƯỢNG ở bước Kiểm tra: rule checks (fail = chặn Hoàn tất, warn = nhắc)
 // + điểm mềm LLM (tư vấn). evaluation = null -> chưa chấm lần nào.
@@ -49,6 +50,7 @@ export default function QualityPanel({ evaluation, onRun, running }) {
   const fails = checks.filter((c) => c.status === "fail");
   const warns = checks.filter((c) => c.status === "warn");
   const passCount = checks.filter((c) => c.status === "pass").length;
+  const pct = checks.length ? Math.round((passCount / checks.length) * 100) : 0;
   const soft = evaluation?.soft;
 
   return (
@@ -74,6 +76,26 @@ export default function QualityPanel({ evaluation, onRun, running }) {
                 : `Chưa đạt — còn ${fails.length} lỗi cần sửa.`}
             </span>
           </div>
+
+          {checks.length > 0 && (
+            <div className="ql-checklist">
+              <div className="ql-checklist-head">
+                <span>Danh sách kiểm tra</span>
+                <b>
+                  {passCount}/{checks.length}
+                </b>
+              </div>
+              <ProgressBar value={pct} />
+              <ul className="ql-cl-list">
+                {checks.map((c) => (
+                  <li key={c.id} className={`ql-cl-item ql-cl-${c.status}`}>
+                    <Icon name={c.status === "pass" ? "checkCircle" : c.status === "fail" ? "x" : "bang"} />
+                    <span>{c.label}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {(fails.length > 0 || warns.length > 0) && (
             <ul className="ql-checks">

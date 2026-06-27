@@ -615,6 +615,17 @@ textarea { resize: vertical; min-height: 3rem; }
 .auth-footer a { color: rgba(255,255,255,0.9); }
 .auth-footer .sep { opacity: 0.4; }
 
+/* Box "Đăng ký thành công" — phủ toàn màn, đếm ngược rồi chuyển vào dashboard. */
+.auth-success-overlay { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 20px; background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(4px); animation: auth-fade 180ms ease; }
+.auth-success-box { width: 100%; max-width: 400px; background: #fff; border-radius: 20px; padding: 36px 30px 30px; text-align: center; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25); animation: auth-pop 220ms ease; }
+.auth-success-ic { width: 64px; height: 64px; margin: 0 auto 18px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(180deg, #34d399, #059669); box-shadow: 0 8px 20px rgba(5, 150, 105, 0.4); }
+.auth-success-title { margin: 0 0 8px; font-size: 1.4rem; font-weight: 800; color: var(--ink); }
+.auth-success-sub { margin: 0 0 18px; color: var(--muted); line-height: 1.55; }
+.auth-success-bar { height: 6px; border-radius: 999px; background: #e6e9f0; overflow: hidden; margin: 0 0 18px; }
+.auth-success-bar > span { display: block; height: 100%; background: linear-gradient(90deg, #34d399, #059669); border-radius: 999px; transition: width 1s linear; }
+@keyframes auth-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes auth-pop { from { opacity: 0; transform: translateY(10px) scale(0.96); } to { opacity: 1; transform: none; } }
+
 @media (max-width: 880px) {
   .auth-split { grid-template-columns: 1fr; }
   .auth-left { display: none; }
@@ -656,6 +667,23 @@ textarea { resize: vertical; min-height: 3rem; }
 .warn-banner.small { font-size: 0.82rem; }
 .warn-banner ul { margin: 0.2rem 0 0; padding-left: 1.1rem; }
 
+/* Banner "chế độ chỉ xem" cho tài khoản admin quyền-xem (admin_viewer) */
+.viewer-banner {
+  display: flex; align-items: center; gap: 0.6rem;
+  padding: 0.65rem 0.9rem; margin: 0 0 1rem;
+  border-radius: var(--radius-sm);
+  background: #eff6ff; color: #1e3a8a; border: 1px solid #bfdbfe;
+  font-size: 0.88rem; line-height: 1.4;
+}
+.viewer-banner svg { flex-shrink: 0; }
+.viewer-banner strong { font-weight: 700; }
+.viewer-banner-close {
+  margin-left: auto; flex-shrink: 0;
+  background: none; border: none; cursor: pointer;
+  color: inherit; opacity: 0.6; font-size: 0.95rem; line-height: 1; padding: 0.2rem;
+}
+.viewer-banner-close:hover { opacity: 1; }
+
 /* ===== Editor layout ===== */
 .editor-layout { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 1.2rem; align-items: start; }
 .editor-main { display: grid; gap: 1.6rem; min-width: 0; }
@@ -676,6 +704,9 @@ textarea { resize: vertical; min-height: 3rem; }
 .field-hint { display: flex; align-items: center; gap: 0.35rem; margin: 0 0 0.5rem; }
 .field-hint .icon { width: 0.85rem; height: 0.85rem; flex: none; }
 .editor-side { display: grid; gap: 1rem; }
+/* 4 box bên phải bước Kiểm tra "lăn theo" khi cuộn: cả cột dính theo trang, tự cuộn trong
+   nếu cao quá màn hình. align-self start để không bị kéo giãn (điều kiện cho sticky). */
+.editor-side-follow { position: sticky; top: 80px; align-self: start; max-height: calc(100vh - 96px); overflow-y: auto; padding-right: 2px; }
 .field-block { padding: 1.15rem 1.2rem; transition: border-color var(--t), box-shadow var(--t); }
 /* Ô đang gõ -> cả thẻ field sáng lên: chỉ rõ "bạn đang ở mục nào" */
 .field-block:focus-within { border-color: var(--line-strong); box-shadow: var(--shadow-md); }
@@ -700,16 +731,25 @@ textarea { resize: vertical; min-height: 3rem; }
 .field-src .src-text { white-space: pre-wrap; margin: 0.15rem 0 0; color: var(--ink); }
 .sticky { position: sticky; top: 76px; }
 .side-actions { display: grid; gap: 0.55rem; margin-bottom: 0.4rem; }
-textarea.json { font-family: "Cascadia Code", "Consolas", ui-monospace, monospace; font-size: 0.82rem; line-height: 1.5; }
+textarea.json { font-family: "Cascadia Code", "Consolas", ui-monospace, monospace; font-size: 0.82rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
 textarea.json-bad { border-color: var(--fail); box-shadow: 0 0 0 2px var(--fail-bg); }
+/* Chữ dài (URL, chuỗi không dấu cách) tự xuống dòng trong box nội dung -> khỏi cuộn ngang. */
+.src-text { overflow-wrap: anywhere; word-break: break-word; }
 
 /* Procedure editor */
 .proc { display: grid; gap: 0.7rem; }
 .proc-row { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0.7rem; display: grid; gap: 0.45rem; background: var(--surface-2); }
 .proc-head { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 .proc-phase { flex: 1; min-width: 12rem; font-weight: 700; }
-.proc-dur { width: 76px; text-align: center; }
-.proc-unit { color: var(--muted); font-size: 0.82rem; }
+/* Ô thời lượng: gộp số + "phút" trong 1 khung; cao bằng đúng ô tên (align-self: stretch),
+   bỏ nút tăng/giảm, bề ngang vừa khít nội dung -> không còn lệch/thừa. */
+.proc-dur-box { flex: none; align-self: stretch; box-sizing: border-box; display: inline-flex; align-items: center; gap: 2px; padding: 0 0.7rem; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: #fff; }
+.proc-dur-box:focus-within { border-color: var(--primary); box-shadow: var(--ring); }
+.proc-dur-box .proc-dur { width: 2.2rem; border: 0; background: transparent; padding: 0; text-align: center; font-size: 1rem; color: var(--ink); -moz-appearance: textfield; }
+.proc-dur-box .proc-dur:focus { outline: none; box-shadow: none; }
+.proc-dur-box .proc-dur::-webkit-outer-spin-button,
+.proc-dur-box .proc-dur::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.proc-unit { flex: none; color: var(--muted); font-size: 0.88rem; white-space: nowrap; }
 
 /* ===== Khung soạn thảo dễ điền hơn cho giáo viên =====
    Ô nhập bên trái: cao hơn, chữ to & thoáng hơn, TỰ GIÃN theo nội dung khi gõ. */
@@ -802,7 +842,10 @@ textarea.json-bad { border-color: var(--fail); box-shadow: 0 0 0 2px var(--fail-
 .mv-link-prev { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.82rem; font-weight: 600; }
 .mv-link-prev .icon { width: 0.9rem; height: 0.9rem; }
 @media (max-width: 720px) { .material-views { grid-template-columns: 1fr; } }
-.material-head { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; margin-bottom: 0.6rem; }
+.material-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.6rem; margin-bottom: 0.6rem; }
+.material-head-info { min-width: 0; display: flex; flex-direction: column; gap: 0.3rem; }
+/* Tên loại học liệu trên 1 hàng riêng (thay key thô như "cau_hoi"). */
+.material-type { align-self: flex-start; font-size: 0.76rem; font-weight: 700; color: var(--primary-d); background: var(--primary-fade); border-radius: 999px; padding: 2px 10px; letter-spacing: 0.01em; }
 .material-approve {
   display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer; white-space: nowrap;
   border: 1px solid var(--line-strong); border-radius: 999px; padding: 0.25rem 0.7rem; font-weight: 600;
@@ -959,6 +1002,18 @@ textarea.json-bad { border-color: var(--fail); box-shadow: 0 0 0 2px var(--fail-
 .ql-verdict .icon { width: 1.05rem; height: 1.05rem; flex: none; }
 .ql-verdict.ok { background: var(--pass-bg); color: #065f46; border: 1px solid #a7f3d0; }
 .ql-verdict.bad { background: var(--fail-bg); color: var(--fail); border: 1px solid #fca5a5; }
+/* Danh sách kiểm tra (gộp vào trong Kiểm tra chất lượng, hiện sau khi chấm). */
+.ql-checklist { margin: 0.7rem 0; }
+.ql-checklist-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.4rem; font-size: 0.9rem; font-weight: 700; color: var(--ink); }
+.ql-checklist-head b { color: var(--primary-d); font-variant-numeric: tabular-nums; }
+.ql-cl-list { list-style: none; margin: 0.55rem 0 0; padding: 0; display: grid; gap: 0.3rem; }
+.ql-cl-item { display: flex; align-items: flex-start; gap: 0.45rem; font-size: 0.86rem; color: var(--ink); line-height: 1.4; }
+.ql-cl-item .icon { width: 0.95rem; height: 0.95rem; flex: none; margin-top: 0.12rem; }
+.ql-cl-pass .icon { color: var(--pass); }
+.ql-cl-fail { color: var(--fail); }
+.ql-cl-fail .icon { color: var(--fail); }
+.ql-cl-warn .icon { color: var(--warn); }
+
 .ql-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem; }
 .ql-check { display: flex; gap: 0.45rem; padding: 0.5rem 0.6rem; border-radius: 8px; border: 1px solid var(--line); }
 .ql-check .icon { width: 1rem; height: 1rem; flex: none; margin-top: 0.1rem; }
@@ -1014,6 +1069,8 @@ textarea.json-bad { border-color: var(--fail); box-shadow: 0 0 0 2px var(--fail-
 @media (max-width: 960px) {
   .editor-layout { grid-template-columns: 1fr; }
   .sticky { position: static; }
+  /* Xếp 1 cột -> bỏ "lăn theo" để aside không bị giới hạn chiều cao/cuộn riêng. */
+  .editor-side-follow { position: static; max-height: none; overflow: visible; }
 }
 @media (max-width: 560px) {
   .container { padding: 1.1rem 1rem 2.5rem; }
@@ -1061,7 +1118,7 @@ textarea.json-bad { border-color: var(--fail); box-shadow: 0 0 0 2px var(--fail-
 .sb-foot { margin-top: auto; display: flex; flex-direction: column; gap: 4px; padding-top: 8px; }
 
 /* Hộp "Nâng cấp Pro" — banner coral đặc (theo mẫu Eduaide) */
-.sb-upgrade { background: linear-gradient(150deg, #f2774f, var(--primary)); border-radius: 14px; padding: 13px 14px; margin-bottom: 6px; box-shadow: 0 8px 18px rgba(236, 98, 68, 0.28); cursor: pointer; transition: transform var(--t), box-shadow var(--t); }
+.sb-upgrade { display: block; text-decoration: none; background: linear-gradient(150deg, #f2774f, var(--primary)); border-radius: 14px; padding: 13px 14px; margin-bottom: 6px; box-shadow: 0 8px 18px rgba(236, 98, 68, 0.28); cursor: pointer; transition: transform var(--t), box-shadow var(--t); }
 .sb-upgrade:hover { transform: translateY(-1px); box-shadow: 0 12px 24px rgba(236, 98, 68, 0.34); }
 .sb-upgrade-title { display: flex; align-items: center; gap: 12px; color: #fff; font-size: 14.5px; font-weight: 800; line-height: 1.15; }
 .sb-upgrade-title > span { display: flex; flex-direction: column; }
@@ -1102,7 +1159,47 @@ textarea.json-bad { border-color: var(--fail); box-shadow: 0 0 0 2px var(--fail-
 .tb-right { display: flex; align-items: center; gap: 24px; }
 .tb-icon { color: #0f172a; position: relative; display: flex; background: transparent; border: 0; cursor: pointer; padding: 0; }
 .tb-icon svg { width: 21px; height: 21px; }
-.tb-icon::after { content: ''; position: absolute; right: -1px; top: 0; width: 7px; height: 7px; background: var(--primary); border-radius: 50%; border: 2px solid #fff; }
+/* Bỏ chấm đỏ tĩnh cũ — dùng badge số thực ở chuông thay thế. */
+.tb-icon::after { content: none; }
+
+/* Nút nổi "Về đầu trang" — hiện khi cuộn xuống, mọi trang trong app. */
+.scroll-top-btn {
+  position: fixed; right: 22px; bottom: 22px; z-index: 45;
+  width: 46px; height: 46px; border-radius: 50%; border: 0; cursor: pointer;
+  display: grid; place-items: center; color: #fff;
+  background: linear-gradient(180deg, #f2774f, var(--primary));
+  box-shadow: 0 8px 22px rgba(236, 98, 68, 0.4);
+  transition: transform var(--t), box-shadow var(--t);
+  animation: scroll-top-in 160ms ease;
+}
+.scroll-top-btn:hover { transform: translateY(-2px); box-shadow: 0 12px 26px rgba(236, 98, 68, 0.46); }
+.scroll-top-btn svg { width: 22px; height: 22px; }
+@keyframes scroll-top-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 520px) { .scroll-top-btn { right: 16px; bottom: 16px; width: 42px; height: 42px; } }
+
+/* Chuông thông báo + badge số chưa xem. */
+.tb-bell { position: relative; display: flex; }
+.tb-bell-badge {
+  position: absolute; top: -7px; right: -8px; min-width: 17px; height: 17px; padding: 0 4px;
+  display: grid; place-items: center; background: var(--primary); color: #fff;
+  font-size: 11px; font-weight: 800; line-height: 1; border-radius: 999px; border: 2px solid #fff;
+}
+.tb-bell-menu {
+  position: absolute; top: calc(100% + 10px); right: 0; width: 340px; max-width: 86vw;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+  box-shadow: var(--shadow-lg, 0 16px 40px rgba(15, 23, 42, 0.18)); z-index: 60; overflow: hidden;
+}
+.tb-bell-head { padding: 12px 16px; font-weight: 800; color: var(--ink); border-bottom: 1px solid var(--line); }
+.tb-bell-empty { padding: 22px 16px; text-align: center; color: var(--muted); font-size: 14px; }
+.tb-bell-list { max-height: 60vh; overflow: auto; }
+.tb-bell-item { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.tb-bell-item:last-child { border-bottom: 0; }
+.tb-bell-item.unseen { background: var(--primary-fade); }
+.tb-bell-item-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+.tb-bell-item-kind { font-size: 12.5px; font-weight: 800; color: var(--primary-d); }
+.tb-bell-item-time { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.tb-bell-item-reply { margin: 0 0 5px; color: var(--ink); font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tb-bell-item-orig { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
 .tb-user { display: flex; align-items: center; gap: 12px; background: transparent; border: 0; cursor: pointer; padding: 4px 6px; border-radius: 8px; font-family: inherit; transition: background 150ms; }
 .tb-user:hover { background: var(--surface-2); }
 .tb-avatar { width: 44px; height: 44px; border-radius: 50%; flex: none; background: radial-gradient(circle at 50% 28%, #f6c89f 0 11%, transparent 12%), radial-gradient(circle at 50% 38%, #1f2937 0 15%, transparent 16%), linear-gradient(135deg, #94a3b8, #0f172a 65%); border: 3px solid #eef2f7; box-shadow: 0 2px 10px rgba(15, 23, 42, 0.12); }
@@ -1621,6 +1718,56 @@ textarea.json-bad { border-color: var(--fail); box-shadow: 0 0 0 2px var(--fail-
   .preview-panel { position: static; max-height: 70vh; }
 }
 
+/* ============================================================
+   Điện thoại (≤520px) — polish luồng người dùng chính.
+   Đặt SAU các block 880px/1180px để thắng cascade ở khổ phone.
+   Mục tiêu: gọn chiều dọc, nút đủ lớn để chạm (≥44px), không tràn ngang.
+   ============================================================ */
+@media (max-width: 520px) {
+  /* Thanh trên: thấp & gọn hơn; thu khoảng cách để hamburger + "EduDraft AI" vừa hàng. */
+  .app-topbar { height: 58px; padding: 0 14px; }
+  .tb-left { gap: 12px; }
+  .tb-crumb { font-size: 13px; min-width: 0; }
+  .tb-crumb-cur { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Vùng chạm 44px nhưng GIỮ 3 vạch rõ: dùng padding (border-box), không bóp bề ngang vạch. */
+  .tb-hamburger { box-sizing: border-box; width: 44px; height: 44px; padding: 14px 11px; align-items: stretch; }
+  /* Căn giữa chuông trong ô 44px để cùng trục dọc với breadcrumb (hết lệch lên trên). */
+  .tb-icon { box-sizing: border-box; min-width: 44px; min-height: 44px; align-items: center; justify-content: center; }
+  .app-content { padding: 16px 14px 28px; }
+
+  /* Thẻ giáo án: cụm nút (chia sẻ + 3 chấm) xếp DỌC góc phải + chừa lề để không đè tiêu đề. */
+  .proj-actions { flex-direction: column; gap: 4px; top: 12px; right: 10px; }
+  .proj-main { padding-right: 46px; }
+  .proj-title { overflow-wrap: anywhere; }
+
+  /* Header editor (navy/cam): tiêu đề nhỏ lại, nút điều hướng full-width dễ chạm. */
+  .ed-header { padding: 0.8rem 1rem; border-radius: 14px; }
+  .ed-header-title { font-size: 1.08rem; }
+  .ed-header-sub { font-size: 0.8rem; }
+  .ed-header-actions { width: 100%; }
+  .ed-header-actions > .ed-btn { flex: 1 1 auto; justify-content: center; }
+  .ed-btn { min-height: 44px; }
+  .ed-nav { width: 100%; padding-left: 0; margin-left: 0; border-left: 0; }
+  .ed-nav .ed-btn { flex: 1 1 0; justify-content: center; }
+
+  /* Thanh nút dính khi mở xem trước: mỗi nút giãn đều cho dễ bấm. */
+  .stage-actionbar { padding: 0.5rem; }
+  .stage-actionbar .preview-toggle { margin-left: 0; }
+
+  /* Hero Trang chủ & form: nén padding, hạ cỡ tiêu đề. */
+  .dash-hero { padding: 20px 18px; border-radius: 18px; }
+  .dash-welcome h1 { font-size: 21px; }
+  .stat-card { padding: 16px; min-height: 0; gap: 14px; }
+  .stat-card strong { font-size: 24px; }
+  .lesson-hero { padding: 1rem 1.1rem; gap: 0.8rem; }
+  .lesson-hero-ic { width: 44px; height: 44px; }
+  .lesson-hero-text h1 { font-size: 1.15rem; }
+
+  /* Xem trước A4: thu zoom để 21cm vừa bề ngang phone, khỏi cuộn ngang. */
+  .preview-scroll { padding: 0.6rem 0.4rem; }
+  .gv-page { zoom: 0.42; padding: 2cm; }
+}
+
 /* ===== Admin (quản lý người dùng) ===== */
 .admin-page { padding-top: 4px; }
 .admin-table-wrap { overflow-x: auto; border: 1px solid var(--d-line); border-radius: 10px; background: #fff; box-shadow: var(--d-soft-shadow); }
@@ -1763,6 +1910,29 @@ textarea.json-bad { border-color: var(--fail); box-shadow: 0 0 0 2px var(--fail-
 .sub-status strong { display: block; color: var(--ink); margin-bottom: 0.2rem; }
 .sub-status p { margin: 0; }
 
+/* ===== Thẻ gói Pro (Settings → Gói dịch vụ) — tính năng "Sắp ra mắt" ===== */
+.pro-card { position: relative; overflow: hidden; border: 1.5px solid var(--primary); background: linear-gradient(180deg, var(--primary-fade), var(--surface) 42%); }
+.pro-soon { position: absolute; top: 16px; right: 16px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.02em; color: var(--primary-d); background: #fff; border: 1px solid var(--primary); padding: 4px 10px; border-radius: 999px; }
+.pro-head { margin-bottom: 14px; padding-right: 90px; }
+.pro-title { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 1.25rem; font-weight: 800; color: var(--ink); }
+.pro-title .icon { color: var(--primary-d); }
+.pro-desc { margin: 0; color: var(--muted); line-height: 1.55; max-width: 560px; }
+.pro-billing { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 16px; }
+.pro-billing-label { font-size: 13px; font-weight: 600; color: var(--muted); }
+.pro-toggle { display: inline-flex; background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: 999px; padding: 3px; }
+.pro-toggle button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 700; font-size: 13.5px; padding: 7px 16px; border-radius: 999px; cursor: pointer; transition: background 150ms, color 150ms; }
+.pro-toggle button.active { background: var(--primary); color: #fff; }
+.pro-save { font-size: 11px; font-weight: 800; color: #15803d; background: var(--pass-bg); padding: 1px 6px; border-radius: 999px; }
+.pro-toggle button.active .pro-save { color: #15803d; }
+.pro-price { display: flex; align-items: baseline; gap: 6px; margin-bottom: 2px; }
+.pro-price-amount { font-size: 2.2rem; font-weight: 800; color: var(--ink); letter-spacing: -0.02em; }
+.pro-price-unit { font-size: 1rem; font-weight: 600; color: var(--muted); }
+.pro-features { list-style: none; margin: 18px 0 20px; padding: 0; display: grid; gap: 11px; }
+.pro-features li { display: flex; align-items: flex-start; gap: 10px; color: var(--ink); line-height: 1.5; }
+.pro-features .icon { flex: none; width: 18px; height: 18px; margin-top: 2px; color: #15803d; }
+.pro-cta { width: 100%; justify-content: center; min-height: 48px; font-size: 15px; }
+.pro-cta:disabled { opacity: 0.75; cursor: not-allowed; }
+
 /* ===== Support / Contact page ===== */
 .contact-page { max-width: 1120px; }
 .contact-grid { display: grid; grid-template-columns: 0.9fr 1.1fr; gap: 28px; align-items: start; }
@@ -1843,6 +2013,31 @@ textarea.json-bad { border-color: var(--fail); box-shadow: 0 0 0 2px var(--fail-
 .msg-actions .btn-resolve:hover { background: #f0fdf4; border-color: #86efac; }
 .msg-actions .btn-danger-ghost { color: #b91c1c; border-color: #fecaca; }
 .msg-actions .btn-danger-ghost:hover { background: #fef2f2; border-color: #fca5a5; }
+
+/* Phản hồi của admin (hiển thị + ô soạn) trong thẻ tin. */
+.msg-reply { margin: 0 0 12px; padding: 10px 12px; background: var(--pass-bg); border: 1px solid #bbf7d0; border-radius: 10px; }
+.msg-reply-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: #15803d; }
+.msg-reply-label svg, .msg-reply-label .icon { width: 14px; height: 14px; }
+.msg-reply-text { margin: 6px 0 0; color: #14532d; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg-reply-box { margin: 0 0 12px; }
+.msg-reply-input { width: 100%; box-sizing: border-box; border: 1px solid var(--line-strong); border-radius: 10px; padding: 10px 12px; font: inherit; resize: vertical; color: var(--ink); background: var(--surface); }
+.msg-reply-input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-fade); }
+.msg-reply-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+
+/* ===== Trang "Hỗ trợ & Góp ý của tôi" (user) ===== */
+.mymsg-list { display: grid; gap: 12px; }
+.mymsg-card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; box-shadow: var(--d-soft-shadow); }
+.mymsg-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.mymsg-kind { font-size: 12px; font-weight: 800; padding: 3px 10px; border-radius: 999px; }
+.mymsg-kind.support { color: var(--primary-d); background: var(--primary-fade); }
+.mymsg-kind.feedback { color: #1d4ed8; background: #dbeafe; }
+.mymsg-cat { font-size: 12px; color: var(--muted); font-weight: 600; }
+.mymsg-status { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; }
+.mymsg-status.pending { color: #92400e; background: var(--warn-bg); }
+.mymsg-status.done { color: #15803d; background: var(--pass-bg); }
+.mymsg-time { margin-left: auto; font-size: 12px; color: var(--muted); }
+.mymsg-content { margin: 0; color: var(--ink); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mymsg-card .msg-reply { margin: 12px 0 0; }
 
 /* ===== Chia sẻ giáo án ===== */
 .proj-actions { position: absolute; right: 12px; top: 16px; display: flex; gap: 2px; z-index: 2; }

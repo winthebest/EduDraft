@@ -14,11 +14,14 @@ services:
       - key: APP_ENV
         value: production
       - key: CORS_ORIGINS
-        sync: false          # https://<app>.vercel.app
+        sync: false          # https://<app>.vercel.app (dự phòng nếu FE gọi BE trực tiếp)
+      # Frontend Vercel proxy /api/* -> backend này (frontend/vercel.json) nên trình duyệt
+      # thấy CÙNG origin -> SameSite=lax đủ và an toàn hơn (cookie không đi kèm cross-site,
+      # tránh CSRF). Chỉ đổi sang 'none' nếu FE gọi BE TRỰC TIẾP cross-domain (đặt VITE_API_URL).
       - key: AUTH_COOKIE_SAMESITE
-        value: none
+        value: lax
       - key: AUTH_COOKIE_SECURE
-        value: "true"
+        value: "true"        # HTTPS production; Secure vẫn nên bật với lax
       - key: JWT_SECRET_KEY
         generateValue: true  # Render tự sinh chuỗi ngẫu nhiên mạnh
       - key: DATABASE_URL

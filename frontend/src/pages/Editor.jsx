@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api.js";
-import ChecklistPanel from "../components/ChecklistPanel.jsx";
 import DocxPreviewPanel, { GiaoAnDoc } from "../components/DocxPreviewPanel.jsx";
 import ExportPanel from "../components/ExportPanel.jsx";
 import FlowStepper from "../components/FlowStepper.jsx";
@@ -1094,9 +1093,7 @@ export default function Editor() {
             )}
           </div>
 
-          <aside className="editor-side">
-            <ChecklistPanel />
-
+          <aside className="editor-side editor-side-follow">
             <QualityPanel
               evaluation={evaluation}
               onRun={runEvaluate}
@@ -1104,7 +1101,7 @@ export default function Editor() {
             />
 
             {/* Bước Kiểm tra: nút chính Hoàn tất + phụ Lưu bản nháp. Hoàn tất mới mở khoá xuất file. */}
-            <div className="card sticky">
+            <div className="card">
               <h3>{finalized ? "Đã hoàn tất" : "Hoàn tất giáo án"}</h3>
               <p className="muted small">
                 {finalized
@@ -1252,14 +1249,17 @@ function SkeletonProcedureEditor({ value, onChange }) {
               placeholder="Tên hoạt động"
               onChange={(e) => update(i, "phase", e.target.value)}
             />
-            <input
-              className="proc-dur"
-              type="number"
-              value={s.duration_minutes || 0}
-              onChange={(e) => update(i, "duration_minutes", Number(e.target.value))}
-              aria-label="Số phút"
-            />
-            <span className="proc-unit">phút</span>
+            <div className="proc-dur-box">
+              <input
+                className="proc-dur"
+                type="number"
+                min="0"
+                value={s.duration_minutes || 0}
+                onChange={(e) => update(i, "duration_minutes", Number(e.target.value))}
+                aria-label="Số phút"
+              />
+              <span className="proc-unit">phút</span>
+            </div>
           </div>
           {parts.map(([k, label]) => (
             <div key={k} className="proc-field">
@@ -1465,6 +1465,27 @@ function GeneratedView({ materials, busy, onApprove, onSaveEdit, onSync }) {
   );
 }
 
+// Nhãn tiếng Việt cho LOẠI học liệu (khớp MATERIAL_TYPES ở backend) — tránh hiện key thô
+// như "cau_hoi"/"tinh_huong". Loại lạ -> humanize (bỏ _, viết hoa đầu).
+const MATERIAL_TYPE_LABELS = {
+  image: "Hình ảnh tình huống",
+  video: "Video minh họa",
+  phieu_hoc_tap: "Phiếu học tập",
+  so_do: "Sơ đồ / hình chưa hoàn chỉnh",
+  cau_hoi: "Bộ câu hỏi",
+  quiz: "Câu hỏi trắc nghiệm",
+  tinh_huong: "Tình huống vận dụng",
+  bang_kiem: "Bảng kiểm đánh giá",
+  tro_choi: "Trò chơi củng cố",
+};
+
+function materialTypeLabel(t) {
+  return (
+    MATERIAL_TYPE_LABELS[t] ||
+    String(t || "").replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase())
+  );
+}
+
 function MaterialCard({ m, busy, onApprove, onSaveEdit }) {
   // Chế độ sửa tay: giữ bản nháp 2 view, lưu mới ghi DB; Hủy bỏ thay đổi.
   const [editing, setEditing] = useState(false);
@@ -1498,10 +1519,12 @@ function MaterialCard({ m, busy, onApprove, onSaveEdit }) {
   return (
     <div className={`field-block card${m.approved ? " material-approved" : ""}${editing ? " material-editing" : ""}`}>
       <div className="material-head">
-        <p className="field-label" style={{ margin: 0 }}>
-          <Icon name="file" /> {m.title}
-          <span className="muted small"> · {m.type}</span>
-        </p>
+        <div className="material-head-info">
+          <p className="field-label" style={{ margin: 0 }}>
+            <Icon name="file" /> {m.title}
+          </p>
+          <span className="material-type">{materialTypeLabel(m.type)}</span>
+        </div>
         {editing ? (
           <div className="material-edit-actions">
             <button type="button" className="btn btn-sm" disabled={Boolean(busy)} onClick={() => setEditing(false)}>
@@ -1998,8 +2021,10 @@ function ProcedureEditor({ value, onChange, onGenPhieu, phieuBusy, onGenPhanCap,
         <div key={i} className="proc-row">
           <div className="proc-head">
             <input className="proc-phase" value={s.phase || ""} placeholder="Tên hoạt động" onChange={(e) => update(i, "phase", e.target.value)} />
-            <input className="proc-dur" type="number" value={s.duration_minutes || 0} onChange={(e) => update(i, "duration_minutes", Number(e.target.value))} aria-label="Số phút" />
-            <span className="proc-unit">phút</span>
+            <div className="proc-dur-box">
+              <input className="proc-dur" type="number" min="0" value={s.duration_minutes || 0} onChange={(e) => update(i, "duration_minutes", Number(e.target.value))} aria-label="Số phút" />
+              <span className="proc-unit">phút</span>
+            </div>
             {!isFlow && (
               <button type="button" className="btn btn-sm btn-danger" onClick={() => remove(i)} aria-label="Xóa hoạt động">
                 <Icon name="trash" />

@@ -20,7 +20,7 @@ async def test_quota_status_default_unlimited(auth_client):
 async def test_non_admin_cannot_view_quota(client):
     res = await client.post(
         "/api/v1/auth/register",
-        json={"email": "q.normal@example.com", "password": "secret123", "display_name": "Q"},
+        json={"email": "q.normal@example.com", "password": "secret123", "display_name": "Người Q"},
     )
     uid = res.json()["user"]["id"]
     await client.post(

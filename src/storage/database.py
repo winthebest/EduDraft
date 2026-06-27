@@ -139,6 +139,27 @@ def _migrate_usage_events_schema(bind=engine) -> None:
             conn.execute(text(f"ALTER TABLE usage_events ADD COLUMN {name} {ddl}"))
 
 
+def _migrate_support_messages_schema(bind=engine) -> None:
+    """Thêm cột reply/replied_at/reply_seen cho support_messages có sẵn (tính năng admin trả lời)."""
+    inspector = inspect(bind)
+    if not inspector.has_table("support_messages"):
+        return
+
+    existing = {column["name"] for column in inspector.get_columns("support_messages")}
+    additions = {
+        "reply": "TEXT DEFAULT ''",
+        "replied_at": "TIMESTAMP",
+        "reply_seen": "BOOLEAN DEFAULT FALSE",
+    }
+    missing = [(name, ddl) for name, ddl in additions.items() if name not in existing]
+    if not missing:
+        return
+
+    with bind.begin() as conn:
+        for name, ddl in missing:
+            conn.execute(text(f"ALTER TABLE support_messages ADD COLUMN {name} {ddl}"))
+
+
 def init_db() -> None:
     """Tạo bảng và seed demo account (idempotent)."""
     # Fail-fast: chặn cấu hình production làm mất dữ liệu/mất phiên (SQLite ephemeral hoặc
@@ -157,6 +178,7 @@ def init_db() -> None:
     _migrate_document_schema()
     _migrate_user_schema()
     _migrate_usage_events_schema()
+    _migrate_support_messages_schema()
     with SessionLocal() as db:
         demo = db.query(User).filter(User.email == _settings.demo_email).first()
         if demo is None:
@@ -189,6 +211,26 @@ def init_db() -> None:
                     role="user",
                 )
             )
+            db.commit()
+
+        # Tài khoản admin phụ demo (chỉ xem) để thử phân quyền admin_viewer.
+        viewer = (
+            db.query(User)
+            .filter(User.email == _settings.demo_viewer_email)
+            .first()
+        )
+        if viewer is None:
+            db.add(
+                User(
+                    email=_settings.demo_viewer_email,
+                    display_name="Quản trị viên (chỉ xem)",
+                    password_hash=hash_password(_settings.demo_viewer_password),
+                    role="admin_viewer",
+                )
+            )
+            db.commit()
+        elif viewer.role != "admin_viewer":
+            viewer.role = "admin_viewer"
             db.commit()
 
 

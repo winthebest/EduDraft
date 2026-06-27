@@ -63,11 +63,26 @@ async def get_current_user(
 async def get_current_admin(
     user: Annotated[User, Depends(get_current_user)],
 ) -> User:
-    """Chỉ cho phép admin. Dùng cho các route quản lý user."""
-    if user.role != "admin":
+    """Cho phép admin chính HOẶC admin phụ (chỉ xem). Dùng cho các route ĐỌC dữ liệu quản trị."""
+    if user.role not in ("admin", "admin_viewer"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Yêu cầu quyền quản trị",
+        )
+    return user
+
+
+async def get_current_admin_write(
+    user: Annotated[User, Depends(get_current_user)],
+) -> User:
+    """CHỈ admin chính. Dùng cho các route GHI (đổi vai trò, khóa/xóa, hạn mức, trả lời tin…).
+
+    Admin phụ (admin_viewer) chỉ được xem -> bị chặn 403 ở đây.
+    """
+    if user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tài khoản chỉ có quyền xem, không thể thực hiện thao tác này",
         )
     return user
 
@@ -89,6 +104,9 @@ async def get_user_within_quota(
 
 DbDep = Annotated[Session, Depends(get_db)]
 UserDep = Annotated[User, Depends(get_current_user)]
+# Route ĐỌC dữ liệu quản trị: admin chính hoặc admin phụ (chỉ xem).
 AdminDep = Annotated[User, Depends(get_current_admin)]
+# Route GHI (đổi vai trò/khóa/xóa/hạn mức/trả lời…): chỉ admin chính.
+AdminWriteDep = Annotated[User, Depends(get_current_admin_write)]
 # Dùng cho các endpoint TIÊU TỐN LLM: như UserDep nhưng chặn nếu vượt hạn mức.
 QuotaUserDep = Annotated[User, Depends(get_user_within_quota)]

@@ -28,18 +28,18 @@ async def test_login_wrong_password(client):
 
 
 async def test_project_crud(auth_client):
-    payload = {"title": "Bài test", "grade_level": 9, "unit_topic": "Axit - bazơ"}
+    payload = {"title": "Bài kiểm tra CRUD", "grade_level": 9, "unit_topic": "Axit - bazơ"}
     created = await auth_client.post("/api/v1/projects", json=payload)
     assert created.status_code == 201
     pid = created.json()["id"]
 
     got = await auth_client.get(f"/api/v1/projects/{pid}")
     assert got.status_code == 200
-    assert got.json()["title"] == "Bài test"
+    assert got.json()["title"] == "Bài kiểm tra CRUD"
 
-    upd = await auth_client.put(f"/api/v1/projects/{pid}", json={"title": "Bài test sửa"})
+    upd = await auth_client.put(f"/api/v1/projects/{pid}", json={"title": "Bài kiểm tra CRUD (sửa)"})
     assert upd.status_code == 200
-    assert upd.json()["title"] == "Bài test sửa"
+    assert upd.json()["title"] == "Bài kiểm tra CRUD (sửa)"
 
     listed = await auth_client.get("/api/v1/projects")
     assert listed.status_code == 200
@@ -78,7 +78,7 @@ async def test_project_stores_template_id(auth_client):
 
 async def test_project_fr01_fields(auth_client):
     payload = {
-        "title": "Axit",
+        "title": "Axit và bazơ phổ biến",
         "textbook_series": "CTST",
         "lesson_name": "Bài 12 — Axit",
         "num_periods": 2,
@@ -91,13 +91,13 @@ async def test_project_fr01_fields(auth_client):
     assert body["num_periods"] == 2
 
     # mặc định khi không gửi
-    d = await auth_client.post("/api/v1/projects", json={"title": "Mặc định"})
+    d = await auth_client.post("/api/v1/projects", json={"title": "Bài học mặc định KNTT"})
     assert d.json()["textbook_series"] == "KNTT"
     assert d.json()["num_periods"] == 1
 
 
 async def test_delete_project(auth_client):
-    created = await auth_client.post("/api/v1/projects", json={"title": "Sẽ xóa"})
+    created = await auth_client.post("/api/v1/projects", json={"title": "Giáo án sẽ bị xóa"})
     pid = created.json()["id"]
 
     res = await auth_client.delete(f"/api/v1/projects/{pid}")

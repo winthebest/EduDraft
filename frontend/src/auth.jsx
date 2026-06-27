@@ -40,6 +40,7 @@ export function AuthProvider({ children }) {
 
   async function register(email, password, displayName) {
     const res = await api.register(email, password, displayName);
+    setUser(res.user); // đăng ký xong đăng nhập luôn (backend đã set cookie phiên)
     return res;
   }
 
@@ -55,10 +56,21 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, loginWithGoogle, register, logout }}>
+    <AuthContext.Provider value={{ user, setUser, loading, login, loginWithGoogle, register, logout }}>
       {children}
     </AuthContext.Provider>
   );
 }
 
 export const useAuth = () => useContext(AuthContext);
+
+// Phân quyền admin: admin chính có toàn quyền; admin phụ (admin_viewer) CHỈ XEM.
+export const isAnyAdmin = (u) => u?.role === "admin" || u?.role === "admin_viewer";
+export const canAdminWrite = (u) => u?.role === "admin";
+
+// Nhãn + class badge cho từng vai trò (dùng ở bảng người dùng / chi tiết).
+export const ROLE_META = {
+  admin: { label: "Quản trị", cls: "approved" },
+  admin_viewer: { label: "Quản trị (chỉ xem)", cls: "exported" },
+  user: { label: "Người dùng", cls: "draft" },
+};

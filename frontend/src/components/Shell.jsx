@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { useAuth } from "../auth.jsx";
+import { api } from "../api.js";
+import { useAuth, isAnyAdmin } from "../auth.jsx";
+import ScrollTopButton from "./ScrollTopButton.jsx";
 
 const ic = {
   dashboard: (
@@ -27,6 +29,7 @@ const ic = {
 // Nav của user thường. to=null => mục tĩnh (chưa có trang).
 const USER_NAV = [
   { label: "Trang chủ", icon: ic.dashboard, to: "/app" },
+  { label: "Hỗ trợ & Góp ý", icon: ic.support, to: "/my-messages" },
 ];
 
 // Nav admin theo nhóm (Phương án 2).
@@ -76,6 +79,7 @@ function userPageTitle(path) {
   if (path === "/app") return "Trang chủ";
   if (path === "/projects/new") return "Tạo bài học mới";
   if (path.startsWith("/projects/")) return "Trình soạn giáo án";
+  if (path === "/my-messages") return "Hỗ trợ & Góp ý";
   if (path === "/settings") return "Cài đặt";
   if (path === "/support") return "Hỗ trợ";
   if (path === "/feedback") return "Gửi góp ý";
@@ -96,7 +100,65 @@ export default function Shell({ children }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const accountRef = useRef(null);
 
-  const isAdmin = user?.role === "admin";
+  // Thông báo (phản hồi của admin) cho chuông.
+  const [notifs, setNotifs] = useState({ items: [], unread: 0 });
+  const [bellOpen, setBellOpen] = useState(false);
+  const bellRef = useRef(null);
+
+  // Tải thông báo khi vào app + định kỳ 60s để badge cập nhật khi admin vừa trả lời.
+  useEffect(() => {
+    let cancelled = false;
+    const load = () =>
+      api
+        .notifications()
+        .then((d) => {
+          if (!cancelled) setNotifs(d);
+        })
+        .catch(() => {});
+    load();
+    const t = setInterval(load, 60000);
+    return () => {
+      cancelled = true;
+      clearInterval(t);
+    };
+  }, []);
+
+  // Mở chuông: tải mới + đánh dấu đã xem (tắt badge).
+  async function toggleBell() {
+    const next = !bellOpen;
+    setBellOpen(next);
+    if (!next) return;
+    try {
+      const d = await api.notifications();
+      setNotifs(d);
+      if (d.unread > 0) {
+        await api.markNotificationsRead();
+        setNotifs((n) => ({ ...n, unread: 0 }));
+      }
+    } catch {
+      /* mạng lỗi -> giữ nguyên */
+    }
+  }
+
+  // Đóng chuông khi click ra ngoài / Escape.
+  useEffect(() => {
+    if (!bellOpen) return undefined;
+    function onDown(e) {
+      if (bellRef.current && !bellRef.current.contains(e.target)) setBellOpen(false);
+    }
+    function onKey(e) {
+      if (e.key === "Escape") setBellOpen(false);
+    }
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [bellOpen]);
+
+  const isAdmin = isAnyAdmin(user); // admin chính + admin phụ đều dùng giao diện quản trị
+  const isViewer = user?.role === "admin_viewer"; // admin phụ: chỉ xem
   const isAdminPath = pathname.startsWith("/admin");
   const [crumbRoot, crumbCur] = crumbFor(pathname);
 
@@ -141,7 +203,7 @@ export default function Shell({ children }) {
         <nav className="sb-nav" aria-label="Primary">
           {isAdmin
             ? ADMIN_GROUPS.map((group) => (
-                <div key={group.key} className="sb-nav-group">
+                <div key={group.label} className="sb-nav-group">
                   <div className="sb-nav-label">{group.label}</div>
                   {group.items.map((item) => (
                     <Link
@@ -165,7 +227,7 @@ export default function Shell({ children }) {
 
         <div className="sb-foot">
           {!isAdmin && (
-            <div className="sb-upgrade">
+            <Link to="/settings?tab=subscription" className="sb-upgrade">
               <div className="sb-upgrade-title">
                 <span className="sb-upgrade-ic">{ic.crown}</span>
                 <span>
@@ -173,7 +235,7 @@ export default function Shell({ children }) {
                   <small>Dùng không giới hạn</small>
                 </span>
               </div>
-            </div>
+            </Link>
           )}
 
           {/* Gửi hỗ trợ/góp ý là kênh của người dùng; admin đọc ở /admin/messages. */}
@@ -198,6 +260,7 @@ export default function Shell({ children }) {
                   <div className="sb-account-info">
                     <strong>{user?.display_name || "Giáo viên"}</strong>
                     <span>{user?.email || ""}</span>
+                    {isViewer && <span className="badge exported" style={{ marginTop: 4, alignSelf: "flex-start" }}>Chế độ chỉ xem</span>}
                   </div>
                 </div>
                 <div className="tb-menu-sep" />
@@ -260,9 +323,53 @@ export default function Shell({ children }) {
             <span>{isAdminPath ? "Trung tâm quản trị" : "Trình soạn giáo án"}</span>
           </div>
           <div className="tb-right">
-            <button className="tb-icon" aria-label="Thông báo" title="Thông báo" onClick={(e) => e.preventDefault()}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 7h18s-3 0-3-7" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></svg>
-            </button>
+            <div className="tb-bell" ref={bellRef}>
+              <button
+                className="tb-icon"
+                aria-label="Thông báo"
+                title="Thông báo"
+                aria-haspopup="menu"
+                aria-expanded={bellOpen}
+                onClick={toggleBell}
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 7h18s-3 0-3-7" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></svg>
+                {notifs.unread > 0 && (
+                  <span className="tb-bell-badge" aria-label={`${notifs.unread} thông báo mới`}>
+                    {notifs.unread > 9 ? "9+" : notifs.unread}
+                  </span>
+                )}
+              </button>
+              {bellOpen && (
+                <div className="tb-bell-menu" role="menu">
+                  <div className="tb-bell-head">Thông báo</div>
+                  {notifs.items.length === 0 ? (
+                    <div className="tb-bell-empty">Chưa có phản hồi nào.</div>
+                  ) : (
+                    <div className="tb-bell-list">
+                      {notifs.items.map((n) => (
+                        <div
+                          key={n.id}
+                          className={`tb-bell-item${n.reply_seen ? "" : " unseen"}`}
+                        >
+                          <div className="tb-bell-item-top">
+                            <span className="tb-bell-item-kind">
+                              Phản hồi {n.kind === "feedback" ? "góp ý" : "hỗ trợ"}
+                            </span>
+                            {n.replied_at && (
+                              <span className="tb-bell-item-time">
+                                {new Date(n.replied_at).toLocaleString("vi-VN", { hour12: false })}
+                              </span>
+                            )}
+                          </div>
+                          <p className="tb-bell-item-reply">{n.reply}</p>
+                          <div className="tb-bell-item-orig">Tin của bạn: “{n.content}”</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </header>
 
@@ -273,6 +380,8 @@ export default function Shell({ children }) {
           <span className="app-footer-sync"><span className="app-footer-dot" /> Đã đồng bộ</span>
         </footer>
       </main>
+
+      <ScrollTopButton />
     </div>
   );
 }

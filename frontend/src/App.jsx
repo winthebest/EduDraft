@@ -1,6 +1,7 @@
+import { useState } from "react";
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 import Shell from "./components/Shell.jsx";
-import { useAuth } from "./auth.jsx";
+import { useAuth, isAnyAdmin } from "./auth.jsx";
 import Landing from "./pages/Landing.jsx";
 import Login from "./pages/Login.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
@@ -9,6 +10,7 @@ import Editor from "./pages/Editor.jsx";
 import Settings from "./pages/Settings.jsx";
 import Support from "./pages/Support.jsx";
 import Feedback from "./pages/Feedback.jsx";
+import MyMessages from "./pages/MyMessages.jsx";
 import AdminDashboard from "./pages/AdminDashboard.jsx";
 import AdminUsers from "./pages/AdminUsers.jsx";
 import AdminLessons from "./pages/AdminLessons.jsx";
@@ -38,15 +40,42 @@ function Home() {
   const { user, loading } = useAuth();
   if (loading) return null;
   if (!user) return <Landing />;
-  return <Navigate to={user.role === "admin" ? "/admin/dashboard" : "/app"} replace />;
+  return <Navigate to={isAnyAdmin(user) ? "/admin/dashboard" : "/app"} replace />;
 }
 
-// Guard chung cho mọi route /admin/* — chỉ admin mới vào; user thường đá về trang chủ.
-// Gom 1 chỗ để trang admin mới thêm sau này không thể quên kiểm quyền (backend vẫn chặn song song).
+// Banner báo cho tài khoản quyền-xem biết mình không thao tác được (hiện trên mọi trang admin).
+function ViewerNotice() {
+  const [show, setShow] = useState(true);
+  if (!show) return null;
+  return (
+    <div className="viewer-banner" role="status">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 11v5" />
+        <path d="M12 8h.01" />
+      </svg>
+      <span>
+        Bạn đang ở <strong>chế độ chỉ xem</strong>. Có thể xem toàn bộ dữ liệu quản trị nhưng
+        không thực hiện được các thao tác (chỉnh sửa, khóa/xóa, đặt hạn mức, trả lời tin nhắn…).
+      </span>
+      <button type="button" className="viewer-banner-close" onClick={() => setShow(false)} aria-label="Đóng thông báo">
+        ✕
+      </button>
+    </div>
+  );
+}
+
+// Guard chung cho mọi route /admin/* — admin toàn quyền & admin chỉ-xem đều vào được;
+// user thường đá về trang chủ. Backend vẫn chặn song song (tài khoản chỉ-xem không gọi được route ghi).
 function AdminLayout() {
   const { user } = useAuth();
-  if (user && user.role !== "admin") return <Navigate to="/" replace />;
-  return <Outlet />;
+  if (user && !isAnyAdmin(user)) return <Navigate to="/" replace />;
+  return (
+    <>
+      {user?.role === "admin_viewer" && <ViewerNotice />}
+      <Outlet />
+    </>
+  );
 }
 
 export default function App() {
@@ -60,6 +89,7 @@ export default function App() {
       {/* Everything else lives inside the sidebar + topbar shell. */}
       <Route element={<ProtectedLayout />}>
         <Route path="/app" element={<Dashboard />} />
+        <Route path="/my-messages" element={<MyMessages />} />
         <Route path="/projects/new" element={<LessonForm />} />
         <Route path="/projects/:id" element={<Editor />} />
         <Route path="/settings" element={<Settings />} />

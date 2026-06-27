@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
+import { useAuth, canAdminWrite } from "../auth.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import Icon from "../components/Icon.jsx";
 
@@ -60,6 +61,8 @@ function senderOf(m) {
 }
 
 export default function AdminMessages() {
+  const { user } = useAuth();
+  const canManage = canAdminWrite(user); // admin phụ chỉ đọc tin, không trả lời/sửa/xóa
   const [tab, setTab] = useState("");
   const [data, setData] = useState(null);
   // Giữ riêng counts để số trên tab không nhấp nháy mỗi lần đổi tab/trang.
@@ -68,7 +71,36 @@ export default function AdminMessages() {
   const [nonce, setNonce] = useState(0); // ép tải lại sau khi lưu kho/khôi phục/xóa
   const [error, setError] = useState("");
   const [confirmDel, setConfirmDel] = useState(null); // tin đang chờ xác nhận xóa
+  const [replyOpen, setReplyOpen] = useState(null); // id tin đang mở ô trả lời
+  const [replyText, setReplyText] = useState("");
+  const [replySaving, setReplySaving] = useState(false);
   const pageSize = 30;
+
+  function openReply(m) {
+    setReplyOpen(m.id);
+    setReplyText(m.reply || "");
+  }
+
+  async function sendReply(m) {
+    const text = replyText.trim();
+    if (!text) return;
+    setReplySaving(true);
+    try {
+      const updated = await api.adminReplyMessage(m.id, text);
+      setData((d) => ({
+        ...d,
+        items: d.items.map((x) =>
+          x.id === m.id ? { ...x, reply: updated.reply, replied_at: updated.replied_at, status: updated.status } : x,
+        ),
+      }));
+      setReplyOpen(null);
+      setReplyText("");
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setReplySaving(false);
+    }
+  }
 
   const isArchive = tab === ARCHIVE;
 
@@ -192,6 +224,7 @@ export default function AdminMessages() {
           {data.items.map((m) => {
             const meta = TYPE_META[m.kind] || TYPE_META.support;
             const unread = m.status === "new";
+            const canReply = !(m.kind === "feedback" && !m.user_id); // ẩn danh thì không trả lời được
             return (
               <article
                 key={m.id}
@@ -209,12 +242,65 @@ export default function AdminMessages() {
                     <span className="msg-time">{fmtTime(m.created_at)}</span>
                   </div>
                   <p className="msg-content">{m.content}</p>
+
+                  {m.reply && replyOpen !== m.id && (
+                    <div className="msg-reply">
+                      <span className="msg-reply-label">
+                        <Icon name="checkCircle" /> Đã phản hồi
+                        {m.replied_at ? ` · ${fmtTime(m.replied_at)}` : ""}
+                      </span>
+                      <p className="msg-reply-text">{m.reply}</p>
+                    </div>
+                  )}
+
+                  {replyOpen === m.id && (
+                    <div className="msg-reply-box">
+                      <textarea
+                        className="msg-reply-input"
+                        rows={3}
+                        value={replyText}
+                        onChange={(e) => setReplyText(e.target.value)}
+                        placeholder="Nhập nội dung phản hồi gửi tới người dùng…"
+                        autoFocus
+                      />
+                      <div className="msg-reply-actions">
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => setReplyOpen(null)}
+                          disabled={replySaving}
+                        >
+                          Hủy
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          onClick={() => sendReply(m)}
+                          disabled={replySaving || !replyText.trim()}
+                        >
+                          <Icon name="send" /> {replySaving ? "Đang gửi…" : "Gửi phản hồi"}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   <div className="msg-foot">
                     <span className="msg-from">
                       <Icon name="login" />
                       {senderOf(m)}
                     </span>
+                    {canManage && (
                     <div className="msg-actions">
+                      {canReply && replyOpen !== m.id && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          onClick={() => openReply(m)}
+                        >
+                          <Icon name={m.reply ? "edit" : "send"} />
+                          {m.reply ? "Sửa phản hồi" : "Trả lời"}
+                        </button>
+                      )}
                       {isArchive ? (
                         <button
                           type="button"
@@ -250,6 +336,7 @@ export default function AdminMessages() {
                         <Icon name="trash" /> Xóa
                       </button>
                     </div>
+                    )}
                   </div>
                 </div>
               </article>

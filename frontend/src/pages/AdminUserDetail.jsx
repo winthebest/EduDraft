@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api.js";
+import { useAuth, canAdminWrite, ROLE_META } from "../auth.jsx";
 import { ACTION_LABEL, fmtTime } from "./AdminAuditLogs.jsx";
 import QuotaBadge from "../components/QuotaBadge.jsx";
 
@@ -38,7 +39,7 @@ const DIMS = [
 ];
 
 // Tab hạn mức: hiển thị usage/limit + % từng chiều và form đặt hạn mức riêng cho user.
-function QuotaTab({ userId, initial }) {
+function QuotaTab({ userId, initial, canManage }) {
   const [q, setQ] = useState(initial);
   const [form, setForm] = useState(() => ({
     monthly_cost_limit: initial?.limits?.cost ?? "",
@@ -103,6 +104,12 @@ function QuotaTab({ userId, initial }) {
         })}
       </div>
 
+      {!canManage ? (
+        <p className="muted small" style={{ marginTop: 16 }}>
+          Tài khoản admin phụ chỉ xem — không thể chỉnh hạn mức.
+        </p>
+      ) : (
+      <>
       <h2 className="admin-sub">Đặt hạn mức riêng</h2>
       <p className="muted small">Để trống hoặc 0 = không giới hạn chiều đó.</p>
       <div className="quota-form">
@@ -133,11 +140,15 @@ function QuotaTab({ userId, initial }) {
         </button>
         {msg && <span className="muted small">{msg}</span>}
       </div>
+      </>
+      )}
     </div>
   );
 }
 
 export default function AdminUserDetail() {
+  const { user: me } = useAuth();
+  const canManage = canAdminWrite(me); // admin phụ chỉ xem
   const { userId } = useParams();
   const [params] = useSearchParams();
   const [d, setD] = useState(null);
@@ -173,8 +184,8 @@ export default function AdminUserDetail() {
           <p className="muted">{u.email}</p>
         </div>
         <div className="detail-badges">
-          <span className={`badge ${u.role === "admin" ? "approved" : "draft"}`}>
-            {u.role === "admin" ? "Quản trị" : "Người dùng"}
+          <span className={`badge ${(ROLE_META[u.role] || ROLE_META.user).cls}`}>
+            {(ROLE_META[u.role] || ROLE_META.user).label}
           </span>
           <span className={`badge ${u.is_active ? "approved" : "exported"}`}>
             {u.is_active ? "Hoạt động" : "Đã khóa"}
@@ -201,7 +212,7 @@ export default function AdminUserDetail() {
         </div>
       )}
 
-      {tab === "quota" && <QuotaTab userId={userId} initial={d.quota} />}
+      {tab === "quota" && <QuotaTab userId={userId} initial={d.quota} canManage={canManage} />}
 
       {tab === "lessons" && (
         <div className="admin-table-wrap">

@@ -5,7 +5,7 @@ from src.api import (
     admin_routes,
     auth_routes,
     document_routes,
-    lesson_routes,
+    lesson,
     message_routes,
     template_routes,
 )
@@ -14,7 +14,7 @@ from src.config import get_settings
 router = APIRouter()
 router.include_router(auth_routes.router)
 router.include_router(admin_routes.router)
-router.include_router(lesson_routes.router)
+router.include_router(lesson.router)
 router.include_router(template_routes.router)
 router.include_router(document_routes.router)
 router.include_router(message_routes.router)

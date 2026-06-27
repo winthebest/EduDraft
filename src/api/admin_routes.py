@@ -6,7 +6,7 @@ from collections import defaultdict
 from fastapi import APIRouter, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
-from src.api.deps import AdminDep, DbDep
+from src.api.deps import AdminDep, AdminWriteDep, DbDep
 from src.models.db_models import LessonProject, User
 from src.models.schemas import (
     AdminLessonRow,
@@ -17,6 +17,7 @@ from src.models.schemas import (
     AuditLogRow,
     MessageCounts,
     MessagePage,
+    MessageReplyRequest,
     MessageRow,
     MessageStatusUpdate,
     QuotaStatusOut,
@@ -210,6 +211,22 @@ async def audit_logs(db: DbDep, admin: AdminDep, page: int = 1, page_size: int =
     return AuditLogPage(total=total, page=page, page_size=page_size, items=items)
 
 
+def _message_row(m, emails: dict[int, str]) -> MessageRow:
+    return MessageRow(
+        id=m.id,
+        kind=m.kind,
+        category=m.category,
+        email=m.email,
+        content=m.content,
+        status=m.status,
+        user_id=m.user_id,
+        user_email=emails.get(m.user_id, "") if m.user_id else "",
+        created_at=m.created_at,
+        reply=m.reply or "",
+        replied_at=m.replied_at,
+    )
+
+
 @router.get("/messages", response_model=MessagePage)
 async def list_messages(
     db: DbDep,
@@ -224,20 +241,7 @@ async def list_messages(
         db, kind=kind, archived=archived, page=page, page_size=page_size
     )
     emails = {u.id: u.email for u in repositories.list_users(db)}
-    items = [
-        MessageRow(
-            id=m.id,
-            kind=m.kind,
-            category=m.category,
-            email=m.email,
-            content=m.content,
-            status=m.status,
-            user_id=m.user_id,
-            user_email=emails.get(m.user_id, "") if m.user_id else "",
-            created_at=m.created_at,
-        )
-        for m in rows
-    ]
+    items = [_message_row(m, emails) for m in rows]
     counts = MessageCounts(**repositories.message_counts(db))
     return MessagePage(
         total=total, page=page, page_size=page_size, items=items, counts=counts
@@ -246,7 +250,7 @@ async def list_messages(
 
 @router.patch("/messages/{message_id}", response_model=MessageRow)
 async def update_message(
-    message_id: int, payload: MessageStatusUpdate, db: DbDep, admin: AdminDep
+    message_id: int, payload: MessageStatusUpdate, db: DbDep, admin: AdminWriteDep
 ) -> MessageRow:
     """Đánh dấu tin đã đọc / chưa đọc."""
     msg = repositories.get_message(db, message_id)
@@ -256,21 +260,31 @@ async def update_message(
         )
     repositories.update_message_status(db, msg, payload.status)
     emails = {u.id: u.email for u in repositories.list_users(db)}
-    return MessageRow(
-        id=msg.id,
-        kind=msg.kind,
-        category=msg.category,
-        email=msg.email,
-        content=msg.content,
-        status=msg.status,
-        user_id=msg.user_id,
-        user_email=emails.get(msg.user_id, "") if msg.user_id else "",
-        created_at=msg.created_at,
-    )
+    return _message_row(msg, emails)
+
+
+@router.post("/messages/{message_id}/reply", response_model=MessageRow)
+async def reply_message(
+    message_id: int, payload: MessageReplyRequest, db: DbDep, admin: AdminWriteDep
+) -> MessageRow:
+    """Admin gửi phản hồi cho 1 tin. Góp ý ẩn danh (không có user_id) thì không trả lời được."""
+    msg = repositories.get_message(db, message_id)
+    if msg is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tin nhắn"
+        )
+    if msg.user_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Không thể phản hồi tin ẩn danh (không gắn người gửi).",
+        )
+    repositories.reply_to_message(db, msg, payload.reply)
+    emails = {u.id: u.email for u in repositories.list_users(db)}
+    return _message_row(msg, emails)
 
 
 @router.delete("/messages/{message_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_message(message_id: int, db: DbDep, admin: AdminDep) -> None:
+async def delete_message(message_id: int, db: DbDep, admin: AdminWriteDep) -> None:
     """Xóa hẳn 1 tin Hỗ trợ/Góp ý."""
     msg = repositories.get_message(db, message_id)
     if msg is None:
@@ -334,7 +348,7 @@ async def get_quota(user_id: int, db: DbDep, admin: AdminDep) -> QuotaStatusOut:
 
 @router.patch("/users/{user_id}/quota", response_model=QuotaStatusOut)
 async def update_quota(
-    user_id: int, payload: QuotaUpdate, db: DbDep, admin: AdminDep
+    user_id: int, payload: QuotaUpdate, db: DbDep, admin: AdminWriteDep
 ) -> QuotaStatusOut:
     """Đặt hạn mức RIÊNG cho user (override mặc định) — ghi audit (mục 11)."""
     user = repositories.get_user_by_id(db, user_id)
@@ -487,7 +501,7 @@ async def content(db: DbDep, admin: AdminDep) -> list[AdminUserContent]:
 
 @router.patch("/users/{user_id}", response_model=UserAdminOut)
 async def update_user(
-    user_id: int, payload: UserAdminUpdate, db: DbDep, admin: AdminDep
+    user_id: int, payload: UserAdminUpdate, db: DbDep, admin: AdminWriteDep
 ) -> UserAdminOut:
     user = repositories.get_user_by_id(db, user_id)
     if user is None:
@@ -504,7 +518,7 @@ async def update_user(
 
     # Chặn admin tự khóa hoặc tự bỏ quyền admin của chính mình -> tránh tự mất quyền.
     if user.id == admin.id:
-        if data.get("is_active") is False or data.get("role") == "user":
+        if data.get("is_active") is False or data.get("role") in ("user", "admin_viewer"):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Không thể tự khóa hoặc tự bỏ quyền admin của chính mình",
@@ -514,10 +528,15 @@ async def update_user(
     repositories.update_user(db, user, data)
     after = {"role": user.role, "is_active": user.is_active}
     if "role" in data:
+        role_action = {
+            "admin": "role.grant",
+            "admin_viewer": "role.grant_viewer",
+            "user": "role.revoke",
+        }.get(data["role"], "role.revoke")
         audit.record(
             db,
             actor_id=admin.id,
-            action="role.grant" if data["role"] == "admin" else "role.revoke",
+            action=role_action,
             target_type="user",
             target_id=user.id,
             before=before,
@@ -545,7 +564,7 @@ async def update_user(
 
 
 @router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_user(user_id: int, db: DbDep, admin: AdminDep) -> Response:
+async def delete_user(user_id: int, db: DbDep, admin: AdminWriteDep) -> Response:
     user = repositories.get_user_by_id(db, user_id)
     if user is None:
         raise HTTPException(

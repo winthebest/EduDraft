@@ -6,7 +6,7 @@ import secrets
 import urllib.parse
 import urllib.request
 
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, HTTPException, Request, Response, status
 from sqlalchemy.exc import IntegrityError
 
 from src.api.deps import DbDep, UserDep
@@ -18,8 +18,10 @@ from src.models.schemas import (
     GoogleLoginRequest,
     LoginRequest,
     RegisterRequest,
+    UpdateProfileRequest,
     UserOut,
 )
+from src.services import login_throttle
 from src.services.security import create_access_token, hash_password, verify_password
 from src.storage import repositories
 
@@ -87,7 +89,7 @@ def _clear_auth_cookie(response: Response) -> None:
 
 
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
-async def register(payload: RegisterRequest, db: DbDep) -> AuthResponse:
+async def register(payload: RegisterRequest, response: Response, db: DbDep) -> AuthResponse:
     email = _normalize_email(payload.email)
     if repositories.get_user_by_email(db, email) is not None:
         raise HTTPException(
@@ -110,14 +112,21 @@ async def register(payload: RegisterRequest, db: DbDep) -> AuthResponse:
             detail="Email đã được đăng ký",
         ) from exc
 
+    # Đăng ký xong cấp luôn phiên (cookie) -> đăng nhập tự động, không bắt nhập lại.
+    _set_auth_cookie(response, _create_user_token(user))
     return _auth_response(user)
 
 
 @router.post("/login", response_model=AuthResponse)
-async def login(payload: LoginRequest, response: Response, db: DbDep) -> AuthResponse:
+async def login(
+    payload: LoginRequest, request: Request, response: Response, db: DbDep
+) -> AuthResponse:
+    ip = login_throttle.client_ip(request)
+    login_throttle.assert_not_locked(ip)  # 429 nếu IP đã thất bại quá nhiều lần
     email = _normalize_email(payload.email)
     user = repositories.get_user_by_email(db, email)
     if user is None or not verify_password(payload.password, user.password_hash):
+        login_throttle.record_failure(ip)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Email hoặc mật khẩu không đúng",
@@ -127,12 +136,20 @@ async def login(payload: LoginRequest, response: Response, db: DbDep) -> AuthRes
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Tài khoản đã bị khóa",
         )
+    login_throttle.reset(ip)  # đăng nhập đúng -> xoá bộ đếm thất bại
     _set_auth_cookie(response, _create_user_token(user))
     return _auth_response(user)
 
 
 @router.get("/me", response_model=UserOut)
 async def me(user: UserDep) -> UserOut:
+    return _user_out(user)
+
+
+@router.patch("/me", response_model=UserOut)
+async def update_me(payload: UpdateProfileRequest, user: UserDep, db: DbDep) -> UserOut:
+    """Cập nhật hồ sơ người dùng (hiện chỉ đổi họ và tên hiển thị)."""
+    repositories.update_user(db, user, {"display_name": payload.display_name})
     return _user_out(user)
 
 

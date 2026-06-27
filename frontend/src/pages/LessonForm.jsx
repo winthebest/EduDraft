@@ -108,15 +108,21 @@ export default function LessonForm() {
 
   async function createProject() {
     setError("");
-    if (!f.title.trim()) {
+    const titleTrim = f.title.trim();
+    if (!titleTrim) {
       setError("Vui lòng nhập tên bài học.");
+      fileRef.current?.focus?.();
+      return;
+    }
+    if (titleTrim.length < 10) {
+      setError("Tên bài học quá ngắn — vui lòng nhập ít nhất 10 ký tự.");
       fileRef.current?.focus?.();
       return;
     }
     setSaving(true);
     try {
       const numPeriods = Math.max(1, Number(f.num_periods) || 1);
-      const title = f.title.trim();
+      const title = titleTrim;
       const payload = {
         title,
         subject: "chemistry",

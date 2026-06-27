@@ -5,6 +5,7 @@ const nf = new Intl.NumberFormat("vi-VN");
 
 export const ACTION_LABEL = {
   "role.grant": "Cấp quyền admin",
+  "role.grant_viewer": "Cấp quyền quản trị (chỉ xem)",
   "role.revoke": "Bỏ quyền admin",
   "user.lock": "Khóa tài khoản",
   "user.unlock": "Mở khóa tài khoản",

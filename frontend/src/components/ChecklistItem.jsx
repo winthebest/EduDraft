@@ -20,18 +20,24 @@ export default function ChecklistItem({ label, done, active, onSelect, onToggle 
           }
         }}
       >
-        <button
-          type="button"
-          className={`cli-status${done ? " done" : ""}`}
-          aria-pressed={done}
-          title={done ? "Bỏ đánh dấu hoàn thành" : "Đánh dấu hoàn thành"}
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggle();
-          }}
-        >
-          {done && <Icon name="check" />}
-        </button>
+        {onToggle ? (
+          <button
+            type="button"
+            className={`cli-status${done ? " done" : ""}`}
+            aria-pressed={done}
+            title={done ? "Bỏ đánh dấu hoàn thành" : "Đánh dấu hoàn thành"}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggle();
+            }}
+          >
+            {done && <Icon name="check" />}
+          </button>
+        ) : (
+          <span className={`cli-status${done ? " done" : ""}`} aria-hidden="true">
+            {done && <Icon name="check" />}
+          </span>
+        )}
         <span className="cli-label">{label}</span>
         <Icon name="chevronRight" className="cli-chevron" />
       </div>

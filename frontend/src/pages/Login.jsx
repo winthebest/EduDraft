@@ -6,10 +6,14 @@ import { useAuth } from "../auth.jsx";
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
 
 // Tài khoản demo gợi ý ngay tại màn đăng nhập (khớp seed ở backend database.py).
+// "Admin" ở đây trỏ tới tài khoản quyền CHỈ XEM (admin_viewer) -> an toàn để demo công khai;
+// KHÔNG quảng cáo admin toàn quyền để tránh ai cũng vào thao tác được.
 const DEMO_ACCOUNTS = [
-  { role: "Admin", email: "demo@edudraft.ai", password: "demo123" },
+  { role: "Admin", email: "adminphu@edudraft.ai", password: "adminphu123" },
   { role: "Giáo viên", email: "giaovien@edudraft.ai", password: "giaovien123" },
 ];
+
+const PUBLIC_DEMO = DEMO_ACCOUNTS;
 
 const features = [
   {
@@ -58,7 +62,20 @@ export default function Login() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
+  const [registered, setRegistered] = useState(false); // đã đăng ký xong -> hiện box + đếm ngược
+  const [countdown, setCountdown] = useState(5);
   const isRegister = mode === "register";
+
+  // Sau khi đăng ký: đếm ngược 5s rồi chuyển đến trang chủ (dashboard).
+  useEffect(() => {
+    if (!registered) return undefined;
+    if (countdown <= 0) {
+      navigate("/");
+      return undefined;
+    }
+    const t = setTimeout(() => setCountdown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [registered, countdown, navigate]);
 
   function fillDemo(acc) {
     setMode("login");
@@ -83,8 +100,8 @@ export default function Login() {
     setSuccess("");
 
     const trimmedEmail = email.trim();
-    if (isRegister && !displayName.trim()) {
-      setError("Vui lòng nhập họ và tên.");
+    if (isRegister && displayName.trim().length <= 3) {
+      setError("Họ và tên phải nhiều hơn 3 ký tự.");
       return;
     }
     if (!trimmedEmail) {
@@ -95,8 +112,8 @@ export default function Login() {
       setError("Vui lòng nhập mật khẩu.");
       return;
     }
-    if (isRegister && password.length < 6) {
-      setError("Mật khẩu phải có ít nhất 6 ký tự.");
+    if (isRegister && password.length < 8) {
+      setError("Mật khẩu phải có ít nhất 8 ký tự.");
       return;
     }
 
@@ -104,11 +121,7 @@ export default function Login() {
     try {
       if (isRegister) {
         await register(trimmedEmail, password, displayName.trim());
-        setMode("login");
-        setDisplayName("");
-        setPassword("");
-        setShowPw(false);
-        setSuccess("Tạo tài khoản thành công. Vui lòng đăng nhập.");
+        setRegistered(true); // hiện box thành công, đếm ngược 5s rồi vào dashboard
       } else {
         await login(trimmedEmail, password);
         navigate("/");
@@ -120,9 +133,9 @@ export default function Login() {
     }
   }
 
-  // Nạp Google Identity Services + render nút chính chủ. Chỉ chạy ở chế độ đăng nhập.
+  // Nạp Google Identity Services + render nút chính chủ (dùng cho cả đăng nhập & đăng ký).
   useEffect(() => {
-    if (!GOOGLE_CLIENT_ID || isRegister) return undefined;
+    if (!GOOGLE_CLIENT_ID) return undefined;
     let cancelled = false;
     function renderBtn() {
       const g = window.google;
@@ -240,7 +253,7 @@ export default function Login() {
                       type="text"
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
-                      placeholder="VD: Cô Mai"
+                      placeholder="Nguyễn Văn A"
                       autoComplete="off"
                       spellCheck={false}
                     />
@@ -291,7 +304,7 @@ export default function Login() {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Nhập mật khẩu của bạn"
                   autoComplete={isRegister ? "new-password" : "current-password"}
-                  minLength={isRegister ? 6 : undefined}
+                  minLength={isRegister ? 8 : undefined}
                   required
                 />
                 <button
@@ -341,21 +354,21 @@ export default function Login() {
               </button>
             </form>
 
-            {!isRegister && GOOGLE_CLIENT_ID && (
+            {GOOGLE_CLIENT_ID && (
               <>
                 <div className="auth-divider"><span>hoặc</span></div>
                 <div className="auth-google" ref={googleBtnRef} />
               </>
             )}
 
-            {!isRegister && (
+            {!isRegister && PUBLIC_DEMO.length > 0 && (
               <div className="auth-demo">
                 <div className="auth-demo-head">
                   <span>Tài khoản dùng thử</span>
                   <small>bấm để điền nhanh</small>
                 </div>
                 <div className="auth-demo-list">
-                  {DEMO_ACCOUNTS.map((acc) => (
+                  {PUBLIC_DEMO.map((acc) => (
                     <button
                       type="button"
                       className="auth-demo-item"
@@ -406,6 +419,29 @@ export default function Login() {
           <a href="#" onClick={(e) => e.preventDefault()}>Liên hệ</a>
         </div>
       </footer>
+
+      {registered && (
+        <div className="auth-success-overlay" role="status" aria-live="polite">
+          <div className="auth-success-box">
+            <div className="auth-success-ic">
+              <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                <path d="m5 12 4 4L19 7" />
+              </svg>
+            </div>
+            <h3 className="auth-success-title">Đăng ký thành công!</h3>
+            <p className="auth-success-sub">
+              Chào mừng bạn đến với EduDraft AI. Đang chuyển đến trang chủ trong{" "}
+              <b>{countdown}s</b>…
+            </p>
+            <div className="auth-success-bar">
+              <span style={{ width: `${((5 - countdown) / 5) * 100}%` }} />
+            </div>
+            <button type="button" className="auth-submit" onClick={() => navigate("/")}>
+              Vào ngay
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

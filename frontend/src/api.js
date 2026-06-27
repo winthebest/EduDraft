@@ -45,6 +45,8 @@ export const api = {
   login: (email, password) =>
     request("/api/v1/auth/login", { method: "POST", body: { email, password }, auth: false }),
   me: () => request("/api/v1/auth/me", { auth: false }),
+  updateProfile: (displayName) =>
+    request("/api/v1/auth/me", { method: "PATCH", body: { display_name: displayName } }),
   logout: () => request("/api/v1/auth/logout", { method: "POST", auth: false }),
   googleLogin: (credential) =>
     request("/api/v1/auth/google", { method: "POST", body: { credential }, auth: false }),
@@ -98,8 +100,17 @@ export const api = {
   },
   adminMarkMessage: (id, status) =>
     request(`/api/v1/admin/messages/${id}`, { method: "PATCH", body: { status } }),
+  adminReplyMessage: (id, reply) =>
+    request(`/api/v1/admin/messages/${id}/reply`, { method: "POST", body: { reply } }),
   adminDeleteMessage: (id) =>
     request(`/api/v1/admin/messages/${id}`, { method: "DELETE" }),
+
+  // Lịch sử Hỗ trợ/Góp ý của user + phản hồi admin.
+  myMessages: () => request("/api/v1/my-messages"),
+  // Thông báo của user: phản hồi admin gửi về (chuông).
+  notifications: () => request("/api/v1/notifications"),
+  markNotificationsRead: () =>
+    request("/api/v1/notifications/read", { method: "POST" }),
 
   listTemplates: () => request("/api/v1/templates"),
 
