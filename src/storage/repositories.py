@@ -253,6 +253,80 @@ def count_unread_messages(db: Session) -> int:
     ) or 0
 
 
+def reply_to_message(db: Session, msg, reply: str):
+    """Admin trả lời 1 tin: lưu nội dung + thời điểm; reset reply_seen để bật chuông cho user."""
+    from datetime import UTC, datetime
+
+    msg.reply = reply
+    # Naive UTC để khớp created_at và so sánh thời gian (xem db_models._now).
+    msg.replied_at = datetime.now(UTC).replace(tzinfo=None)
+    msg.reply_seen = False
+    if msg.status == "new":
+        msg.status = "read"  # admin đã đọc + trả lời
+    db.commit()
+    db.refresh(msg)
+    return msg
+
+
+def list_my_replies(db: Session, user_id: int) -> list:
+    """Các tin của user đã được admin trả lời (mới trả lời trước) — nguồn cho chuông thông báo."""
+    from src.models.db_models import SupportMessage
+
+    return list(
+        db.scalars(
+            select(SupportMessage)
+            .where(
+                SupportMessage.user_id == user_id,
+                SupportMessage.reply != "",
+            )
+            .order_by(SupportMessage.replied_at.desc())
+        )
+    )
+
+
+def list_messages_for_user(db: Session, user_id: int) -> list:
+    """Mọi tin Hỗ trợ/Góp ý user đã gửi (mới nhất trước) — cho mục 'của tôi' ở Trang chủ."""
+    from src.models.db_models import SupportMessage
+
+    return list(
+        db.scalars(
+            select(SupportMessage)
+            .where(SupportMessage.user_id == user_id)
+            .order_by(SupportMessage.created_at.desc())
+        )
+    )
+
+
+def count_unseen_replies(db: Session, user_id: int) -> int:
+    """Số phản hồi user chưa xem -> badge trên chuông."""
+    from src.models.db_models import SupportMessage
+
+    return db.scalar(
+        select(func.count(SupportMessage.id)).where(
+            SupportMessage.user_id == user_id,
+            SupportMessage.reply != "",
+            SupportMessage.reply_seen.is_(False),
+        )
+    ) or 0
+
+
+def mark_replies_seen(db: Session, user_id: int, message_id: int | None = None) -> None:
+    """Đánh dấu đã xem phản hồi (tất cả, hoặc 1 tin) cho user -> tắt badge."""
+    from src.models.db_models import SupportMessage
+
+    rows = db.scalars(
+        select(SupportMessage).where(
+            SupportMessage.user_id == user_id,
+            SupportMessage.reply != "",
+            SupportMessage.reply_seen.is_(False),
+        )
+    )
+    for m in rows:
+        if message_id is None or m.id == message_id:
+            m.reply_seen = True
+    db.commit()
+
+
 def message_counts(db: Session) -> dict:
     """Tổng & số chưa đọc theo từng loại (support/feedback) cho tab quản trị."""
     from src.models.db_models import SupportMessage

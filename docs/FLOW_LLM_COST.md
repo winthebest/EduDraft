@@ -6,10 +6,10 @@ của 2 chế độ sinh giáo án hiện có:
 1. **Sinh nhanh toàn bộ (one-shot)** — `POST /projects/{id}/generate` → LangGraph `run_generator`.
 2. **Soạn theo từng bước (flow 10 bước có duyệt giữa chừng)** — chuỗi endpoint riêng theo `STAGE_ORDER`.
 
-> Model đang dùng (sau khi revert về Gemini):
-> `GENERATOR_MODEL = gemini-2.5-pro` (core/skeleton/field/phiếu),
-> `MATERIALS_MODEL = QUIZ_MODEL = CLASSIFY_MODEL = gemini-2.5-flash` (học liệu/quiz/đề xuất).
-> Pro đắt hơn Flash ~1 bậc → **đặt việc gì lên Pro quyết định phần lớn chi phí.**
+> Model đang dùng: **Alibaba Qwen** (OpenAI-compatible).
+> `GENERATOR_MODEL` = `qwen-max`/`qwen-plus` (core/skeleton/field/phiếu) — gọi tắt **"Pro"** (model mạnh, đắt);
+> `MATERIALS_MODEL` / `QUIZ_MODEL` / `CLASSIFY_MODEL` = `qwen-plus`/`qwen-turbo` (học liệu/quiz/đề xuất) — gọi tắt **"Flash"** (rẻ ~1 bậc).
+> → **đặt việc gì lên model "Pro" quyết định phần lớn chi phí.** (Bảng dưới dùng "pro/flash" làm nhãn tầng đắt/rẻ.)
 
 ---
 
@@ -114,4 +114,4 @@ Với N ≈ 4–8 học liệu chọn lọc → **~6–10 call**, nhưng:
 - Mỗi call có thể ×3 request khi 429/503 (backoff 2/4/8s) — đốt thêm token input + thời gian.
 - RAG: ingest embed **một lần/project** (Voyage), sau đó mỗi bước chỉ embed query (rẻ). Flow
   từng bước gọi retrieve nhiều bước hơn → nhiều query embedding nhỏ hơn (chi phí không đáng kể).
-- Vision/OCR (`gemini-2.5-flash`) chỉ chạy lúc nạp tài liệu scan, không nằm trong 2 luồng sinh trên.
+- Vision/OCR (`VISION_MODEL`, mặc định `qwen-vl-max`) chỉ chạy lúc nạp tài liệu scan, không nằm trong 2 luồng sinh trên.

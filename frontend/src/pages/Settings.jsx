@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
+import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import Icon from "../components/Icon.jsx";
 import Toast from "../components/Toast.jsx";
 
@@ -20,6 +21,18 @@ const SERIES = [
 ];
 const GRADES = [10, 11, 12];
 
+// Tính năng gói Pro (đang phát triển — hiển thị dạng "Sắp ra mắt").
+const PRO_FEATURES = [
+  "Tạo giáo án bằng AI không giới hạn (bỏ hạn mức lượt/tháng)",
+  "Trò chuyện với tài liệu để chỉnh sửa nhanh",
+  "Thêm câu hỏi, rubric, phiếu hỗ trợ đọc, công cụ ôn tập và bản dịch",
+  "Biến nhận xét đánh giá thành giáo án đã chỉnh sửa",
+  "Tạo hình ảnh minh hoạ riêng cho lớp học",
+  "Tạo mô phỏng thí nghiệm bằng AI để minh hoạ trực quan cho học sinh",
+  "Dùng phụ đề YouTube làm nguồn tư liệu",
+  "AI thông minh hơn cho bài khó: nhập đề bài dài hơn, đưa thêm nhiều tài liệu và yêu cầu cần đạt để giáo án bám sát ý bạn hơn",
+];
+
 function readPrefs() {
   try {
     return JSON.parse(localStorage.getItem(PREFS_KEY)) || {};
@@ -29,7 +42,7 @@ function readPrefs() {
 }
 
 export default function Settings() {
-  const { user } = useAuth();
+  const { user, setUser } = useAuth();
   const [params, setParams] = useSearchParams();
   const tab = TABS.some((t) => t.key === params.get("tab")) ? params.get("tab") : "profile";
   const setTab = (k) => setParams(k === "profile" ? {} : { tab: k });
@@ -40,6 +53,43 @@ export default function Settings() {
     ...readPrefs(),
   }));
   const [toast, setToast] = useState("");
+  const [billing, setBilling] = useState("monthly"); // chu kỳ thanh toán gói Pro
+
+  // Đổi họ và tên hiển thị
+  const [name, setName] = useState(user?.display_name || "");
+  const [nameError, setNameError] = useState("");
+  const [nameSaving, setNameSaving] = useState(false);
+  const [confirmName, setConfirmName] = useState(false);
+  const nameTrim = name.trim();
+  const nameChanged = nameTrim !== (user?.display_name || "");
+
+  function askRename() {
+    setNameError("");
+    if (nameTrim.length < 2) {
+      setNameError("Họ và tên quá ngắn — vui lòng nhập ít nhất 2 ký tự.");
+      return;
+    }
+    if (!nameChanged) {
+      setNameError("Tên mới trùng với tên hiện tại.");
+      return;
+    }
+    setConfirmName(true);
+  }
+
+  async function confirmRename() {
+    setNameSaving(true);
+    try {
+      const updated = await api.updateProfile(nameTrim);
+      setUser(updated); // cập nhật ngay trên sidebar + ô hồ sơ
+      setName(updated.display_name);
+      setToast("Đã đổi họ và tên thành công.");
+    } catch (err) {
+      setNameError(err.message || "Đổi tên không thành công.");
+    } finally {
+      setNameSaving(false);
+      setConfirmName(false);
+    }
+  }
 
   // Đổi mật khẩu
   const [pw, setPw] = useState({ current: "", next: "", confirm: "" });
@@ -121,7 +171,31 @@ export default function Settings() {
             </div>
             <div className="field">
               <label htmlFor="acc-name">Họ và tên</label>
-              <input id="acc-name" value={user?.display_name || "—"} readOnly />
+              <div className="row" style={{ alignItems: "flex-start" }}>
+                <input
+                  id="acc-name"
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    if (nameError) setNameError("");
+                  }}
+                  placeholder="Nhập họ và tên hiển thị"
+                  maxLength={255}
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={askRename}
+                  disabled={nameSaving || !nameChanged || nameTrim.length < 2}
+                >
+                  Đổi tên
+                </button>
+              </div>
+              {nameError && (
+                <p className="error small" style={{ marginTop: 6 }}>
+                  <Icon name="warning" /> {nameError}
+                </p>
+              )}
             </div>
             <div className="field">
               <label>Vai trò</label>
@@ -132,9 +206,18 @@ export default function Settings() {
               </div>
             </div>
             <p className="muted small settings-note">
-              <Icon name="info" /> Cần đổi tên hoặc email? Liên hệ quản trị viên qua trang Hỗ trợ.
+              <Icon name="info" /> Cần đổi email? Liên hệ quản trị viên qua trang Hỗ trợ.
             </p>
           </div>
+
+          <ConfirmDialog
+            open={confirmName}
+            title="Xác nhận đổi tên"
+            message={`Đổi họ và tên hiển thị thành "${nameTrim}"?`}
+            confirmLabel={nameSaving ? "Đang đổi…" : "Xác nhận"}
+            onConfirm={confirmRename}
+            onCancel={() => setConfirmName(false)}
+          />
 
           <form className="card settings-card" onSubmit={changePassword}>
             <div className="section-head">
@@ -277,6 +360,69 @@ export default function Settings() {
           <p className="muted small settings-note">
             <Icon name="info" /> Hạn mức sử dụng do quản trị viên cấu hình. Cần tăng hạn mức? Liên
             hệ qua trang Hỗ trợ.
+          </p>
+        </div>
+      )}
+
+      {tab === "subscription" && (
+        <div className="card settings-card pro-card">
+          <span className="pro-soon">Sắp ra mắt</span>
+          <div className="pro-head">
+            <h3 className="pro-title">
+              <Icon name="sparkles" /> EduDraft Pro
+            </h3>
+            <p className="pro-desc">
+              Dành cho giáo viên muốn tạo tài nguyên không giới hạn — chỉnh sửa qua trò chuyện
+              tài liệu, cá nhân hoá theo lớp, tạo hình ảnh minh hoạ và ngữ cảnh nguồn phong phú hơn.
+            </p>
+          </div>
+
+          <div className="pro-billing">
+            <span className="pro-billing-label">Chu kỳ thanh toán</span>
+            <div className="pro-toggle" role="tablist" aria-label="Chu kỳ thanh toán">
+              <button
+                type="button"
+                className={billing === "monthly" ? "active" : ""}
+                onClick={() => setBilling("monthly")}
+              >
+                Hàng tháng
+              </button>
+              <button
+                type="button"
+                className={billing === "yearly" ? "active" : ""}
+                onClick={() => setBilling("yearly")}
+              >
+                Hàng năm <span className="pro-save">-17%</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="pro-price">
+            <span className="pro-price-amount">
+              {billing === "monthly" ? "99.000đ" : "82.000đ"}
+            </span>
+            <span className="pro-price-unit">/tháng</span>
+          </div>
+          <p className="muted small">
+            {billing === "yearly"
+              ? "Thanh toán 990.000đ/năm — tiết kiệm ~2 tháng. "
+              : ""}
+            *Giá dự kiến, có thể thay đổi khi chính thức ra mắt.
+          </p>
+
+          <ul className="pro-features">
+            {PRO_FEATURES.map((f) => (
+              <li key={f}>
+                <Icon name="checkCircle" /> {f}
+              </li>
+            ))}
+          </ul>
+
+          <button type="button" className="btn btn-primary pro-cta" disabled>
+            <Icon name="sparkles" /> Sắp ra mắt
+          </button>
+          <p className="muted small" style={{ textAlign: "center", marginTop: 8 }}>
+            Các tính năng Pro đang được phát triển và sẽ sớm có mặt.
           </p>
         </div>
       )}

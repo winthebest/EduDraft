@@ -1,0 +1,360 @@
+"""Flow tạo giáo án theo bước: khung -> đề xuất -> chọn -> sinh học liệu -> duyệt -> đồng bộ."""
+from __future__ import annotations
+
+import time
+
+from fastapi import APIRouter, HTTPException, status
+from fastapi.concurrency import run_in_threadpool
+
+from src.api.deps import DbDep, QuotaUserDep, UserDep
+from src.api.lesson.common import build_context, get_owned, logger, set_stage
+from src.config import get_settings
+from src.models.schemas import (
+    ApproveMaterialRequest,
+    GenerateMaterialsResponse,
+    MaterialResponse,
+    ProposeMaterialsResponse,
+    SelectionsResponse,
+    SelectionsUpdate,
+    SkeletonResponse,
+    SyncResponse,
+    UpdateMaterialRequest,
+)
+from src.services import generator
+from src.services.assemble import assemble_giaoan
+from src.services.retrieval import retrieve_documents
+from src.storage import repositories
+
+router = APIRouter(prefix="/projects", tags=["projects"])
+
+
+def _project_documents(db, project_id: int) -> list[dict]:
+    return [
+        {"id": d.id, "project_id": project_id, "filename": d.filename, "content": d.content}
+        for d in repositories.list_documents(db, project_id)
+    ]
+
+
+@router.post("/{project_id}/generate-skeleton", response_model=SkeletonResponse)
+async def generate_skeleton(project_id: int, db: DbDep, user: QuotaUserDep) -> SkeletonResponse:
+    """Bước 2 (flow) — sinh CHỈ khung giáo án (mục tiêu + thiết bị dự kiến + tiến trình).
+
+    Lưu khung vào draft (merge, giữ các phần cũ nếu có) và chuyển stage -> skeleton. Học
+    liệu/quiz để các bước sau. retrieve + LLM blocking -> đẩy threadpool (không chặn event loop).
+    """
+    project = get_owned(db, project_id, user)
+    documents = _project_documents(db, project_id)
+    context = build_context(project)
+
+    def _run() -> tuple[list, dict, bool]:
+        srcs = retrieve_documents(documents, context, top_k=get_settings().rag_top_k)
+        skel, mock = generator.generate_skeleton(context, srcs)
+        return srcs, skel, mock
+
+    started = time.perf_counter()
+    sources, skeleton, used_mock = await run_in_threadpool(_run)
+    elapsed = round(time.perf_counter() - started, 2)
+    logger.info(
+        "generate-skeleton: project=%d trong %.2fs (used_mock=%s, %d nguồn)",
+        project_id,
+        elapsed,
+        used_mock,
+        len(documents),
+    )
+
+    # Merge khung vào draft hiện có (nếu GV chạy lại): ghi đè các khóa khung, giữ phần khác.
+    existing = repositories.get_draft(db, project_id)
+    content = dict(existing.content_json or {}) if existing else {}
+    content.update(skeleton)
+    repositories.upsert_draft(
+        db,
+        project_id,
+        content_json=content,
+        checklist_json=(existing.checklist_json if existing else []),
+        source_chunks_json=sources,
+    )
+    set_stage(db, project, "skeleton")
+
+    return SkeletonResponse(
+        project_id=project_id,
+        draft=content,
+        stage=project.stage,
+        used_mock=used_mock,
+        elapsed_seconds=elapsed,
+    )
+
+
+@router.post("/{project_id}/propose-materials", response_model=ProposeMaterialsResponse)
+async def propose_materials(
+    project_id: int, db: DbDep, user: QuotaUserDep
+) -> ProposeMaterialsResponse:
+    """Bước 3 (flow) — AI đề xuất loại học liệu cho từng hoạt động (chưa sinh nội dung).
+
+    Cần đã có khung (draft.procedure). Lưu vào draft.content_json['material_proposals'] và
+    chuyển stage -> proposed. GV chọn ở Bước 4 (PUT /selections).
+    """
+    project = get_owned(db, project_id, user)
+    draft = repositories.get_draft(db, project_id)
+    skeleton = dict(draft.content_json or {}) if draft else {}
+    if not skeleton.get("procedure"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Chưa có khung giáo án. Hãy tạo khung (generate-skeleton) trước.",
+        )
+
+    documents = _project_documents(db, project_id)
+    context = build_context(project)
+
+    def _run() -> tuple[dict, bool]:
+        srcs = retrieve_documents(documents, context, top_k=get_settings().rag_top_k)
+        return generator.propose_materials(context, skeleton, srcs)
+
+    proposals, used_mock = await run_in_threadpool(_run)
+
+    skeleton["material_proposals"] = proposals
+    repositories.upsert_draft(
+        db,
+        project_id,
+        content_json=skeleton,
+        checklist_json=(draft.checklist_json if draft else []),
+        source_chunks_json=(draft.source_chunks_json if draft else []),
+    )
+    set_stage(db, project, "proposed")
+    logger.info(
+        "propose-materials: project=%d (used_mock=%s, %d hoạt động có đề xuất)",
+        project_id,
+        used_mock,
+        len(proposals),
+    )
+    return ProposeMaterialsResponse(
+        project_id=project_id, proposals=proposals, stage=project.stage, used_mock=used_mock
+    )
+
+
+@router.put("/{project_id}/selections", response_model=SelectionsResponse)
+async def update_selections(
+    project_id: int, payload: SelectionsUpdate, db: DbDep, user: UserDep
+) -> SelectionsResponse:
+    """Bước 4 (flow) — lưu lựa chọn học liệu của GV (không gọi LLM).
+
+    ``selections`` thay thế toàn bộ map cũ (FE gửi đầy đủ). ``stage`` (tùy chọn) cho phép
+    tiến sang configured khi GV bấm 'Tiếp tục'.
+    """
+    project = get_owned(db, project_id, user)
+    draft = repositories.get_draft(db, project_id)
+    if draft is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chưa có draft")
+
+    content = dict(draft.content_json or {})
+    content["selections"] = payload.selections
+    repositories.upsert_draft(
+        db,
+        project_id,
+        content_json=content,
+        checklist_json=draft.checklist_json,
+        source_chunks_json=draft.source_chunks_json,
+    )
+    if payload.stage is not None:
+        set_stage(db, project, payload.stage)
+    return SelectionsResponse(
+        project_id=project_id, selections=payload.selections, stage=project.stage
+    )
+
+
+@router.post("/{project_id}/generate-materials", response_model=GenerateMaterialsResponse)
+async def generate_materials(
+    project_id: int, db: DbDep, user: QuotaUserDep
+) -> GenerateMaterialsResponse:
+    """Bước 6 (flow) — sinh nội dung CHỈ các học liệu GV đã chọn (theo type + config).
+
+    Đọc material_proposals + selections trong draft. Mỗi học liệu đã chọn -> 1 call sinh
+    (bản HS + bản GV). Lưu vào draft['generated_materials'], chuyển stage -> generated.
+    """
+    project = get_owned(db, project_id, user)
+    draft = repositories.get_draft(db, project_id)
+    content = dict(draft.content_json or {}) if draft else {}
+    proposals = content.get("material_proposals") or {}
+    selections = content.get("selections") or {}
+    procedure = content.get("procedure") or []
+
+    # Gom các đề xuất đã chọn theo đúng thứ tự hoạt động -> (hoạt động, đề xuất, config).
+    chosen: list[tuple[dict, dict, dict]] = []
+    for step in procedure:
+        pid = step.get("phase_id")
+        sel = selections.get(pid) or {}
+        for prop in proposals.get(pid, []):
+            entry = sel.get(prop["id"]) or {}
+            if entry.get("selected"):
+                chosen.append((step, prop, entry.get("config") or {}))
+    if not chosen:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Chưa chọn học liệu nào để sinh. Hãy chọn ở bước đề xuất.",
+        )
+
+    documents = _project_documents(db, project_id)
+    context = build_context(project)
+
+    def _run() -> tuple[list[dict], bool]:
+        srcs = retrieve_documents(documents, context, top_k=get_settings().rag_top_k)
+        out: list[dict] = []
+        any_mock = False
+        for step, prop, config in chosen:
+            data, mock = generator.generate_material(prop["type"], context, step, config, srcs)
+            any_mock = any_mock or mock
+            out.append(
+                {
+                    "id": prop["id"],
+                    "phase_id": step.get("phase_id", ""),
+                    "type": prop["type"],
+                    "title": prop.get("label", ""),
+                    "student_view": data["student_view"],
+                    "teacher_view": data["teacher_view"],
+                    "approved": False,
+                }
+            )
+        return out, any_mock
+
+    started = time.perf_counter()
+    materials, used_mock = await run_in_threadpool(_run)
+    elapsed = round(time.perf_counter() - started, 2)
+
+    content["generated_materials"] = materials
+    repositories.upsert_draft(
+        db,
+        project_id,
+        content_json=content,
+        checklist_json=(draft.checklist_json if draft else []),
+        source_chunks_json=(draft.source_chunks_json if draft else []),
+    )
+    set_stage(db, project, "generated")
+    logger.info(
+        "generate-materials: project=%d sinh %d học liệu trong %.2fs (used_mock=%s)",
+        project_id,
+        len(materials),
+        elapsed,
+        used_mock,
+    )
+    return GenerateMaterialsResponse(
+        project_id=project_id, materials=materials, stage=project.stage, used_mock=used_mock
+    )
+
+
+def _draft_content_or_404(db, project_id: int) -> tuple:
+    """Trả (draft, content dict) hoặc 404 nếu chưa có draft."""
+    draft = repositories.get_draft(db, project_id)
+    if draft is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chưa có draft")
+    return draft, dict(draft.content_json or {})
+
+
+def _find_material(content: dict, material_id: str) -> tuple[list, int]:
+    """Tìm chỉ số học liệu trong generated_materials theo id; không có -> 404."""
+    materials = list(content.get("generated_materials") or [])
+    idx = next((i for i, m in enumerate(materials) if m.get("id") == material_id), -1)
+    if idx < 0:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy học liệu."
+        )
+    return materials, idx
+
+
+def _save_materials(db, project_id: int, draft, content: dict, materials: list) -> None:
+    content["generated_materials"] = materials
+    repositories.upsert_draft(
+        db,
+        project_id,
+        content_json=content,
+        checklist_json=draft.checklist_json,
+        source_chunks_json=draft.source_chunks_json,
+    )
+
+
+@router.put("/{project_id}/materials/{material_id}/approve", response_model=MaterialResponse)
+async def approve_material(
+    project_id: int,
+    material_id: str,
+    payload: ApproveMaterialRequest,
+    db: DbDep,
+    user: UserDep,
+) -> MaterialResponse:
+    """Bước 7 (flow) — GV duyệt / bỏ duyệt 1 học liệu (không gọi LLM)."""
+    get_owned(db, project_id, user)
+    draft, content = _draft_content_or_404(db, project_id)
+    materials, idx = _find_material(content, material_id)
+    materials[idx] = {**materials[idx], "approved": payload.approved}
+    _save_materials(db, project_id, draft, content, materials)
+    return MaterialResponse(material=materials[idx])
+
+
+@router.put("/{project_id}/materials/{material_id}", response_model=MaterialResponse)
+async def update_material(
+    project_id: int,
+    material_id: str,
+    payload: UpdateMaterialRequest,
+    db: DbDep,
+    user: UserDep,
+) -> MaterialResponse:
+    """Bước 7 (flow) — GV sửa TAY nội dung 1 học liệu (bản HS + bản GV). Không gọi LLM.
+
+    Reset approved=False vì nội dung đã đổi -> GV rà & duyệt lại cho chắc.
+    """
+    get_owned(db, project_id, user)
+    draft, content = _draft_content_or_404(db, project_id)
+    materials, idx = _find_material(content, material_id)
+    materials[idx] = {
+        **materials[idx],
+        "student_view": payload.student_view,
+        "teacher_view": payload.teacher_view,
+        "approved": False,
+    }
+    _save_materials(db, project_id, draft, content, materials)
+    return MaterialResponse(material=materials[idx])
+
+
+@router.post("/{project_id}/sync", response_model=SyncResponse)
+async def sync_giaoan(project_id: int, db: DbDep, user: QuotaUserDep) -> SyncResponse:
+    """Bước 8 (flow) — đồng bộ học liệu ĐÃ DUYỆT vào giáo án (mục II + III + phụ lục).
+
+    Cần ít nhất 1 học liệu approved. Đánh số phụ lục + dẫn chiếu (rule-based), rồi AI viết
+    d) Tổ chức thực hiện bám a/b/c + học liệu (1 call, lỗi/không key -> giữ văn bản mẫu).
+    LLM blocking -> threadpool. Chuyển stage -> synced.
+    """
+    project = get_owned(db, project_id, user)
+    draft, content = _draft_content_or_404(db, project_id)
+    approved = [m for m in (content.get("generated_materials") or []) if m.get("approved")]
+    if not approved:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Chưa duyệt học liệu nào. Hãy duyệt ít nhất một học liệu trước khi đồng bộ.",
+        )
+
+    documents = _project_documents(db, project_id)
+    context = build_context(project)
+
+    def _run() -> tuple[dict, bool]:
+        srcs = retrieve_documents(documents, context, top_k=get_settings().rag_top_k)
+        assembled = assemble_giaoan(content)
+        return generator.enrich_to_chuc(context, assembled, srcs)
+
+    synced, used_fallback = await run_in_threadpool(_run)
+    repositories.upsert_draft(
+        db,
+        project_id,
+        content_json=synced,
+        checklist_json=draft.checklist_json,
+        source_chunks_json=draft.source_chunks_json,
+    )
+    set_stage(db, project, "synced")
+    logger.info(
+        "sync: project=%d ghép %d học liệu (to_chuc AI=%s)",
+        project_id,
+        len(approved),
+        not used_fallback,
+    )
+    return SyncResponse(
+        project_id=project_id,
+        draft=synced,
+        stage=project.stage,
+        appendix=synced.get("appendix", []),
+    )

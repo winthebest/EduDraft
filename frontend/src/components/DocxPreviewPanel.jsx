@@ -546,6 +546,23 @@ export default function DocxPreviewPanel({ project, draft, checklist, materials,
   // Khối đang được sửa -> highlight nhấp nháy. Giữ ~1.3s sau lần gõ cuối rồi tắt.
   const [flashKey, setFlashKey] = useState("");
   const scrollRef = useRef(null);
+  // Tự scale trang A4 vừa khít bề rộng panel (thay zoom cố định) — cập nhật khi resize.
+  const [zoom, setZoom] = useState(0.62);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return undefined;
+    const PAGE_PX = 793.7; // 21cm @ 96dpi
+    const recompute = () => {
+      const cs = getComputedStyle(el);
+      const avail = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      if (avail > 0) setZoom(Math.max(0.35, Math.min(1, avail / PAGE_PX)));
+    };
+    recompute();
+    const ro = new ResizeObserver(recompute);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   useEffect(() => {
     if (!flash?.key) return undefined;
@@ -588,7 +605,7 @@ export default function DocxPreviewPanel({ project, draft, checklist, materials,
       ) : null}
 
       <div className="preview-scroll" ref={scrollRef}>
-        <div className="gv-page">
+        <div className="gv-page" style={{ zoom }}>
           {activeKind === "giao_an" ? (
             <GiaoAnDoc project={project} draft={draft} checklist={checklist} materials={materials} flashKey={flashKey} show={show} />
           ) : activeKind === "student" ? (

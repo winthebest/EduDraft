@@ -18,7 +18,10 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 def _now() -> datetime:
-    return datetime.now(UTC)
+    # Naive UTC (bỏ tzinfo): cột DateTime không lưu timezone, và metrics/quota so sánh ở
+    # naive UTC (xem metrics._utc_now_naive). Trả tz-aware sẽ lệch khi lọc cửa sổ thời gian
+    # trên SQLite (so chuỗi "...+00:00"). Thống nhất naive UTC ở MỌI nơi ghi created_at/updated_at.
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 class Base(DeclarativeBase):
@@ -203,6 +206,10 @@ class SupportMessage(Base):
     content: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(String(20), default="new", index=True)  # new|read
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now, index=True)
+    # Admin trả lời: nội dung + thời điểm; reply_seen=False -> user chưa xem (bật chuông).
+    reply: Mapped[str] = mapped_column(Text, default="")
+    replied_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    reply_seen: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class Draft(Base):

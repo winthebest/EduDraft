@@ -45,7 +45,7 @@ async def test_generate_materials_only_selected(auth_client):
 
 
 async def test_generate_materials_requires_selection(auth_client):
-    created = await auth_client.post("/api/v1/projects", json={"title": "Chưa chọn"})
+    created = await auth_client.post("/api/v1/projects", json={"title": "Bài chưa chọn học liệu"})
     pid = created.json()["id"]
     await auth_client.post(f"/api/v1/projects/{pid}/generate-skeleton")
     await auth_client.post(f"/api/v1/projects/{pid}/propose-materials")

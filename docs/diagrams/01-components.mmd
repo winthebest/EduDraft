@@ -29,18 +29,18 @@ graph TB
         AGENT["LangGraph generator<br/>(graph.py · nodes · state)"]
 
         subgraph RAG["src/rag — RAG semantic"]
-            CHUNK["chunking"] --> EMB["embeddings<br/>SentenceTransformer"]
-            EMB --> VS["vector_store — ChromaDB"]
+            CHUNK["chunking"] --> EMB["embeddings<br/>Voyage (voyage-4)"]
+            EMB --> VS["vector_store — pgvector"]
             VS --> RETR["retriever — top-k"]
         end
     end
 
     subgraph DATA["Data Layer — SQLAlchemy 2.0"]
-        DB[("SQLite / Postgres<br/>users · lesson_projects<br/>documents · drafts")]
+        DB[("Postgres + pgvector<br/>users · lesson_projects<br/>documents · drafts · usage_events")]
     end
 
-    LLM["OpenAI-compatible LLM<br/>(chat + vision)"]
-    CHROMA[("ChromaDB persist dir")]
+    LLM["Qwen — OpenAI-compatible<br/>(chat + vision)"]
+    PGV[("pgvector store<br/>(trong Postgres)")]
 
     APIJS -->|"HTTP/REST + Bearer"| ROUTES
     ROUTES --> AUTH & LESSON & DOC & TPL
@@ -56,7 +56,7 @@ graph TB
     CLS --> LLMSVC
     ING --> LLMSVC
     LLMSVC -->|"gọi LLM, lỗi → mock fallback"| LLM
-    VS --> CHROMA
+    VS --> PGV
     DEPS --> DB
     LESSON --> DB
     AUTH --> DB

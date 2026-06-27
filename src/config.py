@@ -117,6 +117,9 @@ class Settings(BaseSettings):
     # Tài khoản giáo viên demo (role thường) — để thử luồng người dùng, tách khỏi admin.
     demo_teacher_email: str = "giaovien@edudraft.ai"
     demo_teacher_password: str = "giaovien123"
+    # Tài khoản admin phụ demo (role admin_viewer) — chỉ xem, không thao tác quản trị.
+    demo_viewer_email: str = "adminphu@edudraft.ai"
+    demo_viewer_password: str = "adminphu123"
     jwt_secret_key: str = "edudraft-dev-jwt-secret-change-me"
     jwt_algorithm: Literal["HS256"] = "HS256"
     jwt_expires_minutes: int = Field(default=60 * 24, ge=1, le=60 * 24 * 30)

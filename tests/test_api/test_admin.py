@@ -7,7 +7,13 @@ async def _register(client, email, password="secret123", name="User"):
         json={"email": email, "password": password, "display_name": name},
     )
     assert res.status_code == 201, res.text
-    return res.json()["user"]
+    user = res.json()["user"]
+    # Register giờ TỰ đăng nhập (đặt cookie user mới). Các test admin gọi helper này khi đang
+    # là demo (admin) rồi tiếp tục thao tác admin -> đăng nhập lại demo để giữ phiên admin.
+    await client.post(
+        "/api/v1/auth/login", json={"email": "demo@edudraft.ai", "password": "demo123"}
+    )
+    return user
 
 
 async def _login(client, email, password="secret123"):

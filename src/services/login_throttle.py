@@ -1,0 +1,68 @@
+"""Chống brute-force / credential-stuffing cho đăng nhập (bảo mật).
+
+In-memory per-process (Render free = 1 instance là đủ; nhiều instance cần Redis — chưa làm,
+xem [[llm-provider-qwen-dashscope]]). Đếm số lần ĐĂNG NHẬP THẤT BẠI theo IP trong cửa sổ
+trượt; vượt ngưỡng -> khoá tạm và trả 429. Đăng nhập THÀNH CÔNG xoá bộ đếm của IP đó.
+
+PBKDF2 đã làm mỗi lần thử tốn ~chục ms, nhưng không chặn được kẻ thử hàng loạt -> lớp này
+giới hạn tần suất để chặn dò mật khẩu.
+"""
+from __future__ import annotations
+
+import threading
+import time
+
+from fastapi import HTTPException, Request, status
+
+# Ngưỡng: tối đa _MAX_FAILS lần thất bại / _WINDOW_S giây / IP -> khoá tới khi cửa sổ trôi qua.
+_WINDOW_S = 15 * 60
+_MAX_FAILS = 10
+
+_LOCK = threading.Lock()
+_fails: dict[str, list[float]] = {}
+
+
+def client_ip(request: Request) -> str:
+    """IP client gốc. Sau proxy (Vercel/Render) lấy phần tử đầu của X-Forwarded-For."""
+    xff = request.headers.get("x-forwarded-for", "")
+    if xff:
+        return xff.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _pruned(timestamps: list[float], now: float) -> list[float]:
+    cutoff = now - _WINDOW_S
+    return [t for t in timestamps if t >= cutoff]
+
+
+def assert_not_locked(ip: str) -> None:
+    """Raise 429 nếu IP đã vượt ngưỡng thất bại trong cửa sổ hiện tại."""
+    now = time.monotonic()
+    with _LOCK:
+        fails = _pruned(_fails.get(ip, []), now)
+        _fails[ip] = fails
+        if len(fails) >= _MAX_FAILS:
+            retry = max(1, int(_WINDOW_S - (now - fails[0])))
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=(
+                    "Quá nhiều lần đăng nhập thất bại. "
+                    f"Vui lòng thử lại sau ~{max(1, retry // 60)} phút."
+                ),
+                headers={"Retry-After": str(retry)},
+            )
+
+
+def record_failure(ip: str) -> None:
+    """Ghi 1 lần đăng nhập thất bại cho IP."""
+    now = time.monotonic()
+    with _LOCK:
+        fails = _pruned(_fails.get(ip, []), now)
+        fails.append(now)
+        _fails[ip] = fails
+
+
+def reset(ip: str) -> None:
+    """Xoá bộ đếm khi đăng nhập thành công."""
+    with _LOCK:
+        _fails.pop(ip, None)

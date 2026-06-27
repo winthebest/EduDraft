@@ -173,6 +173,25 @@ const TOURS = {
 
 // Đang có 1 tour chạy -> không mở chồng (effect có thể bắn lại khi state đổi).
 let tourActive = false;
+// Giữ tham chiếu driver đang chạy để dọn khi rời trang (driver gắn vào <body>, không theo
+// vòng đời React). Không dọn -> tourActive kẹt true -> mọi hướng dẫn sau bị chặn.
+let activeDriver = null;
+let skipSeenOnDestroy = false;
+
+// Dừng tour đang chạy (gọi khi Editor unmount / đổi trang). KHÔNG đánh dấu "đã xem" để lần
+// sau quay lại bước đó vẫn hiện hướng dẫn. An toàn khi không có tour nào (tự reset cờ).
+export function stopTour() {
+  if (activeDriver) {
+    skipSeenOnDestroy = true;
+    try {
+      activeDriver.destroy();
+    } catch {
+      /* ignore */
+    }
+  }
+  tourActive = false;
+  activeDriver = null;
+}
 
 // Chạy tour cho 1 stage. force=true để xem lại (bỏ mọi bộ nhớ/skip). Lọc bỏ:
 //  - bước có element không tồn tại trên DOM (vd preview đang mở -> nút sidebar biến mất);
@@ -225,10 +244,17 @@ export function runTour(stage, { force = false } = {}) {
     },
     onDestroyed: () => {
       tourActive = false;
+      activeDriver = null;
+      // Dọn do điều hướng (stopTour) -> bỏ qua đánh dấu để quay lại vẫn còn hướng dẫn.
+      if (skipSeenOnDestroy) {
+        skipSeenOnDestroy = false;
+        return;
+      }
       markSeen(stage);
       shown.forEach((s) => s.id && markStepSeen(s.id));
     },
   });
+  activeDriver = d;
   d.drive();
 }
 

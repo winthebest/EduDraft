@@ -2,7 +2,7 @@
 
 ## System Overview
 
-EduDraft AI là một ứng dụng 3 tầng: **React/Vite frontend** ↔ **FastAPI backend** ↔ **SQLite/Postgres**. Lõi sinh nội dung là một **agent LangGraph** điều phối nhiều lần gọi LLM (chia theo nhóm core / học liệu / quiz), kèm **nhánh có điều kiện** (retrieval, safety gate) và **vòng lặp regenerate** dựa trên một checklist chất lượng rule-based. App được thiết kế để chạy được cả khi **không có API key** nhờ cơ chế mock fallback.
+EduDraft AI là một ứng dụng 3 tầng: **React/Vite frontend** ↔ **FastAPI backend** ↔ **Postgres + pgvector** (SQLite cho test/fallback). Lõi sinh nội dung là một **agent LangGraph** điều phối nhiều lần gọi LLM (chia theo nhóm core / học liệu / quiz), kèm **nhánh có điều kiện** (retrieval, safety gate) và **vòng lặp regenerate** dựa trên một checklist chất lượng rule-based. App được thiết kế để chạy được cả khi **không có API key** nhờ cơ chế mock fallback.
 
 ## Architecture Diagram — Components
 
@@ -38,18 +38,18 @@ graph TB
         AGENT["LangGraph generator<br/>(graph.py · nodes · state)"]
 
         subgraph RAG["src/rag — RAG semantic"]
-            CHUNK["chunking"] --> EMB["embeddings<br/>SentenceTransformer"]
-            EMB --> VS["vector_store — ChromaDB"]
+            CHUNK["chunking"] --> EMB["embeddings<br/>Voyage (voyage-4)"]
+            EMB --> VS["vector_store — pgvector"]
             VS --> RETR["retriever — top-k"]
         end
     end
 
     subgraph DATA["Data Layer — SQLAlchemy 2.0"]
-        DB[("SQLite / Postgres<br/>users · lesson_projects<br/>documents · drafts")]
+        DB[("Postgres + pgvector<br/>users · lesson_projects<br/>documents · drafts · usage_events")]
     end
 
-    LLM["OpenAI-compatible LLM<br/>(chat + vision)"]
-    CHROMA[("ChromaDB persist dir")]
+    LLM["Qwen — OpenAI-compatible<br/>(chat + vision)"]
+    PGV[("pgvector store<br/>(trong Postgres)")]
 
     APIJS -->|"HTTP/REST + cookie"| ROUTES
     ROUTES --> AUTH & LESSON & DOC & TPL
@@ -65,15 +65,13 @@ graph TB
     CLS --> LLMSVC
     ING --> LLMSVC
     LLMSVC -->|"gọi LLM, lỗi → mock fallback"| LLM
-    VS --> CHROMA
+    VS --> PGV
     DEPS --> DB
     LESSON --> DB
     AUTH --> DB
 ```
 
-> Ảnh PNG: [`docs/diagrams/01-components.png`](docs/diagrams/01-components.png)
->
-> ![Components](docs/diagrams/01-components.png)
+> Nguồn `.mmd`: [`docs/diagrams/01-components.mmd`](docs/diagrams/01-components.mmd)
 
 ## Components
 
@@ -95,10 +93,9 @@ graph TB
 - **State:** `GenState` (TypedDict, `total=False`) — `src/agents/state.py`. Mỗi node đọc/ghi phần của mình: `context`, `documents`, `sources`, `core`, `materials`, `quiz`, `draft`, `checklist`, cùng các biến điều khiển `core_attempts`, `regen_count`, `used_mock`, `warnings`.
 - **Nodes** (`src/agents/nodes/lesson_nodes.py`):
   - `validate` — normalize context (đảm bảo list/dict mặc định).
-  - `retrieve` — RAG semantic: chunk tài liệu + embed + semantic search top-4 qua ChromaDB (chỉ chạy khi có document; xem [`docs/RAG.md`](docs/RAG.md)).
+  - `retrieve` — RAG semantic: chunk tài liệu + embed (Voyage) + semantic search top-k qua pgvector (chỉ chạy khi có document; xem [`docs/RAG.md`](docs/RAG.md)).
   - `core` — sinh phần lõi giáo án (overview, objectives, procedure, safety…).
-  - `materials` — sinh học liệu (worksheet, homework, differentiation).
-  - `quiz` — sinh quiz + answer key.
+  - `extras` — sinh học liệu (slide_outline, homework) + quiz + answer key trong **1 call gộp** (giảm rate-limit); tách lại thành materials/quiz khi merge.
   - `merge` — gộp core + materials + quiz thành 1 draft.
   - `checklist` — chấm 13 tiêu chí rule-based.
   - `regen` — regenerate đúng nhóm module còn fail sửa được.
@@ -115,21 +112,18 @@ graph LR
     V -->|không| C[core]
     R --> C
     C -->|thiếu safety & cần thí nghiệm| C
-    C -->|ok| M[materials]
-    M --> Q[quiz]
-    Q --> MG[merge]
+    C -->|ok| X["extras: học liệu + quiz (1 call)"]
+    X --> MG[merge]
     MG --> CK[checklist]
     CK -->|còn fail sửa được & chưa hết lượt| RG[regen]
     RG --> MG
     CK -->|đạt / hết lượt| E([END])
 ```
 
-> Ảnh PNG: [`docs/diagrams/03-agent-graph.png`](docs/diagrams/03-agent-graph.png)
->
-> ![Agent graph](docs/diagrams/03-agent-graph.png)
+> Nguồn `.mmd`: [`docs/diagrams/03-agent-graph.mmd`](docs/diagrams/03-agent-graph.mmd)
 
 ### 4. Database
-- **Type:** SQLite mặc định (`data/edudraft.db`), có thể chuyển Postgres qua `DATABASE_URL` (service `db` trong `docker-compose.yml`).
+- **Type:** Postgres + pgvector (dev qua `docker compose up -d db`, production Supabase) đặt qua `DATABASE_URL`. SQLite chỉ là fallback zero-config + DB cho test.
 - **ORM:** SQLAlchemy 2.0 (`src/models/db_models.py`), tạo bảng tự động lúc khởi động (chưa dùng Alembic ở MVP).
 - **Tables:**
   - `users` — tài khoản (email, password_hash; `demo_token` là cột legacy không còn dùng trong flow hiện tại).
@@ -138,9 +132,9 @@ graph LR
   - `drafts` — kết quả sinh (1 project : 1 draft): `content_json`, `checklist_json`, `source_chunks_json`.
 
 ### 5. Retrieval (RAG semantic)
-- Implementation thật ở **`src/rag/`** (chunking → embeddings → ChromaDB vector store → retriever); `src/services/retrieval.py` chỉ là **adapter mỏng** giữ shape dict cũ để graph/API không phụ thuộc vào backend retrieval.
-- Tài liệu được chunk theo heading Markdown, embed bằng **SentenceTransformer** (đa ngữ, có tiếng Việt), upsert vào **ChromaDB** (`chroma_persist_dir`) với `stable_chunk_id` để upsert đè không tạo bản trùng, rồi **semantic search top-k** lọc theo scope của lần generate hiện tại.
-- `chromadb` + `sentence-transformers` được **import lazy**: thiếu thư viện chỉ báo lỗi khi thực sự cần retrieval, không chặn app khởi động. Chi tiết: [`docs/RAG.md`](docs/RAG.md).
+- Implementation thật ở **`src/rag/`** (chunking → embeddings → vector store → retriever); `src/services/retrieval.py` chỉ là **adapter mỏng** giữ shape dict cũ để graph/API không phụ thuộc vào backend retrieval.
+- Tài liệu được chunk theo heading Markdown, embed bằng **Voyage AI** (`voyage-4`, 1024 chiều — API, không cần torch nên image prod nhẹ), upsert vào **pgvector** (bảng `rag_chunks` trong Postgres) với `stable_chunk_id` để upsert đè không tạo bản trùng, rồi **semantic search top-k** lọc theo scope của lần generate hiện tại.
+- Vector backend chọn qua `VECTOR_BACKEND`: **`pgvector`** (mặc định dev/prod — sống qua restart, khớp deploy) hoặc **`chroma`** (đĩa local, tùy chọn thử nhanh). Chi tiết: [`docs/RAG.md`](docs/RAG.md).
 
 ## Data Flow
 
@@ -153,8 +147,8 @@ sequenceDiagram
     participant API as FastAPI /api/v1
     participant ING as ingest (pypdf/OCR)
     participant G as LangGraph generator
-    participant RAG as src/rag (Chroma)
-    participant LLM as LLM (chat/vision)
+    participant RAG as src/rag (Voyage + pgvector)
+    participant LLM as LLM Qwen (chat/vision)
     participant DB as DB (SQLAlchemy)
 
     T->>FE: Đăng nhập
@@ -182,9 +176,9 @@ sequenceDiagram
     FE->>API: POST /projects/{id}/generate
     API->>G: run_generator(context, documents)
     G->>RAG: retrieve top-k (nếu có document)
-    RAG->>LLM: embed query
+    RAG->>RAG: embed query (Voyage) → pgvector top-k
     RAG-->>G: source chunks
-    G->>LLM: core → materials → quiz (mock nếu lỗi)
+    G->>LLM: core → extras (học liệu + quiz, gộp 1 call; mock nếu lỗi)
     G->>G: merge → checklist → regen loop
     G-->>API: draft + checklist + sources + warnings
     API->>DB: upsert drafts
@@ -200,9 +194,7 @@ sequenceDiagram
     API-->>FE: file .docx
 ```
 
-> Ảnh PNG: [`docs/diagrams/02-dataflow.png`](docs/diagrams/02-dataflow.png)
->
-> ![Data flow](docs/diagrams/02-dataflow.png)
+> Nguồn `.mmd`: [`docs/diagrams/02-dataflow.mmd`](docs/diagrams/02-dataflow.mmd)
 
 ### Chi tiết — sinh một giáo án (`/generate`)
 
@@ -217,16 +209,20 @@ sequenceDiagram
 
 ```mermaid
 graph LR
-    subgraph Docker Compose
-        BE[backend - uvicorn]
-        DBC[(postgres :5432)]
+    subgraph Prod["Production"]
+        VER["Vercel — frontend build (static)"]
+        REN["Render — backend (Docker, uvicorn)"]
+        SUP[("Supabase — Postgres + pgvector")]
+        VER -->|proxy /api/*| REN --> SUP
     end
-    FE[frontend build - static] --> BE --> DBC
+    subgraph Local["Local (docker-compose)"]
+        BE["backend - uvicorn"]
+        DBC[("postgres :5432 (pgvector)")]
+        BE --> DBC
+    end
 ```
 
-> Ảnh PNG: [`docs/diagrams/04-deployment.png`](docs/diagrams/04-deployment.png)
->
-> ![Deployment](docs/diagrams/04-deployment.png)
+> Nguồn `.mmd`: [`docs/diagrams/04-deployment.mmd`](docs/diagrams/04-deployment.mmd)
 
 - `Dockerfile` (multi-stage) build backend; `docker-compose.yml` chạy backend + Postgres.
 - Frontend build tĩnh (`npm run build` → `frontend/dist`), deploy riêng (vd Vercel) và trỏ `VITE_API_URL` về backend.
@@ -247,6 +243,6 @@ graph LR
 | Agent | LangGraph | Cần nhánh có điều kiện (retrieval, safety) + vòng lặp regenerate — vượt khả năng một chain tuyến tính |
 | Chia nhiều LLM call | core / materials / quiz | Mỗi nhóm prompt gọn, dễ regenerate đúng phần thiếu, giảm lỗi JSON dài |
 | Checklist | rule-based | Kết quả tất định, giải thích được, làm tín hiệu cho vòng lặp regenerate |
-| Database | SQLite (dev) → Postgres | Khởi động không cần hạ tầng; nâng cấp Postgres khi deploy |
-| Retrieval | ChromaDB + SentenceTransformers | Semantic search bám nội dung tốt hơn keyword; tách `src.rag` sau adapter để dễ đổi vector DB |
+| Database | Postgres + pgvector | Vector store sống cùng DB (1 hạ tầng); SQLite cho test/zero-config |
+| Retrieval | Voyage embeddings + pgvector | Embed qua API (image prod nhẹ, không torch); tách `src.rag` sau adapter để dễ đổi vector DB (Chroma vẫn là tùy chọn) |
 | Frontend | React + Vite | Dev nhanh, proxy sẵn, build tĩnh dễ deploy |

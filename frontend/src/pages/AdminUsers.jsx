@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api.js";
-import { useAuth } from "../auth.jsx";
+import { useAuth, canAdminWrite, ROLE_META } from "../auth.jsx";
 import ActionMenu from "../components/ActionMenu.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import QuotaBadge from "../components/QuotaBadge.jsx";
@@ -19,6 +19,7 @@ function fmtDate(s) {
 
 export default function AdminUsers() {
   const { user } = useAuth();
+  const canManage = canAdminWrite(user); // admin phụ chỉ xem -> ẩn mọi thao tác
   const navigate = useNavigate();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -136,8 +137,8 @@ export default function AdminUsers() {
                       </div>
                     </td>
                     <td>
-                      <span className={`badge ${u.role === "admin" ? "approved" : "draft"}`}>
-                        {u.role === "admin" ? "Quản trị" : "Người dùng"}
+                      <span className={`badge ${(ROLE_META[u.role] || ROLE_META.user).cls}`}>
+                        {(ROLE_META[u.role] || ROLE_META.user).label}
                       </span>
                     </td>
                     <td>
@@ -155,31 +156,42 @@ export default function AdminUsers() {
                       <Link className="btn btn-ghost sm" to={`/admin/users/${u.id}`}>
                         Chi tiết
                       </Link>
-                      <ActionMenu
-                        items={[
-                          {
-                            label: u.role === "admin" ? "Bỏ quyền admin" : "Cấp quyền admin",
-                            disabled: busy || isSelf,
-                            onClick: () =>
-                              patch(u, { role: u.role === "admin" ? "user" : "admin" }),
-                          },
-                          {
-                            label: u.is_active ? "Khóa tài khoản" : "Mở khóa tài khoản",
-                            disabled: busy || isSelf,
-                            onClick: () => patch(u, { is_active: !u.is_active }),
-                          },
-                          {
-                            label: "Đặt hạn mức",
-                            onClick: () => navigate(`/admin/users/${u.id}?tab=quota`),
-                          },
-                          {
-                            label: "Xóa tài khoản",
-                            danger: true,
-                            disabled: busy || isSelf,
-                            onClick: () => setConfirm(u),
-                          },
-                        ]}
-                      />
+                      {canManage && (
+                        <ActionMenu
+                          items={[
+                            u.role !== "admin" && {
+                              label: "Cấp quyền admin",
+                              disabled: busy || isSelf,
+                              onClick: () => patch(u, { role: "admin" }),
+                            },
+                            u.role !== "admin_viewer" && {
+                              label: "Cấp quyền quản trị (chỉ xem)",
+                              disabled: busy || isSelf,
+                              onClick: () => patch(u, { role: "admin_viewer" }),
+                            },
+                            u.role !== "user" && {
+                              label: "Chuyển về người dùng",
+                              disabled: busy || isSelf,
+                              onClick: () => patch(u, { role: "user" }),
+                            },
+                            {
+                              label: u.is_active ? "Khóa tài khoản" : "Mở khóa tài khoản",
+                              disabled: busy || isSelf,
+                              onClick: () => patch(u, { is_active: !u.is_active }),
+                            },
+                            {
+                              label: "Đặt hạn mức",
+                              onClick: () => navigate(`/admin/users/${u.id}?tab=quota`),
+                            },
+                            {
+                              label: "Xóa tài khoản",
+                              danger: true,
+                              disabled: busy || isSelf,
+                              onClick: () => setConfirm(u),
+                            },
+                          ].filter(Boolean)}
+                        />
+                      )}
                     </td>
                   </tr>
                 );

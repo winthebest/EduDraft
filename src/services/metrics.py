@@ -95,12 +95,15 @@ def overview(db: Session) -> dict:
         )
         or 0
     )
-    calls_real_month = (
+    # Số "lượt sinh" THẬT trong tháng = số project distinct có call thật (1 giáo án ~3-4 call).
+    # Dùng để tính cost MỖI GIÁO ÁN (không phải mỗi call) cho khớp baseline cost_per_gen.
+    gens_real_month = (
         db.scalar(
-            select(func.count(UsageEvent.id)).where(
+            select(func.count(func.distinct(UsageEvent.project_id))).where(
                 UsageEvent.created_at >= month,
                 UsageEvent.used_mock.is_(False),
                 UsageEvent.ok.is_(True),
+                UsageEvent.project_id.is_not(None),
             )
         )
         or 0
@@ -148,8 +151,9 @@ def overview(db: Session) -> dict:
 
     success_rate = (calls_ok / calls_total) if calls_total else 1.0
     mock_rate = (calls_mock / calls_total) if calls_total else 0.0
-    # Chi phí trung bình mỗi lượt sinh THẬT trong tháng (cùng khung cost_month -> nhất quán).
-    cost_per_gen = (cost_month / calls_real_month) if calls_real_month else 0.0
+    # Chi phí trung bình mỗi GIÁO ÁN (lượt sinh) THẬT trong tháng = tổng cost / số project
+    # distinct (KHÔNG chia cho số call — 1 giáo án gồm nhiều call, chia call sẽ ra ~1/3 thực tế).
+    cost_per_gen = (cost_month / gens_real_month) if gens_real_month else 0.0
 
     return {
         "users_total": users_total,

@@ -4,8 +4,8 @@ sequenceDiagram
     participant API as FastAPI /api/v1
     participant ING as ingest (pypdf/OCR)
     participant G as LangGraph generator
-    participant RAG as src/rag (Chroma)
-    participant LLM as LLM (chat/vision)
+    participant RAG as src/rag (Voyage + pgvector)
+    participant LLM as LLM Qwen (chat/vision)
     participant DB as DB (SQLAlchemy)
 
     T->>FE: Đăng nhập
@@ -33,9 +33,9 @@ sequenceDiagram
     FE->>API: POST /projects/{id}/generate
     API->>G: run_generator(context, documents)
     G->>RAG: retrieve top-k (nếu có document)
-    RAG->>LLM: embed query
+    RAG->>RAG: embed query (Voyage) → pgvector top-k
     RAG-->>G: source chunks
-    G->>LLM: core → materials → quiz (mock nếu lỗi)
+    G->>LLM: core → extras (học liệu + quiz, gộp 1 call; mock nếu lỗi)
     G->>G: merge → checklist → regen loop
     G-->>API: draft + checklist + sources + warnings
     API->>DB: upsert drafts

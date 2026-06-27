@@ -113,7 +113,7 @@ export default function Landing() {
         <section className="lp-hero">
           <div className="lp-hero-inner">
             <div className="lp-hero-copy">
-              <span className="lp-eyebrow">{I.spark} Trợ lý soạn giáo án Hóa học THCS</span>
+              <span className="lp-eyebrow">{I.spark} Trợ lý soạn giáo án Hóa học THPT</span>
               <h1 className="lp-h1">
                 Soạn giáo án chuẩn 5512,<br />
                 <span className="grad">nhanh gấp 10 lần</span>
@@ -258,7 +258,7 @@ export default function Landing() {
               <img src="/edudraft_icon.png" alt="" className="lp-logo-img" />
               <span>EduDraft <small>AI</small></span>
             </a>
-            <p>Trợ lý sinh nháp giáo án Hóa học THCS — hỗ trợ bởi AI, giáo viên kiểm duyệt.</p>
+            <p>Trợ lý sinh nháp giáo án Hóa học THPT — hỗ trợ bởi AI, giáo viên kiểm duyệt.</p>
           </div>
           <nav className="lp-footer-links" aria-label="Liên kết chân trang">
             <a href="#features">Tính năng</a>

@@ -21,13 +21,36 @@ class LoginRequest(BaseModel):
 
 class RegisterRequest(BaseModel):
     email: str = Field(..., min_length=3, max_length=255)
-    password: str = Field(..., min_length=6, max_length=255)
+    password: str = Field(..., min_length=8, max_length=255)
     display_name: str = Field("", max_length=255)
+
+    @field_validator("display_name")
+    @classmethod
+    def _name_length(cls, v: str) -> str:
+        # Có nhập tên thì phải > 3 ký tự; để trống -> backend tự lấy phần trước @ của email.
+        v = v.strip()
+        if v and len(v) <= 3:
+            raise ValueError("Họ và tên phải nhiều hơn 3 ký tự.")
+        return v
 
 
 class ChangePasswordRequest(BaseModel):
     current_password: str = Field(..., min_length=1, max_length=255)
     new_password: str = Field(..., min_length=6, max_length=255)
+
+
+class UpdateProfileRequest(BaseModel):
+    """Cập nhật hồ sơ — hiện chỉ đổi họ và tên hiển thị."""
+
+    display_name: str = Field(..., min_length=1, max_length=255)
+
+    @field_validator("display_name")
+    @classmethod
+    def _name_min_length(cls, v: str) -> str:
+        v = v.strip()
+        if len(v) < 2:
+            raise ValueError("Họ và tên quá ngắn — vui lòng nhập ít nhất 2 ký tự.")
+        return v
 
 
 class GoogleLoginRequest(BaseModel):
@@ -70,7 +93,8 @@ class UserAdminOut(BaseModel):
 class UserAdminUpdate(BaseModel):
     """Admin đổi vai trò / khóa-mở tài khoản. Trường None = không đổi."""
 
-    role: Literal["user", "admin"] | None = None
+    # admin_viewer = "admin phụ" chỉ xem (không thực hiện thao tác quản trị).
+    role: Literal["user", "admin", "admin_viewer"] | None = None
     is_active: bool | None = None
 
 
@@ -124,6 +148,8 @@ class MessageRow(BaseModel):
     user_id: int | None = None
     user_email: str = ""
     created_at: datetime
+    reply: str = ""
+    replied_at: datetime | None = None
 
 
 class MessageCounts(BaseModel):
@@ -149,6 +175,50 @@ class MessagePage(BaseModel):
 class MessageStatusUpdate(BaseModel):
     # new = chưa đọc, read = đã đọc, archived = đã giải quyết (lưu Kho).
     status: Literal["new", "read", "archived"]
+
+
+class MessageReplyRequest(BaseModel):
+    """Admin gửi phản hồi cho 1 tin Hỗ trợ/Góp ý."""
+
+    reply: str = Field(..., min_length=1, max_length=5000)
+
+    @field_validator("reply")
+    @classmethod
+    def _reply_not_blank(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("Nội dung phản hồi không được để trống.")
+        return v
+
+
+class NotificationRow(BaseModel):
+    """1 phản hồi của admin hiển thị trong chuông thông báo của user."""
+
+    id: int
+    kind: str
+    category: str = ""
+    content: str  # nội dung user đã gửi
+    reply: str  # phản hồi của admin
+    replied_at: datetime | None = None
+    reply_seen: bool = False
+
+
+class NotificationList(BaseModel):
+    items: list[NotificationRow] = []
+    unread: int = 0
+
+
+class MyMessageRow(BaseModel):
+    """1 tin Hỗ trợ/Góp ý của chính user (kèm phản hồi admin nếu có) — hiển thị ở Trang chủ."""
+
+    id: int
+    kind: str
+    category: str = ""
+    content: str
+    status: str
+    created_at: datetime
+    reply: str = ""
+    replied_at: datetime | None = None
 
 
 class AdminProjectOut(BaseModel):
@@ -304,6 +374,15 @@ class ClassroomContext(BaseModel):
 class ProjectCreate(BaseModel):
     title: str = Field(..., min_length=1, max_length=500)
     subject: str = "chemistry"
+
+    @field_validator("title")
+    @classmethod
+    def _title_min_length(cls, v: str) -> str:
+        # Đếm sau khi strip để không lách bằng khoảng trắng; tên bài cần ≥10 ký tự.
+        v = v.strip()
+        if len(v) < 10:
+            raise ValueError("Tên bài học quá ngắn — vui lòng nhập ít nhất 10 ký tự.")
+        return v
     grade_level: int = Field(default=8, ge=1, le=12)
     duration_minutes: int = Field(default=45, ge=5, le=180)
     unit_topic: str = ""

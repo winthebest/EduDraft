@@ -57,7 +57,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="EduDraft AI",
-    description="Trợ lý sinh nháp giáo án Hóa học THCS — FastAPI + LangGraph",
+    description="Trợ lý sinh nháp giáo án Hóa học THPT — FastAPI + LangGraph",
     version="1.0.0",
     lifespan=lifespan,
 )

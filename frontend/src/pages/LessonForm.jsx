@@ -46,6 +46,10 @@ export default function LessonForm() {
 
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
+  // Đã đính kèm tài liệu nguồn (đang trích hoặc đã trích xong) -> KHÓA thông tin bài học để
+  // tránh lệch giữa file đã gửi và thông tin đã nhập. Bấm "Đổi file" (xóa nguồn) sẽ mở lại.
+  const lockInfo = Boolean(sourceName) || extracting;
+
   // Gợi ý tên bài theo bộ sách + khối (vd: Hóa 10 Cánh Diều). Rỗng -> nhập tay.
   const lessonOptions = getLessonOptions(f.textbook_series, f.grade_level);
 
@@ -108,15 +112,21 @@ export default function LessonForm() {
 
   async function createProject() {
     setError("");
-    if (!f.title.trim()) {
+    const titleTrim = f.title.trim();
+    if (!titleTrim) {
       setError("Vui lòng nhập tên bài học.");
+      fileRef.current?.focus?.();
+      return;
+    }
+    if (titleTrim.length < 10) {
+      setError("Tên bài học quá ngắn — vui lòng nhập ít nhất 10 ký tự.");
       fileRef.current?.focus?.();
       return;
     }
     setSaving(true);
     try {
       const numPeriods = Math.max(1, Number(f.num_periods) || 1);
-      const title = f.title.trim();
+      const title = titleTrim;
       const payload = {
         title,
         subject: "chemistry",
@@ -180,6 +190,7 @@ export default function LessonForm() {
                 onChange={(v) => setF((prev) => ({ ...prev, title: v }))}
                 options={lessonOptions}
                 placeholder="Chọn bài trong danh sách hoặc gõ tên bài"
+                disabled={lockInfo}
               />
             ) : (
               <input
@@ -187,6 +198,7 @@ export default function LessonForm() {
                 value={f.title}
                 onChange={set("title")}
                 placeholder="VD: Phản ứng hóa học"
+                disabled={lockInfo}
               />
             )}
           </div>
@@ -194,7 +206,7 @@ export default function LessonForm() {
           <div className="row">
             <div className="col">
               <label htmlFor="series">Bộ sách</label>
-              <select id="series" value={f.textbook_series} onChange={set("textbook_series")}>
+              <select id="series" value={f.textbook_series} onChange={set("textbook_series")} disabled={lockInfo}>
                 <option value="KNTT">Kết nối tri thức</option>
                 <option value="CTST">Chân trời sáng tạo</option>
                 <option value="CanhDieu">Cánh diều</option>
@@ -208,6 +220,7 @@ export default function LessonForm() {
                 min={1}
                 value={f.num_periods}
                 onChange={set("num_periods")}
+                disabled={lockInfo}
               />
             </div>
           </div>
@@ -215,7 +228,7 @@ export default function LessonForm() {
           <div className="row">
             <div className="col">
               <label htmlFor="grade">Khối lớp</label>
-              <select id="grade" value={f.grade_level} onChange={set("grade_level")}>
+              <select id="grade" value={f.grade_level} onChange={set("grade_level")} disabled={lockInfo}>
                 <option value={10}>Lớp 10</option>
                 <option value={11}>Lớp 11</option>
                 <option value={12}>Lớp 12</option>
@@ -223,7 +236,7 @@ export default function LessonForm() {
             </div>
             <div className="col">
               <label htmlFor="template">Khung giáo án</label>
-              <select id="template" value={f.template_id} onChange={set("template_id")}>
+              <select id="template" value={f.template_id} onChange={set("template_id")} disabled={lockInfo}>
                 {templates.length === 0 && <option value="cv5512">Khung CV 5512</option>}
                 {templates.map((t) => (
                   <option key={t.id} value={t.id}>
