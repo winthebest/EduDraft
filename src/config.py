@@ -56,12 +56,40 @@ class Settings(BaseSettings):
     # nhanh/rẻ (vd gemini-2.5-flash) để giảm độ trễ. Trống -> dùng generator_model.
     materials_model: str = ""
     quiz_model: str = ""
+
     llm_temperature: float = Field(default=0.4, ge=0.0, le=2.0)
     # Core (Call 1) sinh giáo án dài (~8k ký tự) có thể mất 40-60s với model pro -> để
     # 60s dễ timeout giữa chừng rồi retry (tốn gấp đôi). Nới 120s cho an toàn.
     llm_timeout_seconds: int = 120
     # Số lần tối đa graph regenerate khi checklist còn fail sửa được
     max_regenerate: int = 2
+
+    # Rate limit GLOBAL (per-process) cho lời gọi LLM — chống 429 khi NHIỀU user dùng CHUNG
+    # quota (free tier). 0 = TẮT (mặc định, không đổi hành vi 1 người). Khi deploy multi-user
+    # đặt trong .env, vd LLM_MAX_RPM=8, LLM_MAX_CONCURRENCY=2.
+    #  - llm_max_rpm: trần request/phút -> giãn cách tối thiểu 60/rpm giây giữa các call.
+    #  - llm_max_concurrency: số call LLM in-flight tối đa cùng lúc.
+    llm_max_rpm: int = 0
+    llm_max_concurrency: int = 0
+
+    # --- Thử nghiệm provider/model khác (vd NVIDIA NIM / Qwen3.5) ---
+    # Mặc định TẮT để không đổi hành vi Gemini đang chạy; bật qua .env (vd .env.nvidia).
+    # Ép response_format=json_object cho call_json (đỡ lệ thuộc prompt khi model lạ).
+    llm_json_mode: bool = False
+    # Tắt "thinking/reasoning" của model bật-mặc-định (vd Qwen3.5 nhả <think> phá JSON).
+    llm_disable_thinking: bool = False
+    # Trần token output. 0 = không set (Gemini default lớn). MỘT SỐ endpoint (NVIDIA NIM)
+    # mặc định max_tokens rất thấp (~128) -> JSON bị cắt -> đặt rõ (vd 8192) cho Qwen.
+    llm_max_tokens: int = 0
+
+    # Quota & kiểm soát chi phí (GĐ5). Hạn mức tháng theo giờ VN; 0 = KHÔNG giới hạn.
+    #  - quota_enforce: TẮT mặc định (không đổi hành vi) -> bật khi muốn CHẶN lúc vượt.
+    #  - default_*: hạn mức mặc định áp cho mọi user chưa có override riêng (bảng user_quotas).
+    # Per-user override chỉnh ở /admin/users/{id}/quota (ghi audit).
+    quota_enforce: bool = False
+    quota_default_cost_usd: float = Field(default=0.0, ge=0.0)
+    quota_default_tokens: int = Field(default=0, ge=0)
+    quota_default_lessons: int = Field(default=0, ge=0)
 
     # Database
     database_url: str = "sqlite:///./data/edudraft.db"
@@ -80,9 +108,18 @@ class Settings(BaseSettings):
     rag_chunk_size: int = 800
     rag_chunk_overlap: int = 120
 
+    # Đăng nhập Google (OAuth) — đặt Client ID web ở .env để bật. Trống = tắt nút Google.
+    google_client_id: str = ""
+
     # Auth demo
     demo_email: str = "demo@edudraft.ai"
     demo_password: str = "demo123"
+    # Tài khoản giáo viên demo (role thường) — để thử luồng người dùng, tách khỏi admin.
+    demo_teacher_email: str = "giaovien@edudraft.ai"
+    demo_teacher_password: str = "giaovien123"
+    # Tài khoản admin phụ demo (role admin_viewer) — chỉ xem, không thao tác quản trị.
+    demo_viewer_email: str = "adminphu@edudraft.ai"
+    demo_viewer_password: str = "adminphu123"
     jwt_secret_key: str = "edudraft-dev-jwt-secret-change-me"
     jwt_algorithm: Literal["HS256"] = "HS256"
     jwt_expires_minutes: int = Field(default=60 * 24, ge=1, le=60 * 24 * 30)

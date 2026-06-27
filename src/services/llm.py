@@ -75,6 +75,19 @@ def get_llm(temperature: float | None = None, model: str | None = None):
     }
     if s.openai_base_url.strip():
         kwargs["base_url"] = s.openai_base_url.strip()
+
+    # Tùy chọn opt-in cho model lạ (vd Qwen3.5 trên NVIDIA NIM).
+    if s.llm_max_tokens > 0:
+        kwargs["max_tokens"] = s.llm_max_tokens  # NIM mặc định ~128 -> JSON bị cắt
+    if s.llm_json_mode:
+        kwargs["model_kwargs"] = {"response_format": {"type": "json_object"}}
+    if s.llm_disable_thinking:
+        # extra_body là tham số top-level của ChatOpenAI; chat_template_kwargs đẩy vào
+        # template chat của NIM/SGLang. Gửi cả 2 tên khóa phổ biến (thinking /
+        # enable_thinking) — khóa thừa không dùng tới được bỏ qua.
+        kwargs["extra_body"] = {
+            "chat_template_kwargs": {"thinking": False, "enable_thinking": False}
+        }
     return ChatOpenAI(**kwargs)
 
 
@@ -152,6 +165,9 @@ def call_json(
     Raise LLMError nếu không có key thật hoặc thất bại sau khi retry.
     """
     if not llm_available():
+        from src.services.usage import record_event
+
+        record_event(ok=True, used_mock=True, model=get_settings().resolved_model)
         raise LLMError("Chưa cấu hình OPENAI_API_KEY thật — dùng mock fallback")
 
     from langchain_core.messages import HumanMessage, SystemMessage
@@ -164,11 +180,28 @@ def call_json(
     for attempt in range(max_retries + 1):
         start = time.perf_counter()
         try:
-            resp = llm.invoke(messages)
+            from src.services.rate_limit import llm_slot
+
+            with llm_slot():  # xếp hàng theo RPM + giới hạn đồng thời (no-op nếu .env tắt)
+                resp = llm.invoke(messages)
             content = resp.content if isinstance(resp.content, str) else str(resp.content)
             data = _extract_json(content)
             if not isinstance(data, dict):
                 raise LLMError("Output JSON không phải object")
+            from src.services.usage import record_event, tokens_from_response
+
+            in_tok, out_tok, estimated = tokens_from_response(
+                resp, f"{system_prompt}\n{user_prompt}", content
+            )
+            record_event(
+                ok=True,
+                used_mock=False,
+                model=used_model,
+                input_tokens=in_tok,
+                output_tokens=out_tok,
+                tokens_estimated=estimated,
+                latency_ms=int((time.perf_counter() - start) * 1000),
+            )
             logger.info(
                 "LLM call_json OK model=%s trong %.2fs (lần %d/%d, %d ký tự out)",
                 used_model,
@@ -198,4 +231,12 @@ def call_json(
                 )
                 time.sleep(delay)
             continue
+    from src.services.usage import classify_error, record_event
+
+    record_event(
+        ok=False,
+        used_mock=False,
+        model=used_model,
+        error_type=classify_error(last_err),
+    )
     raise LLMError(f"Gọi LLM thất bại sau {max_retries + 1} lần (model={used_model}): {last_err}")

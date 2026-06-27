@@ -11,13 +11,14 @@ function handleUnauthorized() {
   }
 }
 
-async function request(path, { method = "GET", body, auth = true } = {}) {
+async function request(path, { method = "GET", body, auth = true, signal } = {}) {
   const headers = body !== undefined ? { "Content-Type": "application/json" } : {};
   const res = await fetch(`${BASE}${path}`, {
     method,
     headers,
     credentials: "include",
     body: body !== undefined ? JSON.stringify(body) : undefined,
+    signal,
   });
   if (!res.ok) {
     // 401 trên request đã đăng nhập -> phiên hỏng, dọn dẹp + chuyển về login.
@@ -45,7 +46,72 @@ export const api = {
   login: (email, password) =>
     request("/api/v1/auth/login", { method: "POST", body: { email, password }, auth: false }),
   me: () => request("/api/v1/auth/me", { auth: false }),
+  updateProfile: (displayName) =>
+    request("/api/v1/auth/me", { method: "PATCH", body: { display_name: displayName } }),
   logout: () => request("/api/v1/auth/logout", { method: "POST", auth: false }),
+  googleLogin: (credential) =>
+    request("/api/v1/auth/google", { method: "POST", body: { credential }, auth: false }),
+  changePassword: (currentPassword, newPassword) =>
+    request("/api/v1/auth/change-password", {
+      method: "POST",
+      body: { current_password: currentPassword, new_password: newPassword },
+    }),
+
+  // Quản trị (chỉ admin): liệt kê / đổi vai trò + khóa-mở / xóa user.
+  listUsers: (q = "") =>
+    request(`/api/v1/admin/users${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+  updateUser: (id, data) =>
+    request(`/api/v1/admin/users/${id}`, { method: "PATCH", body: data }),
+  deleteUser: (id) => request(`/api/v1/admin/users/${id}`, { method: "DELETE" }),
+  metricsOverview: () => request("/api/v1/admin/metrics/overview"),
+  adminContent: () => request("/api/v1/admin/content"),
+  adminLessons: (q = "") =>
+    request(`/api/v1/admin/lessons${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+  adminUsageEvents: (params = {}) => {
+    const qs = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== ""),
+    ).toString();
+    return request(`/api/v1/admin/ai/usage/events${qs ? `?${qs}` : ""}`);
+  },
+  adminAiErrors: () => request("/api/v1/admin/ai/errors"),
+  adminAiCosts: () => request("/api/v1/admin/ai/costs"),
+  adminDashboard: (range = "7d") =>
+    request(`/api/v1/admin/metrics/dashboard?range=${range}`),
+  adminTimeseries: (range = "7d") =>
+    request(`/api/v1/admin/metrics/timeseries?range=${range}`),
+  adminUserDetail: (id) => request(`/api/v1/admin/users/${id}`),
+  // Quota (GĐ5): xem tình trạng + đặt hạn mức riêng cho user.
+  adminUserQuota: (id) => request(`/api/v1/admin/users/${id}/quota`),
+  updateUserQuota: (id, data) =>
+    request(`/api/v1/admin/users/${id}/quota`, { method: "PATCH", body: data }),
+  adminResources: (q = "") =>
+    request(`/api/v1/admin/resources${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+  adminSettings: () => request("/api/v1/admin/settings"),
+  adminAuditLogs: (page = 1, pageSize = 50) =>
+    request(`/api/v1/admin/audit-logs?page=${page}&page_size=${pageSize}`),
+
+  // Hỗ trợ & Góp ý: người dùng gửi -> admin xem.
+  submitSupport: (data) => request("/api/v1/support", { method: "POST", body: data }),
+  submitFeedback: (data) => request("/api/v1/feedback", { method: "POST", body: data }),
+  adminMessages: (kind = "", page = 1, pageSize = 50, archived = false) => {
+    const qs = new URLSearchParams({ page, page_size: pageSize });
+    if (kind) qs.set("kind", kind);
+    if (archived) qs.set("archived", "true");
+    return request(`/api/v1/admin/messages?${qs.toString()}`);
+  },
+  adminMarkMessage: (id, status) =>
+    request(`/api/v1/admin/messages/${id}`, { method: "PATCH", body: { status } }),
+  adminReplyMessage: (id, reply) =>
+    request(`/api/v1/admin/messages/${id}/reply`, { method: "POST", body: { reply } }),
+  adminDeleteMessage: (id) =>
+    request(`/api/v1/admin/messages/${id}`, { method: "DELETE" }),
+
+  // Lịch sử Hỗ trợ/Góp ý của user + phản hồi admin.
+  myMessages: () => request("/api/v1/my-messages"),
+  // Thông báo của user: phản hồi admin gửi về (chuông).
+  notifications: () => request("/api/v1/notifications"),
+  markNotificationsRead: () =>
+    request("/api/v1/notifications/read", { method: "POST" }),
 
   listTemplates: () => request("/api/v1/templates"),
 
@@ -54,6 +120,14 @@ export const api = {
   getProject: (id) => request(`/api/v1/projects/${id}`),
   updateProject: (id, data) => request(`/api/v1/projects/${id}`, { method: "PUT", body: data }),
   deleteProject: (id) => request(`/api/v1/projects/${id}`, { method: "DELETE" }),
+
+  // Chia sẻ giáo án
+  sharedWithMe: () => request("/api/v1/projects/shared-with-me"),
+  listShares: (id) => request(`/api/v1/projects/${id}/shares`),
+  shareProject: (id, email, role = "viewer") =>
+    request(`/api/v1/projects/${id}/shares`, { method: "POST", body: { email, role } }),
+  removeShare: (id, shareId) =>
+    request(`/api/v1/projects/${id}/shares/${shareId}`, { method: "DELETE" }),
 
   addDocument: (id, doc) =>
     request(`/api/v1/projects/${id}/documents`, { method: "POST", body: doc }),
@@ -80,16 +154,44 @@ export const api = {
     return res.json();
   },
 
-  // FR-18: đề xuất loại bài (lý thuyết / thực hành) từ thông tin bài + nguồn.
-  classify: (id) => request(`/api/v1/projects/${id}/classify`, { method: "POST" }),
-
-  generate: (id) => request(`/api/v1/projects/${id}/generate`, { method: "POST" }),
+  generate: (id, signal) => request(`/api/v1/projects/${id}/generate`, { method: "POST", signal }),
+  // Flow Bước 2: sinh CHỈ khung giáo án (mục tiêu + thiết bị dự kiến + tiến trình).
+  generateSkeleton: (id, signal) =>
+    request(`/api/v1/projects/${id}/generate-skeleton`, { method: "POST", signal }),
+  // Flow Bước 3: AI đề xuất loại học liệu theo từng hoạt động (chưa sinh nội dung).
+  proposeMaterials: (id, signal) =>
+    request(`/api/v1/projects/${id}/propose-materials`, { method: "POST", signal }),
+  // Flow Bước 4: lưu lựa chọn học liệu của GV (kèm stage tùy chọn để tiến bước).
+  updateSelections: (id, payload) =>
+    request(`/api/v1/projects/${id}/selections`, { method: "PUT", body: payload }),
+  // Flow Bước 6: sinh nội dung các học liệu đã chọn (bản HS + bản GV).
+  generateMaterials: (id, signal) =>
+    request(`/api/v1/projects/${id}/generate-materials`, { method: "POST", signal }),
+  // Flow Bước 7: duyệt / bỏ duyệt 1 học liệu.
+  approveMaterial: (id, materialId, approved) =>
+    request(`/api/v1/projects/${id}/materials/${materialId}/approve`, {
+      method: "PUT",
+      body: { approved },
+    }),
+  // Flow Bước 7: GV sửa TAY nội dung 1 học liệu (bản HS + bản GV).
+  updateMaterial: (id, materialId, views) =>
+    request(`/api/v1/projects/${id}/materials/${materialId}`, {
+      method: "PUT",
+      body: views,
+    }),
+  // Flow Bước 8: đồng bộ học liệu đã duyệt vào giáo án (mục II + III + phụ lục).
+  syncGiaoAn: (id, signal) => request(`/api/v1/projects/${id}/sync`, { method: "POST", signal }),
+  // Bước Kiểm tra: chấm chất lượng (rule checks chặn + LLM judge tư vấn).
+  evaluate: (id) => request(`/api/v1/projects/${id}/evaluate`, { method: "POST" }),
   // FR-10: sinh lại đúng 1 cột của draft, giữ nguyên các cột khác.
   regenerateField: (id, payload) =>
     request(`/api/v1/projects/${id}/regenerate-field`, { method: "POST", body: payload }),
   // Sinh phiếu học tập cho 1 hoạt động (từ editor).
   generatePhieu: (id, payload) =>
     request(`/api/v1/projects/${id}/generate-phieu`, { method: "POST", body: payload }),
+  // Sinh phân cấp 3 mức bài tập cho hoạt động Luyện tập (từ editor).
+  generatePhanCap: (id, payload) =>
+    request(`/api/v1/projects/${id}/generate-phan-cap`, { method: "POST", body: payload }),
   getDraft: (id) => request(`/api/v1/projects/${id}/draft`),
   updateDraft: (id, payload) =>
     request(`/api/v1/projects/${id}/draft`, { method: "PUT", body: payload }),
@@ -97,23 +199,27 @@ export const api = {
     request(`/api/v1/projects/${id}/checklist`, { method: "POST" }),
 
   // Export cần cookie auth nên tải dạng blob rồi trigger download.
-  async exportDocx(id) {
-    const res = await fetch(`${BASE}/api/v1/projects/${id}/export.docx`, {
-      credentials: "include",
-    });
-    if (res.status === 401) {
-      handleUnauthorized();
-      throw new Error("Phiên đăng nhập đã hết hạn");
-    }
-    if (!res.ok) throw new Error("Export thất bại");
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `giao_an_${id}.docx`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-  },
+  exportDocx: (id) => downloadFile(`/api/v1/projects/${id}/export.docx`, `giao_an_${id}.docx`),
+  // Flow Bước 10: tải trọn bộ ZIP (giáo án + phiếu HS + đáp án GV).
+  exportBundle: (id) =>
+    downloadFile(`/api/v1/projects/${id}/export-bundle.zip`, `giao_an_${id}_bo.zip`),
 };
+
+// Tải file qua cookie auth: fetch blob rồi trigger download trên trình duyệt.
+async function downloadFile(path, filename) {
+  const res = await fetch(`${BASE}${path}`, { credentials: "include" });
+  if (res.status === 401) {
+    handleUnauthorized();
+    throw new Error("Phiên đăng nhập đã hết hạn");
+  }
+  if (!res.ok) throw new Error("Tải file thất bại");
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}

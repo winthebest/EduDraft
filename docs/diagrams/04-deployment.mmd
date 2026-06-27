@@ -1,6 +1,12 @@
 graph LR
-    subgraph Docker Compose
-        BE[backend - uvicorn]
-        DBC[(postgres :5432)]
+    subgraph Prod["Production"]
+        VER["Vercel — frontend build (static)"]
+        REN["Render — backend (Docker, uvicorn)"]
+        SUP[("Supabase — Postgres + pgvector")]
+        VER -->|proxy /api/*| REN --> SUP
     end
-    FE[frontend build - static] --> BE --> DBC
+    subgraph Local["Local (docker-compose)"]
+        BE["backend - uvicorn"]
+        DBC[("postgres :5432 (pgvector)")]
+        BE --> DBC
+    end

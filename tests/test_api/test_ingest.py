@@ -1,5 +1,5 @@
 """Test endpoint nạp kho RAG: POST /projects/{id}/documents/ingest + Document.status."""
-from src.api import lesson_routes
+from src.api.lesson import documents as lesson_documents
 
 
 async def _add_doc(auth_client, pid, content="# Phản ứng\nDấu hiệu nhận biết phản ứng."):
@@ -25,7 +25,7 @@ async def test_ingest_marks_documents_embedded(auth_client, sample_project, monk
         captured["n_docs"] = len(documents)
         return {"chunk_count": 5}
 
-    monkeypatch.setattr(lesson_routes, "ingest_project", fake_ingest)
+    monkeypatch.setattr(lesson_documents, "ingest_project", fake_ingest)
 
     res = await auth_client.post(f"/api/v1/projects/{pid}/documents/ingest")
     assert res.status_code == 200, res.text
@@ -58,7 +58,7 @@ async def test_ingest_failure_marks_failed_and_502(auth_client, sample_project, 
     def boom(documents, *, project_id):
         raise RuntimeError("Voyage 429")
 
-    monkeypatch.setattr(lesson_routes, "ingest_project", boom)
+    monkeypatch.setattr(lesson_documents, "ingest_project", boom)
 
     res = await auth_client.post(f"/api/v1/projects/{pid}/documents/ingest")
     assert res.status_code == 502
@@ -72,7 +72,7 @@ async def test_ingest_failure_marks_failed_and_502(auth_client, sample_project, 
 async def test_ingest_idempotent_status_stays_embedded(auth_client, sample_project, monkeypatch):
     pid = sample_project["id"]
     await _add_doc(auth_client, pid)
-    monkeypatch.setattr(lesson_routes, "ingest_project", lambda d, *, project_id: {"chunk_count": 3})
+    monkeypatch.setattr(lesson_documents, "ingest_project", lambda d, *, project_id: {"chunk_count": 3})
 
     first = await auth_client.post(f"/api/v1/projects/{pid}/documents/ingest")
     second = await auth_client.post(f"/api/v1/projects/{pid}/documents/ingest")

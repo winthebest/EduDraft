@@ -29,12 +29,14 @@ _EXP_KEYWORDS = ("thí nghiệm", "thực hành", "phản ứng", "hóa chất",
 
 
 def lesson_needs_experiment(context: dict[str, Any], draft: dict[str, Any]) -> bool:
+    # Dùng `or ""` chứ KHÔNG phải .get(k, "") vì key có thể tồn tại với giá trị
+    # None (vd unit_topic=None từ _build_context) -> .get trả None -> join nổ.
     blob = " ".join(
         [
-            context.get("lesson_type", ""),
-            context.get("unit_topic", ""),
-            " ".join(context.get("key_concepts", []) or []),
-            " ".join(context.get("objectives", []) or []),
+            context.get("lesson_type") or "",
+            context.get("unit_topic") or "",
+            " ".join(context.get("key_concepts") or []),
+            " ".join(context.get("objectives") or []),
         ]
     ).lower()
     if any(k in blob for k in _EXP_KEYWORDS):

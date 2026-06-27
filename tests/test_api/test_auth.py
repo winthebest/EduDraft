@@ -4,7 +4,7 @@ from src.config import get_settings
 from src.services.security import create_access_token
 
 
-async def test_register_creates_user_without_logging_in(client):
+async def test_register_creates_user_and_logs_in(client):
     payload = {
         "email": "new.teacher@example.com",
         "password": "secret123",
@@ -18,8 +18,10 @@ async def test_register_creates_user_without_logging_in(client):
     assert body["user"]["email"] == "new.teacher@example.com"
     assert body["user"]["display_name"] == "Cô giáo mới"
 
+    # Đăng ký xong cấp luôn phiên (cookie HttpOnly) -> /me trả 200 ngay, không cần đăng nhập lại.
     me = await client.get("/api/v1/auth/me")
-    assert me.status_code == 401
+    assert me.status_code == 200
+    assert me.json()["email"] == "new.teacher@example.com"
 
 
 async def test_register_duplicate_email_returns_409(client):

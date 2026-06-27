@@ -7,7 +7,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 # --------------------------------------------------------------------------- #
 # Auth
@@ -21,18 +21,323 @@ class LoginRequest(BaseModel):
 
 class RegisterRequest(BaseModel):
     email: str = Field(..., min_length=3, max_length=255)
-    password: str = Field(..., min_length=6, max_length=255)
+    password: str = Field(..., min_length=8, max_length=255)
     display_name: str = Field("", max_length=255)
+
+    @field_validator("display_name")
+    @classmethod
+    def _name_length(cls, v: str) -> str:
+        # Có nhập tên thì phải > 3 ký tự; để trống -> backend tự lấy phần trước @ của email.
+        v = v.strip()
+        if v and len(v) <= 3:
+            raise ValueError("Họ và tên phải nhiều hơn 3 ký tự.")
+        return v
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(..., min_length=1, max_length=255)
+    new_password: str = Field(..., min_length=6, max_length=255)
+
+
+class UpdateProfileRequest(BaseModel):
+    """Cập nhật hồ sơ — hiện chỉ đổi họ và tên hiển thị."""
+
+    display_name: str = Field(..., min_length=1, max_length=255)
+
+    @field_validator("display_name")
+    @classmethod
+    def _name_min_length(cls, v: str) -> str:
+        v = v.strip()
+        if len(v) < 2:
+            raise ValueError("Họ và tên quá ngắn — vui lòng nhập ít nhất 2 ký tự.")
+        return v
+
+
+class GoogleLoginRequest(BaseModel):
+    """ID token (JWT) trả về từ Google Identity Services ở phía client."""
+
+    credential: str = Field(..., min_length=10)
 
 
 class UserOut(BaseModel):
     id: int
     email: str
     display_name: str
+    role: str = "user"
 
 
 class AuthResponse(BaseModel):
     user: UserOut
+
+
+class UserAdminOut(BaseModel):
+    """Thông tin user cho trang quản trị (kèm số bài học sở hữu)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    email: str
+    display_name: str
+    role: str
+    is_active: bool
+    created_at: datetime
+    project_count: int = 0
+    projects_today: int = 0
+    tokens_total: int = 0
+    cost_month_usd: float = 0.0
+    # Tình trạng hạn mức tháng (GĐ5): normal/warning/danger/exceeded + % chiều cao nhất.
+    quota_state: str = "normal"
+    quota_pct: float = 0.0
+
+
+class UserAdminUpdate(BaseModel):
+    """Admin đổi vai trò / khóa-mở tài khoản. Trường None = không đổi."""
+
+    # admin_viewer = "admin phụ" chỉ xem (không thực hiện thao tác quản trị).
+    role: Literal["user", "admin", "admin_viewer"] | None = None
+    is_active: bool | None = None
+
+
+class QuotaUpdate(BaseModel):
+    """Admin đặt hạn mức RIÊNG cho user (override mặc định). 0/None = không giới hạn chiều đó."""
+
+    monthly_cost_limit: float | None = Field(default=None, ge=0)
+    monthly_token_limit: int | None = Field(default=None, ge=0)
+    monthly_lesson_limit: int | None = Field(default=None, ge=0)
+    enabled: bool | None = None
+
+
+class QuotaStatusOut(BaseModel):
+    """Tình trạng hạn mức tháng của 1 user (xem + nền cho cảnh báo)."""
+
+    limits: dict
+    usage: dict
+    pct: dict
+    worst_dim: str = "cost"
+    worst_pct: float = 0.0
+    state: str = "normal"
+    has_override: bool = False
+    enforced: bool = False
+
+
+class SupportMessageCreate(BaseModel):
+    """Người dùng gửi yêu cầu hỗ trợ (trang Hỗ trợ)."""
+
+    email: str = Field("", max_length=255)
+    message: str = Field(..., min_length=1, max_length=4000)
+
+
+class FeedbackCreate(BaseModel):
+    """Người dùng gửi góp ý (trang Gửi góp ý). anonymous -> không gắn email/danh tính."""
+
+    email: str = Field("", max_length=255)
+    anonymous: bool = False
+    category: str = Field("other", max_length=40)
+    content: str = Field(..., min_length=1, max_length=1000)
+
+
+class MessageRow(BaseModel):
+    """1 tin Hỗ trợ/Góp ý trong trang quản trị."""
+
+    id: int
+    kind: str
+    category: str = ""
+    email: str = ""
+    content: str
+    status: str
+    user_id: int | None = None
+    user_email: str = ""
+    created_at: datetime
+    reply: str = ""
+    replied_at: datetime | None = None
+
+
+class MessageCounts(BaseModel):
+    """Số lượng tin theo loại + chưa đọc, cho tab quản trị."""
+
+    all: int = 0
+    support: int = 0
+    feedback: int = 0
+    unread: int = 0
+    unread_support: int = 0
+    unread_feedback: int = 0
+    archived: int = 0
+
+
+class MessagePage(BaseModel):
+    total: int
+    page: int
+    page_size: int
+    items: list[MessageRow] = []
+    counts: MessageCounts = MessageCounts()
+
+
+class MessageStatusUpdate(BaseModel):
+    # new = chưa đọc, read = đã đọc, archived = đã giải quyết (lưu Kho).
+    status: Literal["new", "read", "archived"]
+
+
+class MessageReplyRequest(BaseModel):
+    """Admin gửi phản hồi cho 1 tin Hỗ trợ/Góp ý."""
+
+    reply: str = Field(..., min_length=1, max_length=5000)
+
+    @field_validator("reply")
+    @classmethod
+    def _reply_not_blank(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("Nội dung phản hồi không được để trống.")
+        return v
+
+
+class NotificationRow(BaseModel):
+    """1 phản hồi của admin hiển thị trong chuông thông báo của user."""
+
+    id: int
+    kind: str
+    category: str = ""
+    content: str  # nội dung user đã gửi
+    reply: str  # phản hồi của admin
+    replied_at: datetime | None = None
+    reply_seen: bool = False
+
+
+class NotificationList(BaseModel):
+    items: list[NotificationRow] = []
+    unread: int = 0
+
+
+class MyMessageRow(BaseModel):
+    """1 tin Hỗ trợ/Góp ý của chính user (kèm phản hồi admin nếu có) — hiển thị ở Trang chủ."""
+
+    id: int
+    kind: str
+    category: str = ""
+    content: str
+    status: str
+    created_at: datetime
+    reply: str = ""
+    replied_at: datetime | None = None
+
+
+class AdminProjectOut(BaseModel):
+    """1 giáo án trong trang tổng quan nội dung của admin."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    title: str
+    status: str
+    grade_level: int
+    unit_topic: str
+    material_count: int = 0
+    updated_at: datetime
+
+
+class AdminUserContent(BaseModel):
+    """1 user kèm danh sách giáo án + tổng học liệu (accordion ở Trang chủ admin)."""
+
+    id: int
+    email: str
+    display_name: str
+    role: str
+    is_active: bool
+    project_count: int = 0
+    material_count: int = 0
+    projects: list[AdminProjectOut] = []
+
+
+class UsageEventRow(BaseModel):
+    """1 lượt gọi LLM trong bảng chi tiết (trang Sử dụng AI / Lỗi & độ trễ)."""
+
+    id: int
+    created_at: datetime
+    request_id: str = ""
+    user_id: int | None = None
+    user_email: str = ""
+    project_id: int | None = None
+    kind: str = ""
+    provider: str = ""
+    model: str = ""
+    input_tokens: int = 0
+    output_tokens: int = 0
+    total_tokens: int = 0
+    tokens_estimated: bool = False
+    latency_ms: int = 0
+    cost_usd: float = 0.0
+    used_mock: bool = False
+    ok: bool = True
+    error_type: str = ""
+
+
+class UsageEventsPage(BaseModel):
+    total: int
+    page: int
+    page_size: int
+    items: list[UsageEventRow] = []
+
+
+class AdminLessonRow(BaseModel):
+    """1 dòng trong bảng Giáo án của admin (mọi user, phẳng)."""
+
+    id: int
+    title: str
+    owner_id: int
+    owner_name: str
+    owner_email: str
+    grade_level: int
+    unit_topic: str
+    status: str
+    material_count: int = 0
+    created_at: datetime
+    updated_at: datetime
+
+
+class AdminResourceRow(BaseModel):
+    """1 học liệu (tài liệu nguồn đã upload) trong trang Học liệu của admin."""
+
+    id: int
+    filename: str
+    owner_email: str = ""
+    project_id: int | None = None
+    project_title: str = ""
+    size_bytes: int = 0
+    status: str = ""
+    created_at: datetime
+
+
+class AuditLogRow(BaseModel):
+    """1 dòng nhật ký quản trị."""
+
+    id: int
+    created_at: datetime
+    actor_user_id: int | None = None
+    actor_email: str = ""
+    action: str
+    target_type: str = ""
+    target_id: int | None = None
+    before_data: dict = {}
+    after_data: dict = {}
+    success: bool = True
+
+
+class AuditLogPage(BaseModel):
+    total: int
+    page: int
+    page_size: int
+    items: list[AuditLogRow] = []
+
+
+class UserDetailOut(BaseModel):
+    """Chi tiết 1 user cho trang điều tra (mục 5)."""
+
+    user: UserAdminOut
+    last_active: datetime | None = None
+    quota: QuotaStatusOut | None = None
+    lessons: list[AdminLessonRow] = []
+    events: list[UsageEventRow] = []
+    audit: list[AuditLogRow] = []
 
 
 # --------------------------------------------------------------------------- #
@@ -42,6 +347,14 @@ class AuthResponse(BaseModel):
 LessonType = Literal["ly_thuyet", "luyen_tap", "thuc_hanh", "on_tap"]
 StudentLevel = Literal["basic", "mixed", "advanced"]
 ProjectStatus = Literal["draft", "reviewed", "exported"]
+# Vị trí trong flow tạo giáo án theo giai đoạn (FLOW_TAO_GIAO_AN_PLAN.md §2).
+Stage = Literal[
+    "info", "skeleton", "proposed", "configured", "generated", "synced", "checked", "exported"
+]
+# Thứ tự các stage — dùng để validate chuyển stage (chỉ tiến 1 bước, cho phép lùi).
+STAGE_ORDER: tuple[str, ...] = (
+    "info", "skeleton", "proposed", "configured", "generated", "synced", "checked", "exported"
+)
 # FR-01: bộ sách giáo khoa — Kết nối tri thức / Chân trời sáng tạo / Cánh diều
 TextbookSeries = Literal["KNTT", "CTST", "CanhDieu"]
 
@@ -61,6 +374,15 @@ class ClassroomContext(BaseModel):
 class ProjectCreate(BaseModel):
     title: str = Field(..., min_length=1, max_length=500)
     subject: str = "chemistry"
+
+    @field_validator("title")
+    @classmethod
+    def _title_min_length(cls, v: str) -> str:
+        # Đếm sau khi strip để không lách bằng khoảng trắng; tên bài cần ≥10 ký tự.
+        v = v.strip()
+        if len(v) < 10:
+            raise ValueError("Tên bài học quá ngắn — vui lòng nhập ít nhất 10 ký tự.")
+        return v
     grade_level: int = Field(default=8, ge=1, le=12)
     duration_minutes: int = Field(default=45, ge=5, le=180)
     unit_topic: str = ""
@@ -126,9 +448,31 @@ class ProjectOut(BaseModel):
     safety_constraints: str
     output_options: list[str]
     status: str
+    stage: str = "info"
     has_draft: bool = False
+    # Quyền của người đang xem với giáo án này: owner (sở hữu) | viewer (được chia sẻ, chỉ xem).
+    access: str = "owner"
+    owner_name: str = ""
     created_at: datetime
     updated_at: datetime
+
+
+class ShareCreate(BaseModel):
+    """Owner chia sẻ giáo án cho 1 email."""
+
+    email: str = Field(..., min_length=3, max_length=255)
+    role: Literal["viewer", "editor"] = "viewer"
+
+
+class ShareRow(BaseModel):
+    """1 người được chia sẻ (hiển thị ở hộp thoại quản lý chia sẻ)."""
+
+    id: int
+    user_id: int
+    email: str
+    display_name: str = ""
+    role: str
+    created_at: datetime
 
 
 # --------------------------------------------------------------------------- #
@@ -194,15 +538,6 @@ class PdfExtractOut(BaseModel):
     used_ocr: bool = False
 
 
-class ClassifyOut(BaseModel):
-    """FR-18 — đề xuất loại bài (giáo viên xác nhận trước khi generate)."""
-
-    lesson_type: Literal["ly_thuyet", "thuc_hanh"]
-    confidence: float
-    reason: str
-    used_mock: bool
-
-
 class SourceChunk(BaseModel):
     doc_id: int | None = None
     filename: str = ""
@@ -216,6 +551,16 @@ class SourceChunk(BaseModel):
 # --------------------------------------------------------------------------- #
 
 
+class PracticeLevels(BaseModel):
+    """Phân cấp bài tập 3 mức cho hoạt động Luyện tập (phân hóa theo trình độ HS)."""
+
+    model_config = ConfigDict(extra="allow")
+
+    ho_tro: str = ""        # Mức hỗ trợ: câu hỏi cơ bản, có gợi ý, bảng điền khuyết, ví dụ mẫu
+    dat_yeu_cau: str = ""   # Mức đạt yêu cầu: bài tập chuẩn phần lớn HS cần hoàn thành
+    mo_rong: str = ""       # Mức mở rộng/thử thách: giải thích sâu, liên hệ, xử lý tình huống mới
+
+
 class ProcedureStep(BaseModel):
     """1 hoạt động theo CV 5512: giữ phase + thời lượng, kèm 4 mục a/b/c/d.
 
@@ -226,12 +571,21 @@ class ProcedureStep(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     phase: str = ""
+    phase_id: str = ""           # id ổn định để proposals/selections/materials khớp HĐ
     duration_minutes: int = 0
     muc_tieu: str = ""            # a) Mục tiêu
     noi_dung: str = ""           # b) Nội dung
     san_pham: str = ""           # c) Sản phẩm
     to_chuc_thuc_hien: str = ""  # d) Tổ chức thực hiện
     phieu_hoc_tap: list[str] = Field(default_factory=list)  # Phiếu học tập của HĐ (nếu có)
+    # Phân cấp 3 mức cho hoạt động Luyện tập (rỗng ở hoạt động khác).
+    phan_cap: PracticeLevels = Field(default_factory=PracticeLevels)
+
+    @field_validator("phan_cap", mode="before")
+    @classmethod
+    def _coerce_phan_cap(cls, v: Any) -> Any:
+        """LLM hay trả phan_cap='' (chuỗi rỗng) cho HĐ không có phân cấp -> coi như rỗng."""
+        return v if isinstance(v, dict) else {}
 
 
 class LessonObjectives(BaseModel):
@@ -294,6 +648,7 @@ class LessonDraft(BaseModel):
     slide_outline: list[str] = Field(default_factory=list)
     homework: str = ""
     differentiation: Differentiation = Field(default_factory=Differentiation)
+    appendix: list[str] = Field(default_factory=list)  # Phụ lục (ghép ở Bước 8 đồng bộ)
 
 
 # --------------------------------------------------------------------------- #
@@ -313,6 +668,45 @@ class ChecklistItem(BaseModel):
 
 
 # --------------------------------------------------------------------------- #
+# Đánh giá chất lượng (bước Kiểm tra)
+# --------------------------------------------------------------------------- #
+
+
+class EvalCheck(BaseModel):
+    """1 tiêu chí tất định: fail = chặn Hoàn tất; warn = chỉ nhắc."""
+
+    id: str
+    label: str
+    status: CheckStatus
+    message: str = ""
+    evidence: str = ""
+    suggestion: str = ""
+
+
+class EvalAxis(BaseModel):
+    """1 trục chấm mềm của LLM (1-5)."""
+
+    id: str
+    label: str
+    score: float
+    rationale: str = ""
+    issues: list[str] = Field(default_factory=list)
+
+
+class EvalSoft(BaseModel):
+    overall: float | None = None
+    axes: list[EvalAxis] = Field(default_factory=list)
+    used_mock: bool = False
+
+
+class EvaluateResponse(BaseModel):
+    project_id: int
+    ready: bool
+    checks: list[EvalCheck]
+    soft: EvalSoft
+
+
+# --------------------------------------------------------------------------- #
 # Generate / Draft IO
 # --------------------------------------------------------------------------- #
 
@@ -327,12 +721,120 @@ class GenerateResponse(BaseModel):
     elapsed_seconds: float = 0.0
 
 
+class SkeletonResponse(BaseModel):
+    """Bước 2 — chỉ khung giáo án (mục tiêu + thiết bị dự kiến + tiến trình), chưa học liệu."""
+
+    project_id: int
+    draft: LessonDraft
+    stage: str = "skeleton"
+    used_mock: bool = False
+    elapsed_seconds: float = 0.0
+
+
+class ProposalItem(BaseModel):
+    """Bước 3 — 1 đề xuất loại học liệu cho 1 hoạt động (chưa nội dung)."""
+
+    model_config = ConfigDict(extra="allow")
+
+    id: str
+    type: str
+    label: str
+    purpose: str = ""
+    duration_minutes: int = 0
+
+
+class ProposeMaterialsResponse(BaseModel):
+    project_id: int
+    # map phase_id -> danh sách đề xuất
+    proposals: dict[str, list[ProposalItem]] = Field(default_factory=dict)
+    stage: str = "proposed"
+    used_mock: bool = False
+
+
+class SelectionsUpdate(BaseModel):
+    """Bước 4 — GV chọn nhanh học liệu. selections: {phase_id: {proposal_id: {selected: bool,
+    config?: {...}}}}. ``stage`` cho phép vừa lưu lựa chọn vừa tiến sang configured."""
+
+    selections: dict[str, Any] = Field(default_factory=dict)
+    stage: Stage | None = None
+
+
+class SelectionsResponse(BaseModel):
+    project_id: int
+    selections: dict[str, Any] = Field(default_factory=dict)
+    stage: str
+
+
+class GeneratedMaterial(BaseModel):
+    """Bước 6 — 1 học liệu đã sinh (bản học sinh + bản giáo viên)."""
+
+    model_config = ConfigDict(extra="allow")
+
+    id: str
+    phase_id: str = ""
+    type: str = ""
+    title: str = ""
+    student_view: dict[str, Any] = Field(default_factory=dict)
+    teacher_view: dict[str, Any] = Field(default_factory=dict)
+    approved: bool = False
+
+
+class GenerateMaterialsResponse(BaseModel):
+    project_id: int
+    materials: list[GeneratedMaterial] = Field(default_factory=list)
+    stage: str = "generated"
+    used_mock: bool = False
+
+
+class ApproveMaterialRequest(BaseModel):
+    """Bước 7 — GV duyệt / bỏ duyệt 1 học liệu."""
+
+    approved: bool = True
+
+
+class UpdateMaterialRequest(BaseModel):
+    """Bước 7 — GV sửa TAY nội dung 1 học liệu (bản HS + bản GV) ngay trên màn duyệt."""
+
+    student_view: dict[str, Any] = Field(default_factory=dict)
+    teacher_view: dict[str, Any] = Field(default_factory=dict)
+
+
+class MaterialResponse(BaseModel):
+    material: GeneratedMaterial
+    used_mock: bool = False
+
+
+class SyncResponse(BaseModel):
+    """Bước 8 — giáo án sau khi đồng bộ học liệu (mục II + mục III + phụ lục)."""
+
+    project_id: int
+    draft: LessonDraft
+    stage: str = "synced"
+    appendix: list[str] = Field(default_factory=list)
+
+
+class PrecheckWarning(BaseModel):
+    message: str
+    suggestion: str = ""
+
+
+class PrecheckResponse(BaseModel):
+    """Bước 9 — kết quả kiểm tra trước khi xuất (thời lượng + cảnh báo mạng)."""
+
+    project_id: int
+    total_minutes: int = 0
+    target_minutes: int = 0
+    warnings: list[PrecheckWarning] = Field(default_factory=list)
+    stage: str = "checked"
+
+
 class DraftOut(BaseModel):
     project_id: int
     draft: LessonDraft
     checklist: list[ChecklistItem]
     source_chunks: list[SourceChunk]
     status: str
+    stage: str = "info"
 
 
 class DraftUpdate(BaseModel):
@@ -341,6 +843,8 @@ class DraftUpdate(BaseModel):
     draft: dict[str, Any] = Field(default_factory=dict)
     recompute_checklist: bool = True
     status: ProjectStatus | None = None
+    # Cho phép vừa lưu chỉnh sửa khung vừa chuyển stage (vd "Duyệt khung": skeleton->proposed).
+    stage: Stage | None = None
 
 
 class RegenerateFieldRequest(BaseModel):
@@ -368,4 +872,11 @@ class GeneratePhieuRequest(BaseModel):
 
 class GeneratePhieuResponse(BaseModel):
     items: list[str] = Field(default_factory=list)
+    used_mock: bool = False
+
+
+class GeneratePhanCapResponse(BaseModel):
+    """Phân cấp 3 mức bài tập của hoạt động Luyện tập (sinh từ editor)."""
+
+    phan_cap: PracticeLevels = Field(default_factory=PracticeLevels)
     used_mock: bool = False

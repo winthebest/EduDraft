@@ -4,9 +4,8 @@ graph LR
     V -->|không| C[core]
     R --> C
     C -->|thiếu safety & cần thí nghiệm| C
-    C -->|ok| M[materials]
-    M --> Q[quiz]
-    Q --> MG[merge]
+    C -->|ok| X["extras: học liệu + quiz"]
+    X --> MG[merge]
     MG --> CK[checklist]
     CK -->|còn fail sửa được & chưa hết lượt| RG[regen]
     RG --> MG
