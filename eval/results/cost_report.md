@@ -1,7 +1,7 @@
 # Cost Report — EduDraft AI
 
 > Ước tính **chi phí vận hành / user / tháng** dựa trên usage giả định + số đo thực tế.
-> Nguồn số: bảng giá `src/services/pricing.py`, cơ cấu chi phí `docs/FLOW_LLM_COST.md`, và
+> Nguồn số: bảng giá `src/services/pricing.py`, cơ cấu chi phí `docs/reference/FLOW_LLM_COST.md`, và
 > cost/generation **đo thực** bằng `evidences/eval_metrics.py`.
 > Mọi con số là **ước tính** (giá công bố + mẫu đo nhỏ) — tinh chỉnh lại khi có hóa đơn thật.
 
@@ -38,7 +38,7 @@ OCR:            Azure Document Intelligence gói Free F0 (chỉ khi nạp PDF sc
 | Embedding RAG (nếu có upload) | Voyage | < $0.001 | embed 1 lần/project, query nhỏ |
 
 > Lưu ý: flow từng bước thường **rẻ hơn** one-shot (chỉ 1 call Pro nhẹ, phần nặng đẩy sang
-> model rẻ) — xem `docs/FLOW_LLM_COST.md §D`. Lấy $0.035/giáo án làm mốc thận trọng.
+> model rẻ) — xem `docs/reference/FLOW_LLM_COST.md §D`. Lấy $0.035/giáo án làm mốc thận trọng.
 
 ## 4. Chi phí / user / tháng
 

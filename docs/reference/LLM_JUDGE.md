@@ -2,7 +2,7 @@
 
 Tài liệu mô tả cách EduDraft AI **đánh giá chất lượng giáo án sau khi sinh**: dùng **LLM làm
 giám khảo (LLM-as-a-judge)** chấm điểm theo các trục chất lượng, kết hợp với một lớp kiểm tra
-rule-based tất định. Code: [`src/services/evaluator.py`](../src/services/evaluator.py).
+rule-based tất định. Code: [`src/services/evaluator.py`](../../src/services/evaluator.py).
 
 > ⚠️ Phân biệt với **checklist 13 tiêu chí** (`src/services/checklist.py`): checklist chạy
 > *trong vòng lặp sinh* (LangGraph regen). Còn **evaluator** ở đây là bước **"Kiểm tra"** sau khi

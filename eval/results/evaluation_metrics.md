@@ -27,7 +27,7 @@
 | RAG retrieval quality | knowledge hit **3/3** · rò rỉ chéo **0** · cosine 0.58–0.71 | knowledge hit ≥ 3/3 | `eval_retrieval.py` (Voyage-4 + Chroma) |
 
 > Checklist pass rate = trung bình tỉ lệ tiêu chí `pass` trên 13 tiêu chí, qua 20 giáo án sinh ra.
-> RAG quality: xem chi tiết [`retrieval_eval_report.md`](retrieval_eval_report.md).
+> RAG quality: xem chi tiết [`retrieval_eval_report.md`](../../evidences/evaluation/retrieval_eval_report.md).
 
 ---
 

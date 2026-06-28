@@ -28,6 +28,14 @@ class Settings(BaseSettings):
     # Vite dev server mặc định chạy ở cổng 5173
     cors_origins: str = "http://localhost:5173,http://localhost:3000"
 
+    # Self-ping giữ ấm instance (chống cold-start Render free spin-down sau ~15 phút không
+    # có request). Mặc định TẮT; bật ở deploy bằng SELF_PING_ENABLED=true. URL để trống ->
+    # ping /health nội bộ theo app_port. Nội bộ chỉ giữ ấm khi tiến trình còn sống; để chắc
+    # chắn nên kết hợp cron ngoài (GitHub Actions) — xem .github/workflows/keepalive.yml.
+    self_ping_enabled: bool = False
+    self_ping_interval_seconds: int = Field(default=600, ge=30)
+    self_ping_url: str = ""
+
     # LLM (OpenAI-compatible). Key trống / placeholder -> chạy mock fallback.
     openai_api_key: str = ""
     openai_base_url: str = ""  # để trống = endpoint OpenAI mặc định
@@ -94,7 +102,7 @@ class Settings(BaseSettings):
     # Database
     database_url: str = "sqlite:///./data/edudraft.db"
 
-    # Vector Store (RAG semantic — ChromaDB + Voyage AI; xem docs/RAG.md)
+    # Vector Store (RAG semantic — ChromaDB + Voyage AI; xem docs/reference/RAG.md)
     # Backend: "chroma" (đĩa local — dev/test, reset khi Render ngủ) hoặc "pgvector"
     # (Postgres/Supabase — cache SỐNG qua restart). Cùng interface trong rag/vector_store.
     vector_backend: Literal["chroma", "pgvector"] = "chroma"

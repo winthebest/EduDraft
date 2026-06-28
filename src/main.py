@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import time
 from contextlib import asynccontextmanager
@@ -51,7 +52,25 @@ async def lifespan(app: FastAPI):
     from src.meminfo import peak_rss_mb
 
     print(f"RAM lúc startup: peak RSS = {peak_rss_mb()} MB (trần Render free = 512 MB)")
+
+    # Self-ping giữ ấm (chống cold-start) — mặc định TẮT, bật bằng SELF_PING_ENABLED.
+    ping_task = None
+    if settings.self_ping_enabled:
+        from src.services.self_ping import self_ping_loop
+
+        ping_url = settings.self_ping_url or f"http://localhost:{settings.app_port}/health"
+        ping_task = asyncio.create_task(
+            self_ping_loop(ping_url, settings.self_ping_interval_seconds)
+        )
+
     yield
+
+    if ping_task is not None:
+        ping_task.cancel()
+        try:
+            await ping_task
+        except asyncio.CancelledError:
+            pass
     print("Shutting down...")
 
 
