@@ -31,11 +31,13 @@ export function AuthProvider({ children }) {
   async function login(email, password) {
     const res = await api.login(email, password);
     setUser(res.user);
+    return res.user;
   }
 
   async function loginWithGoogle(credential) {
     const res = await api.googleLogin(credential);
     setUser(res.user);
+    return res.user;
   }
 
   async function register(email, password, displayName) {
