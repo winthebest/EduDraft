@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useAuth, isAnyAdmin } from "../auth.jsx";
 import "../landing.css";
 
 const I = {
@@ -79,6 +80,9 @@ const STATS = [
 
 export default function Landing() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  // Người đã đăng nhập: CTA trỏ thẳng khu làm việc (admin -> bảng điều hành); khách -> /login.
+  const appHref = user ? (isAnyAdmin(user) ? "/admin/dashboard" : "/app") : "/login";
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
@@ -102,8 +106,7 @@ export default function Landing() {
             <a href="#why">Vì sao chọn</a>
           </nav>
           <div className="lp-nav-cta">
-            <Link to="/login" className="lp-btn ghost">Đăng nhập</Link>
-            <Link to="/login" className="lp-btn primary">Bắt đầu miễn phí</Link>
+            <Link to={appHref} className="lp-btn primary">Bắt đầu miễn phí</Link>
           </div>
         </div>
       </header>
@@ -124,7 +127,7 @@ export default function Landing() {
                 giờ mỗi tuần.
               </p>
               <div className="lp-cta-row">
-                <Link to="/login" className="lp-btn primary lg">Bắt đầu miễn phí {I.arrow}</Link>
+                <Link to={appHref} className="lp-btn primary lg">Bắt đầu miễn phí {I.arrow}</Link>
                 <a href="#how" className="lp-btn ghost lg">Xem cách hoạt động</a>
               </div>
               <ul className="lp-hero-ticks">
@@ -244,7 +247,7 @@ export default function Landing() {
         <section className="lp-cta-band">
           <h2>Sẵn sàng tiết kiệm hàng giờ soạn bài?</h2>
           <p>Tạo tài khoản miễn phí và soạn giáo án đầu tiên ngay hôm nay.</p>
-          <button type="button" className="lp-btn light lg" onClick={() => navigate("/login")}>
+          <button type="button" className="lp-btn light lg" onClick={() => navigate(appHref)}>
             Bắt đầu miễn phí {I.arrow}
           </button>
         </section>
@@ -263,7 +266,6 @@ export default function Landing() {
           <nav className="lp-footer-links" aria-label="Liên kết chân trang">
             <a href="#features">Tính năng</a>
             <a href="#how">Cách hoạt động</a>
-            <Link to="/login">Đăng nhập</Link>
             <a href="#" onClick={(e) => e.preventDefault()}>Chính sách bảo mật</a>
             <a href="#" onClick={(e) => e.preventDefault()}>Liên hệ</a>
           </nav>

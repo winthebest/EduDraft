@@ -458,6 +458,22 @@ textarea { resize: vertical; min-height: 3rem; }
   .dropzone:hover, .dropzone:hover .dropzone-ic { transform: none; }
 }
 
+/* Tài liệu mẫu (cho giáo viên chưa có file nguồn) */
+.sample-docs { margin-top: 0.85rem; }
+.sample-docs-head { margin: 0 0 0.5rem; font-size: 0.85rem; color: var(--muted); }
+.sample-docs-list { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.sample-doc-item {
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  padding: 0.45rem 0.7rem; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--ink-soft); font-size: 0.82rem; font-weight: 500;
+  cursor: pointer; transition: border-color var(--t), background var(--t), color var(--t);
+}
+.sample-doc-item:hover:not(:disabled) {
+  border-color: var(--primary); background: var(--primary-fade); color: var(--primary-d);
+}
+.sample-doc-item:disabled { opacity: 0.55; cursor: default; }
+.sample-doc-item .icon { width: 1rem; height: 1rem; }
+
 /* Card rà soát nội dung nguồn (sau khi OCR / dán text) */
 .source-review { margin-top: 0.4rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); padding: 0.9rem 1rem 0.7rem; }
 .source-review-head { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; }

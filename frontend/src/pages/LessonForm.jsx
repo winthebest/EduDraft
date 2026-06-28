@@ -13,6 +13,33 @@ const ADMIN_EMAILS = (import.meta.env.VITE_ADMIN_EMAILS || "demo@edudraft.ai")
   .map((s) => s.trim().toLowerCase())
   .filter(Boolean);
 
+// Tài liệu mẫu cho giáo viên CHƯA CÓ file nguồn — SGK Hóa 10 (Cánh Diều) đặt sẵn ở
+// frontend/public/samples. Bấm 1 file -> điền sẵn tên bài/khối/bộ sách rồi trích như upload thường.
+const SAMPLE_DOCS = [
+  {
+    file: "/samples/bai-2-thanh-phan-nguyen-tu.pdf",
+    label: "Bài 2 · Thành phần của nguyên tử",
+    title: "Bài 2: Thành phần của nguyên tử",
+    grade_level: 10,
+    textbook_series: "CanhDieu",
+  },
+  {
+    file: "/samples/bai-4-mo-hinh-orbital-nguyen-tu.pdf",
+    label: "Bài 4 · Mô hình & orbital nguyên tử",
+    title: "Bài 4: Mô hình nguyên tử và orbital nguyên tử",
+    grade_level: 10,
+    textbook_series: "CanhDieu",
+  },
+  {
+    file: "/samples/bai-7.pdf",
+    label: "Bài 7 · Xu hướng biến đổi tính chất",
+    title:
+      "Bài 7: Xu hướng biến đổi một số tính chất của đơn chất, biến đổi thành phần và tính chất của hợp chất trong một chu kì và trong một nhóm",
+    grade_level: 10,
+    textbook_series: "CanhDieu",
+  },
+];
+
 export default function LessonForm() {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -100,6 +127,27 @@ export default function LessonForm() {
       setSourceName(file.name);
     };
     reader.readAsText(file);
+  }
+
+  // Chọn 1 tài liệu mẫu: điền sẵn thông tin bài (vì đính nguồn sẽ KHÓA mục thông tin)
+  // rồi tải PDF từ public và đưa qua readFile để trích như upload bình thường.
+  async function pickSample(s) {
+    if (extracting) return;
+    setError("");
+    setF((prev) => ({
+      ...prev,
+      title: s.title,
+      grade_level: s.grade_level,
+      textbook_series: s.textbook_series,
+    }));
+    try {
+      const resp = await fetch(s.file);
+      if (!resp.ok) throw new Error("Không tải được tài liệu mẫu.");
+      const blob = await resp.blob();
+      await readFile(new File([blob], `${s.label}.pdf`, { type: "application/pdf" }));
+    } catch (err) {
+      setError(err.message || "Không tải được tài liệu mẫu.");
+    }
   }
 
   function clearSource() {
@@ -330,30 +378,53 @@ export default function LessonForm() {
             </div>
           ) : (
             /* <label> bọc input -> bấm bất kỳ đâu trong khung là mở hộp chọn file. */
-            <label
-              className="dropzone"
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                readFile(e.dataTransfer.files?.[0]);
-              }}
-            >
-              <span className="dropzone-ic">
-                <Icon name="upload" />
-              </span>
-              <p>
-                Kéo-thả hoặc <b>bấm để chọn</b> file <code>.pdf</code> / <code>.txt</code> /{" "}
-                <code>.md</code>
-              </p>
-              <span className="dropzone-hint">Dùng cho RAG để giáo án bám sát SGK.</span>
-              <input
-                ref={fileRef}
-                type="file"
-                accept=".pdf,.txt,.md"
-                onChange={(e) => readFile(e.target.files?.[0])}
-                style={{ display: "none" }}
-              />
-            </label>
+            <>
+              <label
+                className="dropzone"
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  readFile(e.dataTransfer.files?.[0]);
+                }}
+              >
+                <span className="dropzone-ic">
+                  <Icon name="upload" />
+                </span>
+                <p>
+                  Kéo-thả hoặc <b>bấm để chọn</b> file <code>.pdf</code> / <code>.txt</code> /{" "}
+                  <code>.md</code>
+                </p>
+                <span className="dropzone-hint">Dùng cho RAG để giáo án bám sát SGK.</span>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept=".pdf,.txt,.md"
+                  onChange={(e) => readFile(e.target.files?.[0])}
+                  style={{ display: "none" }}
+                />
+              </label>
+
+              {/* Chưa có tài liệu? Dùng thử SGK mẫu có sẵn. */}
+              <div className="sample-docs">
+                <p className="sample-docs-head">
+                  Chưa có tài liệu? Dùng thử <b>SGK Hóa 10 (Cánh Diều)</b> có sẵn:
+                </p>
+                <div className="sample-docs-list">
+                  {SAMPLE_DOCS.map((s) => (
+                    <button
+                      type="button"
+                      key={s.file}
+                      className="sample-doc-item"
+                      onClick={() => pickSample(s)}
+                      disabled={extracting}
+                    >
+                      <Icon name="file" />
+                      <span>{s.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
           )}
         </section>
 
