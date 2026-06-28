@@ -19,7 +19,7 @@ tự động bằng script `evidences/eval_metrics.py` (chạy N lượt `/gener
 | Checklist pass rate | Chất lượng | ≥ 80% | **98.5%** | TB tỉ lệ tiêu chí 'pass' / 13 tiêu chí |
 | Retrieval quality (RAG) | Chất lượng | — | xem `retrieval_eval_report.md` | đo bằng `eval_retrieval.py` |
 
-> **Bảng đầy đủ theo format Gate 3** (Metric · Baseline · Target · Tool + phân tích): xem [`evaluation_metrics.md`](evaluation_metrics.md).
+> **Bảng đầy đủ theo format Gate 3** (Metric · Baseline · Target · Tool + phân tích): xem [`evaluation_metrics.md`](../../eval/results/evaluation_metrics.md).
 
 ### Cách lấy số baseline
 
@@ -40,7 +40,7 @@ kèm file đó). Đo trên môi trường có API key thật để `mock rate �
 > Mốc target khớp `BASELINES` trong `src/services/metrics.py`; cũng xem realtime ở Admin →
 > Bảng điều hành (latency p95, success rate, mock rate, cost).
 
-**Cost Report** (chi phí / user / tháng): xem [`cost_report.md`](cost_report.md).
+**Cost Report** (chi phí / user / tháng): xem [`cost_report.md`](../../eval/results/cost_report.md).
 
 ---
 
@@ -66,5 +66,5 @@ ruff check src tests     # All checks passed
 
 ## 5. Action Items
 
-- [x] Chạy `eval_metrics.py` (20 lượt, 2026-06-27), điền số baseline vào mục 1 + `evaluation_metrics.md`.
+- [x] Chạy `eval_metrics.py` (20 lượt, 2026-06-27), điền số baseline vào mục 1 + `eval/results/evaluation_metrics.md`.
 - [ ] Quay demo video (gồm 1 case guardrail chặn input — xem `tests/test_api/test_guardrails.py`).

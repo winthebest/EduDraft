@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EduDraft AI — Pitch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Source+Serif+4:ital,opsz,wght@0,8..60,500;0,8..60,600;0,8..60,700;1,8..60,500&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<style>
+:root{
+  --bg:#F7F7F2;
+  --ink:#1C2A2A;
+  --ink2:#586565;
+  --ink3:#97A19F;
+  --green:#2F8C72;
+  --green-d:#236C58;
+  --teal:#2E8C90;
+  --cyan:#3296A4;
+  --coral:#C16C4C;
+  --amber:#CF9A4C;
+  --glass:rgba(255,255,255,.7);
+  --glass-2:rgba(255,255,255,.86);
+  --brd:rgba(28,42,42,.1);
+  --brd-2:rgba(28,42,42,.18);
+  --shadow:0 16px 40px -24px rgba(20,45,40,.3);
+  --shadow-sm:0 8px 20px -14px rgba(20,45,40,.22);
+  --grad:linear-gradient(105deg,#2F8C72 0%,#3296A4 100%);
+  --grad-warm:linear-gradient(105deg,#C16C4C 0%,#CF9A4C 100%);
+  --grad-mint:linear-gradient(105deg,#3296A4 0%,#2F9476 100%);
+  --sans:"Inter",system-ui,sans-serif;
+  --display:"Source Serif 4","Inter",Georgia,serif;
+  --mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{font-family:var(--sans);background:var(--bg);color:var(--ink);overflow:hidden;-webkit-font-smoothing:antialiased;}
+
+.ambient{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none;}
+.blob{position:absolute;border-radius:50%;filter:blur(100px);}
+.b1{width:46vw;height:46vw;background:#AEDAC7;opacity:.3;top:-14%;left:-8%;animation:drift1 26s ease-in-out infinite;}
+.b2{width:42vw;height:42vw;background:#A8CDD6;opacity:.26;bottom:-16%;right:-6%;animation:drift2 30s ease-in-out infinite;}
+.b3{width:30vw;height:30vw;background:#E4CAAE;opacity:.2;top:42%;left:56%;animation:drift3 34s ease-in-out infinite;}
+.b4{width:27vw;height:27vw;background:#BCDAC9;opacity:.22;bottom:6%;left:16%;animation:drift1 32s ease-in-out infinite reverse;}
+@keyframes drift1{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(7vw,5vh) scale(1.1)}}
+@keyframes drift2{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(-6vw,-4vh) scale(1.08)}}
+@keyframes drift3{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(-5vw,6vh) scale(.93)}}
+.grain{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:.35;background-image:radial-gradient(rgba(28,42,42,.045) .5px,transparent .5px);background-size:4px 4px;}
+
+.progress{position:fixed;top:0;left:0;height:3px;width:0;z-index:60;background:var(--grad);transition:width .55s cubic-bezier(.4,0,.1,1);}
+.deck{position:fixed;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;}
+.stage{position:relative;width:100vw;height:100vh;overflow:hidden;}
+
+.slide{position:absolute;inset:0;display:none;flex-direction:column;}
+.slide.is-active{display:flex;}
+.frame{position:relative;flex:1;display:flex;flex-direction:column;padding:clamp(26px,5vh,58px) clamp(34px,7vw,118px) clamp(24px,4.4vh,50px);min-height:0;}
+
+.topline{display:flex;justify-content:space-between;align-items:center;gap:18px;margin-bottom:clamp(14px,2.6vh,30px);}
+.eyebrow{display:inline-flex;align-items:center;gap:11px;font-size:clamp(10px,1vw,12px);font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:var(--ink2);}
+.eyebrow .dot{width:8px;height:8px;border-radius:50%;background:var(--grad);}
+.pageno{font-family:var(--mono);font-size:clamp(11px,1.1vw,13px);color:var(--ink3);letter-spacing:.08em;}
+.pageno b{color:var(--ink);font-weight:600;}
+.body{flex:1;display:flex;flex-direction:column;justify-content:center;min-height:0;}
+
+.h1{font-family:var(--display);font-weight:600;line-height:1.08;letter-spacing:-.005em;color:var(--ink);}
+.lead{font-size:clamp(15px,1.5vw,18.5px);line-height:1.55;color:var(--ink2);max-width:64ch;}
+.source{font-family:var(--mono);font-size:clamp(10px,.95vw,11.5px);color:var(--ink3);margin-top:clamp(14px,2.2vh,24px);letter-spacing:.01em;line-height:1.5;}
+.source a{color:var(--green-d);text-decoration:none;border-bottom:1px solid rgba(47,140,114,.4);}
+.source a:hover{border-bottom-color:var(--green-d);}
+.gt{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;}
+.gt-warm{background:var(--grad-warm);-webkit-background-clip:text;background-clip:text;color:transparent;}
+.gt-mint{background:var(--grad-mint);-webkit-background-clip:text;background-clip:text;color:transparent;}
+
+.pill{display:inline-flex;align-items:center;gap:9px;font-family:var(--mono);font-size:11.5px;font-weight:500;letter-spacing:.06em;padding:6px 15px;border-radius:100px;background:var(--glass-2);border:1px solid var(--brd);color:var(--ink2);box-shadow:var(--shadow-sm);}
+.pill .pd{width:7px;height:7px;border-radius:50%;background:var(--grad);}
+
+.glass{background:var(--glass);border:1px solid var(--brd);border-radius:18px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:var(--shadow);}
+
+.list{list-style:none;display:flex;flex-direction:column;gap:clamp(11px,1.7vh,18px);max-width:70ch;}
+.list li{position:relative;padding-left:30px;font-size:clamp(14px,1.42vw,17px);line-height:1.55;color:var(--ink2);}
+.list li::before{content:"";position:absolute;left:0;top:.5em;width:12px;height:12px;border-radius:4px;background:var(--grad);}
+.list li strong{color:var(--ink);font-weight:700;}
+.list li b{color:var(--green-d);font-weight:700;}
+
+.tbl{width:100%;border-collapse:separate;border-spacing:0;font-size:clamp(12.5px,1.25vw,15px);}
+.tbl th,.tbl td{text-align:left;padding:clamp(9px,1.3vh,14px) clamp(11px,1.2vw,18px);vertical-align:middle;}
+.tbl thead th{font-family:var(--mono);font-weight:500;font-size:clamp(10px,.95vw,11.5px);letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);border-bottom:1px solid var(--brd);}
+.tbl tbody td{border-bottom:1px solid rgba(28,42,42,.07);color:var(--ink2);}
+.tbl tbody tr:last-child td{border-bottom:none;}
+.tbl td b{color:var(--ink);font-weight:700;}
+
+.matrix td,.matrix th{text-align:center;}
+.matrix td:first-child,.matrix th:first-child{text-align:left;color:var(--ink);}
+.matrix .own{background:linear-gradient(180deg,rgba(47,140,114,.1),rgba(50,150,164,.05));}
+.matrix thead .own{background:var(--grad);color:#fff;border-radius:11px 11px 0 0;font-weight:600;}
+.matrix tbody tr:last-child .own{border-radius:0 0 11px 11px;}
+.yes{display:inline-flex;align-items:center;justify-content:center;width:23px;height:23px;border-radius:50%;background:rgba(47,140,114,.13);color:var(--green-d);font-weight:700;font-size:13px;}
+.no{color:var(--ink3);font-size:14px;font-weight:600;}
+
+.hook-pill{margin-bottom:clamp(20px,3.2vh,34px);}
+.hook-num{display:flex;align-items:baseline;flex-wrap:wrap;gap:clamp(14px,2vw,30px);font-family:var(--display);line-height:.95;}
+.hook-old{font-weight:600;font-size:clamp(38px,8vw,104px);color:var(--ink3);position:relative;}
+.hook-old::after{content:"";position:absolute;left:-3%;right:-3%;top:52%;height:4px;border-radius:3px;background:var(--coral);transform:rotate(-5deg);}
+.hook-arrow{font-size:clamp(28px,4.6vw,62px);color:var(--ink3);font-family:var(--sans);font-weight:300;}
+.hook-new{font-weight:700;font-size:clamp(64px,13.5vw,188px);letter-spacing:-.02em;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;}
+.hook-unit{font-size:clamp(15px,1.65vw,22px);color:var(--ink2);margin-top:clamp(12px,1.8vh,20px);font-family:var(--sans);}
+.hook-unit b{color:var(--ink);font-weight:600;}
+.wordmark{margin-top:clamp(22px,3.6vh,44px);display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;}
+.wordmark .name{font-family:var(--display);font-weight:700;font-size:clamp(38px,5.4vw,74px);letter-spacing:-.01em;color:var(--ink);}
+.wordmark .ai{font-family:var(--mono);font-weight:600;font-size:clamp(12px,1.3vw,16px);letter-spacing:.12em;color:#fff;background:var(--grad);padding:6px 12px;border-radius:8px;transform:translateY(-.4em);}
+.tag{margin-top:clamp(12px,1.8vh,18px);font-size:clamp(14px,1.5vw,18px);color:var(--ink2);max-width:60ch;line-height:1.55;font-family:var(--sans);}
+.tag b{color:var(--ink);font-weight:600;}
+
+/* slide 1 — product preview hero */
+.hero-split{display:grid;grid-template-columns:1.04fr .96fr;gap:clamp(24px,4vw,60px);align-items:center;width:100%;}
+.hero-split .hook-num{gap:clamp(10px,1.4vw,20px);}
+.hero-split .hook-old{font-size:clamp(28px,4.6vw,58px);}
+.hero-split .hook-arrow{font-size:clamp(24px,3.2vw,44px);}
+.hero-split .hook-new{font-size:clamp(54px,8.4vw,114px);}
+.hero-right{position:relative;display:flex;justify-content:center;align-items:center;}
+.docwrap{position:relative;width:min(100%,438px);animation:floaty 6s ease-in-out infinite;}
+.doc-back{position:absolute;top:16px;left:22px;right:-14px;bottom:-14px;background:#FAFBFA;border:1px solid var(--brd);border-radius:16px;transform:rotate(-4deg);box-shadow:var(--shadow-sm);}
+.doc{position:relative;background:#fff;border:1px solid var(--brd);border-radius:16px;box-shadow:0 28px 60px -26px rgba(20,45,40,.38);padding:clamp(15px,1.7vw,22px) clamp(16px,1.8vw,24px);}
+.doc-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;}
+.filetag{font-family:var(--mono);font-size:11px;color:var(--ink2);display:inline-flex;align-items:center;gap:8px;}
+.filetag i{width:12px;height:15px;border-radius:2px;border:1.4px solid var(--green);position:relative;flex:none;}
+.filetag i::after{content:"";position:absolute;left:2px;right:2px;top:3px;height:1.3px;background:var(--green);box-shadow:0 3px 0 var(--green),0 6px 0 var(--green);}
+.livedot{font-family:var(--mono);font-size:10px;color:var(--green-d);display:inline-flex;align-items:center;gap:6px;letter-spacing:.02em;}
+.livedot::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--green);animation:pulse 1.4s ease-in-out infinite;}
+.doc-title{font-family:var(--display);font-weight:700;font-size:clamp(14px,1.5vw,18px);color:var(--ink);text-align:center;}
+.doc-sub{font-size:10.5px;color:var(--ink2);text-align:center;margin-top:3px;}
+.doc-rule{height:1px;background:var(--brd);margin:11px 0;}
+.sec{margin-bottom:10px;}
+.sec h4{font-size:11px;font-weight:800;color:var(--ink);letter-spacing:.03em;margin-bottom:6px;display:flex;align-items:center;gap:7px;text-transform:uppercase;}
+.sec h4::before{content:"";width:4px;height:11px;border-radius:2px;background:var(--grad);flex:none;}
+.sub{font-size:10px;font-weight:600;color:var(--green-d);margin:0 0 5px 11px;}
+.bars{display:flex;flex-direction:column;gap:5px;padding-left:11px;}
+.bar{height:6px;border-radius:3px;background:#E7ECEA;transform-origin:left;transform:scaleX(.15);opacity:.3;}
+.badge-pass{position:absolute;top:-15px;right:-14px;display:inline-flex;align-items:center;gap:8px;background:var(--grad);color:#fff;font-weight:700;font-size:13px;padding:9px 15px;border-radius:12px;box-shadow:0 16px 32px -12px rgba(40,110,90,.65);white-space:nowrap;}
+.badge-pass .ck{width:18px;height:18px;border-radius:50%;background:rgba(255,255,255,.28);display:inline-flex;align-items:center;justify-content:center;font-size:11px;}
+.tag-cv{position:absolute;bottom:-13px;left:-12px;display:inline-flex;align-items:center;gap:7px;background:#fff;border:1px solid var(--brd);color:var(--ink);font-weight:600;font-size:11.5px;padding:7px 13px;border-radius:10px;box-shadow:var(--shadow-sm);white-space:nowrap;}
+.tag-cv::before{content:"";width:7px;height:7px;border-radius:2px;background:var(--grad);flex:none;}
+@keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.3;transform:scale(.75)}}
+@keyframes growbar{to{transform:scaleX(1);opacity:1}}
+@keyframes popin{0%{transform:scale(.5);opacity:0}70%{transform:scale(1.08);opacity:1}100%{transform:scale(1)}}
+.slide[data-key="1"].is-active .bar{animation:growbar .5s cubic-bezier(.2,.8,.2,1) forwards;}
+.slide[data-key="1"].is-active .badge-pass{animation:popin .55s 1.55s cubic-bezier(.2,.8,.2,1) backwards;}
+@media(max-width:880px){
+  .hero-split{grid-template-columns:1fr;gap:26px;}
+  .hero-right{order:2;}
+  .docwrap{width:min(100%,400px);animation:none;}
+}
+
+.slide[data-key="1"] [data-step]{opacity:0;transform:translateY(16px);}
+.slide[data-key="1"].is-active [data-step]{animation:rise .75s cubic-bezier(.2,.75,.2,1) forwards;}
+.slide[data-key="1"].is-active [data-step="0"]{animation-delay:.1s}
+.slide[data-key="1"].is-active [data-step="1"]{animation-delay:.25s}
+.slide[data-key="1"].is-active [data-step="2"]{animation-delay:1.25s}
+.slide[data-key="1"].is-active [data-step="3"]{animation-delay:1.6s}
+.slide[data-key="1"].is-active [data-step="4"]{animation-delay:1.9s}
+@keyframes rise{to{opacity:1;transform:none}}
+
+.feat{display:grid;gap:clamp(11px,1.4vw,15px);}
+.feat .row{display:flex;gap:15px;align-items:flex-start;padding:clamp(13px,1.6vw,19px) clamp(15px,1.8vw,22px);background:var(--glass);border:1px solid var(--brd);border-radius:14px;box-shadow:var(--shadow-sm);transition:transform .25s,box-shadow .25s;}
+.feat .row:hover{transform:translateY(-2px);box-shadow:var(--shadow);}
+.feat .ic{flex:none;width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-weight:600;font-size:14px;color:#fff;background:var(--grad);}
+.feat .ic.c2{background:var(--grad-mint);}
+.feat .ic.c3{background:var(--grad-warm);}
+.feat .tx strong{display:block;font-weight:700;font-size:clamp(14px,1.38vw,16.5px);color:var(--ink);margin-bottom:3px;line-height:1.25;}
+.feat .tx span{font-size:clamp(12.5px,1.2vw,14px);color:var(--ink2);line-height:1.45;}
+
+.pipe{display:flex;align-items:stretch;gap:clamp(5px,.6vw,10px);flex-wrap:wrap;justify-content:center;}
+.node{background:var(--glass-2);border:1px solid var(--brd);border-radius:13px;padding:clamp(11px,1.3vw,16px) clamp(12px,1.3vw,17px);display:flex;flex-direction:column;gap:4px;justify-content:center;min-width:0;box-shadow:var(--shadow-sm);}
+.node .lab{font-family:var(--mono);font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);}
+.node .nm{font-weight:700;font-size:clamp(12.5px,1.2vw,14px);color:var(--ink);line-height:1.18;}
+.node small{font-size:11.5px;color:var(--green-d);line-height:1.3;font-weight:600;}
+.node.hl{border-color:transparent;background:linear-gradient(180deg,rgba(47,140,114,.13),rgba(50,150,164,.07));}
+.node.feed{border-color:rgba(47,140,114,.4);}
+.node.out{border-color:rgba(50,150,164,.35);}
+.chev{display:flex;align-items:center;color:var(--green);font-size:19px;font-weight:600;padding:0 1px;}
+.fan{display:flex;flex-direction:column;gap:6px;justify-content:center;}
+.loop{margin-top:clamp(12px,1.8vh,18px);display:flex;align-items:center;gap:12px;padding:11px 18px;border-radius:12px;background:rgba(47,140,114,.07);border:1px dashed var(--green);font-size:clamp(12px,1.2vw,14px);color:var(--ink);}
+.loop .badge{font-family:var(--mono);font-weight:600;color:var(--green-d);letter-spacing:.04em;}
+.loop b{color:var(--ink);}
+
+.flow{width:100%;display:flex;justify-content:center;margin:clamp(4px,1vh,12px) 0;}
+.flow-svg{width:100%;max-width:1060px;height:auto;display:block;}
+.stat-row{display:grid;gap:clamp(11px,1.3vw,18px);margin-top:clamp(14px,2vh,22px);}
+.stat{padding:clamp(14px,1.6vw,20px);border-radius:15px;background:var(--glass);border:1px solid var(--brd);box-shadow:var(--shadow-sm);}
+.stat .big{font-family:var(--display);font-weight:700;font-size:clamp(19px,2.4vw,30px);line-height:1.05;color:var(--ink);}
+.stat .big.g1{background:var(--grad-mint);-webkit-background-clip:text;background-clip:text;color:transparent;}
+.stat .big.g2{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;}
+.stat .cap{font-size:12.5px;color:var(--ink2);margin-top:8px;line-height:1.5;}
+.stat .cap b{color:var(--ink);font-weight:700;}
+.calc{margin-top:11px;display:flex;flex-direction:column;gap:5px;}
+.cr{display:flex;justify-content:space-between;gap:12px;font-family:var(--mono);font-size:11px;color:var(--ink2);border-bottom:1px dashed rgba(28,42,42,.1);padding-bottom:5px;}
+.cr span:last-child{color:var(--ink);font-weight:500;white-space:nowrap;}
+.cr.total{border-bottom:none;color:var(--green-d);font-weight:700;padding-top:1px;}
+.cr.total span:last-child{color:var(--green-d);font-weight:700;}
+.stat .unit{font-family:var(--sans);font-size:.42em;font-weight:600;color:var(--ink2);letter-spacing:0;}
+
+.steps{display:grid;gap:clamp(11px,1.3vw,15px);}
+.step{display:flex;align-items:center;gap:17px;padding:clamp(14px,1.6vw,20px) clamp(16px,1.8vw,24px);background:var(--glass);border:1px solid var(--brd);border-radius:14px;box-shadow:var(--shadow-sm);transition:transform .25s,box-shadow .25s;}
+.step:hover{transform:translateX(4px);box-shadow:var(--shadow);}
+.step .n{flex:none;width:clamp(36px,3.4vw,46px);height:clamp(36px,3.4vw,46px);border-radius:11px;display:flex;align-items:center;justify-content:center;font-family:var(--display);font-weight:700;font-size:clamp(17px,1.9vw,23px);color:#fff;background:var(--grad);}
+.step .t{font-weight:600;font-size:clamp(14px,1.5vw,18px);color:var(--ink);}
+
+.split{display:grid;grid-template-columns:1.05fr 1fr;gap:clamp(20px,2.6vw,42px);align-items:center;min-height:0;}
+.map-cap{font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);margin-bottom:10px;}
+.posmap{width:100%;height:auto;display:block;}
+
+.cta-wrap{display:grid;grid-template-columns:auto 1fr;gap:clamp(26px,4vw,68px);align-items:center;}
+.qr-shell{position:relative;padding:4px;border-radius:22px;background:var(--grad);box-shadow:0 22px 50px -26px rgba(40,110,90,.55);}
+.qr-box{background:#fff;border-radius:18px;padding:clamp(16px,1.8vw,24px);display:flex;flex-direction:column;align-items:center;gap:12px;}
+.qr-box #qr{width:clamp(150px,17vw,205px);height:clamp(150px,17vw,205px);display:flex;align-items:center;justify-content:center;}
+.qr-box #qr img,.qr-box #qr canvas{width:100%!important;height:100%!important;image-rendering:pixelated;}
+.qr-link{font-family:var(--mono);font-weight:600;font-size:13px;color:var(--ink);letter-spacing:.02em;}
+.cta-h{font-family:var(--display);font-weight:700;font-size:clamp(32px,4.8vw,64px);line-height:1.06;letter-spacing:-.01em;color:var(--ink);margin-bottom:clamp(14px,2vh,20px);}
+.cta-note{margin-top:clamp(18px,2.6vh,30px);font-size:clamp(15px,1.6vw,20px);font-weight:500;color:var(--ink);border-left:3px solid transparent;border-image:var(--grad) 1;padding-left:18px;max-width:48ch;line-height:1.5;}
+.linkfill{display:inline-block;font-family:var(--mono);font-size:11px;font-weight:600;color:#5A3E18;background:rgba(207,154,76,.28);border:1px solid rgba(207,154,76,.5);padding:2px 9px;border-radius:6px;letter-spacing:.02em;}
+
+.controls{position:fixed;bottom:18px;right:22px;display:flex;gap:10px;z-index:50;}
+.nav-btn{width:40px;height:40px;border-radius:11px;border:1px solid var(--brd);background:var(--glass-2);backdrop-filter:blur(10px);color:var(--ink);font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .2s;box-shadow:var(--shadow-sm);}
+.nav-btn:hover{background:var(--grad);color:#fff;border-color:transparent;}
+.nav-btn:focus-visible{outline:2.5px solid var(--cyan);outline-offset:2px;}
+.dots{position:fixed;bottom:25px;left:50%;transform:translateX(-50%);display:flex;gap:9px;z-index:50;}
+.dot{width:8px;height:8px;border-radius:50%;background:rgba(28,42,42,.16);border:none;cursor:pointer;padding:0;transition:all .3s;}
+.dot.on{width:25px;border-radius:5px;background:var(--grad);}
+.hint{position:fixed;bottom:21px;left:24px;font-family:var(--mono);font-size:11px;color:var(--ink3);letter-spacing:.02em;z-index:50;transition:opacity .4s;}
+.hint kbd{background:var(--glass-2);border:1px solid var(--brd);border-radius:5px;padding:1px 6px;color:var(--ink2);}
+
+.note{position:fixed;left:50%;bottom:66px;transform:translateX(-50%) translateY(14px);max-width:min(680px,86vw);background:#1C2A2A;color:#E7EDEB;border:1px solid rgba(255,255,255,.1);border-left:3px solid var(--green);border-radius:14px;padding:16px 22px;font-size:14px;line-height:1.55;box-shadow:0 22px 56px -24px rgba(20,45,40,.5);opacity:0;pointer-events:none;transition:all .3s;z-index:55;}
+.note.show{opacity:1;transform:translateX(-50%) translateY(0);}
+.note .nl{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#84C9B2;display:block;margin-bottom:6px;font-weight:600;}
+.note b{color:#fff;}
+
+[data-r]{opacity:0;transform:translateY(20px);}
+.is-active [data-r]{animation:rise .7s cubic-bezier(.2,.75,.2,1) forwards;}
+.is-active [data-r="1"]{animation-delay:.05s}
+.is-active [data-r="2"]{animation-delay:.18s}
+.is-active [data-r="3"]{animation-delay:.31s}
+.is-active [data-r="4"]{animation-delay:.44s}
+
+@media(max-width:880px){
+  .frame{padding:24px 26px;}
+  .split,.cta-wrap{grid-template-columns:1fr;gap:22px;}
+  .pipe{flex-direction:column;align-items:stretch;}
+  .chev{transform:rotate(90deg);justify-content:center;}
+  .fan{flex-direction:row;flex-wrap:wrap;}
+  .body{overflow-y:auto;justify-content:flex-start;}
+  .hint{display:none;}
+}
+@media(max-width:560px){.hook-num{flex-direction:column;align-items:flex-start;gap:4px;}.dots{display:none;}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;}[data-r],.slide[data-key="1"] [data-step]{opacity:1!important;transform:none!important;}.bar{opacity:1!important;transform:none!important;}.blob{animation:none!important;}}
+
+/* ===== Xuất PDF: bày cả 8 slide thành 8 trang 16:9 (Ctrl+P → Save as PDF, hoặc headless print) ===== */
+@media print{
+  @page{size:13.333in 7.5in;margin:0;}
+  *{animation:none!important;transition:none!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;}
+  html,body{height:auto!important;overflow:visible!important;background:var(--bg)!important;}
+  .ambient,.grain,.progress,.controls,.dots,.hint,.note{display:none!important;}
+  .deck{position:static!important;display:block!important;}
+  .stage{position:static!important;width:auto!important;height:auto!important;overflow:visible!important;}
+  .slide{display:flex!important;position:relative!important;inset:auto!important;width:13.333in!important;height:7.5in!important;overflow:hidden!important;background:var(--bg)!important;break-after:page;page-break-after:always;}
+  .slide:last-child{break-after:auto;page-break-after:auto;}
+  [data-r],[data-step]{opacity:1!important;transform:none!important;}
+  .bar{opacity:1!important;transform:none!important;}
+  .docwrap{animation:none!important;}
+}
+</style>
+</head>
+<body>
+
+<div class="ambient"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="blob b4"></div></div>
+<div class="grain"></div>
+<div class="progress" id="progress"></div>
+
+<div class="deck"><div class="stage" id="stage">
+
+<!-- ===== SLIDE 1 ===== -->
+<section class="slide is-active" data-key="1">
+  <div class="frame">
+    <div class="topline">
+      <div class="eyebrow" data-step="0"><span class="dot"></span>EduDraft AI · Soạn giáo án</div>
+      <div class="pageno"><b>01</b> / 08</div>
+    </div>
+    <div class="body">
+      <div class="hero-split">
+        <div class="hero-left">
+          <span class="pill hook-pill" data-step="0"><span class="pd"></span>AI cho giáo viên Việt Nam</span>
+          <div class="hook-num">
+            <span class="hook-old" data-step="1">2–3 giờ</span>
+            <span class="hook-arrow" data-step="2">→</span>
+            <span class="hook-new" data-step="2">10 phút</span>
+          </div>
+          <div class="hook-unit" data-step="2">mỗi <b>giáo án</b></div>
+          <div class="wordmark" data-step="3"><span class="name">EduDraft</span><span class="ai">AI</span></div>
+          <p class="tag" data-step="4">Soạn giáo án <b>đúng khung Công văn</b>, <b>bám SGK</b>, xuất Word trong vài phút.</p>
+        </div>
+        <div class="hero-right" data-step="3">
+          <div class="docwrap">
+            <div class="doc-back"></div>
+            <div class="doc">
+              <div class="doc-top">
+                <span class="filetag"><i></i>giao-an.docx</span>
+                <span class="livedot">đang sinh…</span>
+              </div>
+              <div class="doc-title">KẾ HOẠCH BÀI DẠY</div>
+              <p class="doc-sub">Hoá học 10 · Bài 2 — Kết nối tri thức</p>
+              <div class="doc-rule"></div>
+              <div class="sec">
+                <h4>I. Mục tiêu</h4>
+                <div class="bars"><span class="bar" style="width:95%;animation-delay:.5s"></span><span class="bar" style="width:78%;animation-delay:.58s"></span></div>
+              </div>
+              <div class="sec">
+                <h4>II. Thiết bị &amp; học liệu</h4>
+                <div class="bars"><span class="bar" style="width:90%;animation-delay:.66s"></span><span class="bar" style="width:64%;animation-delay:.74s"></span></div>
+              </div>
+              <div class="sec">
+                <h4>III. Tiến trình dạy học</h4>
+                <p class="sub">Hoạt động 1 · Khởi động</p>
+                <div class="bars"><span class="bar" style="width:92%;animation-delay:.82s"></span><span class="bar" style="width:72%;animation-delay:.9s"></span></div>
+              </div>
+            </div>
+            <div class="badge-pass"><span class="ck">✓</span>Đạt checklist 13/13</div>
+            <div class="tag-cv">Đúng CV 5512</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== SLIDE 2 ===== -->
+<section class="slide" data-key="2">
+  <div class="frame">
+    <div class="topline"><div class="eyebrow"><span class="dot"></span>Vấn đề</div><div class="pageno"><b>02</b> / 08</div></div>
+    <div class="body">
+      <h1 class="h1" data-r="1" style="font-size:clamp(26px,3.7vw,46px);margin-bottom:clamp(16px,2.4vh,26px)">Soạn giáo án theo khung mới là<br>nỗi đau <span class="gt-warm">lặp lại, diện rộng</span>.</h1>
+      <div style="display:grid;grid-template-columns:1.12fr 1fr;gap:clamp(20px,3vw,46px);align-items:center">
+        <div data-r="2">
+          <ul class="list">
+            <li>Mỗi lần đổi công văn lại phải cập nhật cách soạn — tốn nhiều giờ, lặp đi lặp lại.</li>
+            <li>Giáo án phải <strong>đúng cấu trúc</strong>: mục tiêu (phẩm chất/năng lực), 4 hoạt động, học liệu, quiz, an toàn thí nghiệm.</li>
+            <li>Nỗi đau <b>diện rộng</b>: ~<strong>885.000 giáo viên</strong>; từ 2024–2025 <strong>GDPT 2018 phủ toàn bộ lớp 1–12</strong> → ai cũng phải soạn theo khung mới.</li>
+          </ul>
+        </div>
+        <div class="glass" data-r="3" style="padding:clamp(14px,1.8vw,24px)">
+          <table class="tbl">
+            <thead><tr><th>Cách làm hiện nay</th><th>Hạn chế</th></tr></thead>
+            <tbody>
+              <tr><td><b>Soạn tay (Word)</b></td><td>2–3 giờ/bài, làm lại khi CV đổi</td></tr>
+              <tr><td><b>ChatGPT / Gemini</b></td><td>Sai khung CV, thiếu học liệu/đáp án</td></tr>
+              <tr><td><b>Canva / PowerPoint</b></td><td>Đẹp nhưng phải tự ghép nội dung</td></tr>
+              <tr><td><b>Tải mẫu trên mạng</b></td><td>Dễ lỗi thời, không khớp bài/bộ sách</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <p class="source" data-r="4">Nguồn: Bộ GD-ĐT — Báo cáo tổng kết năm học 2024–2025 (884.764 giáo viên phổ thông). <a href="https://giaoduc.net.vn/quy-mo-giao-vien-hoc-sinh-truong-lop-cua-giao-duc-pho-thong-post253231.gd" target="_blank" rel="noopener">giaoduc.net.vn</a></p>
+    </div>
+  </div>
+</section>
+
+<!-- ===== SLIDE 3 ===== -->
+<section class="slide" data-key="3">
+  <div class="frame">
+    <div class="topline"><div class="eyebrow"><span class="dot"></span>Giải pháp</div><div class="pageno"><b>03</b> / 08</div></div>
+    <div class="body">
+      <h1 class="h1" data-r="1" style="font-size:clamp(26px,3.8vw,48px);margin-bottom:clamp(18px,2.6vh,30px)">EduDraft sinh <span class="gt">trọn bộ giáo án</span> —<br>có kiểm soát chất lượng.</h1>
+      <div class="feat" data-r="2" style="grid-template-columns:repeat(2,1fr)">
+        <div class="row"><div class="ic">01</div><div class="tx"><strong>Nhập bối cảnh lớp</strong><span>Khối · bộ sách · số tiết.</span></div></div>
+        <div class="row"><div class="ic">02</div><div class="tx"><strong>AI sinh trọn bộ</strong><span>Khung → học liệu → quiz + đáp án.</span></div></div>
+        <div class="row"><div class="ic c2">03</div><div class="tx"><strong>Bám SGK nhờ RAG</strong><span>Đính kèm tài liệu nguồn.</span></div></div>
+        <div class="row"><div class="ic c2">04</div><div class="tx"><strong>Checklist 13 + LLM judge</strong><span>Rà chất lượng trước khi xuất.</span></div></div>
+        <div class="row" style="grid-column:1/-1"><div class="ic c3">05</div><div class="tx"><strong>Xuất Word / PDF / trọn bộ</strong><span>Đúng format tiêu chuẩn, in được ngay.</span></div></div>
+      </div>
+      <p class="lead" data-r="3" style="margin-top:clamp(16px,2.4vh,26px);font-family:var(--display);font-style:italic;color:var(--ink);border-left:3px solid;border-image:var(--grad) 1;padding-left:18px">Không phải chatbot trả lời câu hỏi — mà là <span class="gt">quy trình sinh giáo án có kiểm soát chất lượng</span>, đến tận file Word in được.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===== SLIDE 4 ===== -->
+<section class="slide" data-key="4">
+  <div class="frame">
+    <div class="topline"><div class="eyebrow"><span class="dot"></span>Cách chạy &amp; chi phí</div><div class="pageno"><b>04</b> / 08</div></div>
+    <div class="body">
+      <h1 class="h1" data-r="1" style="font-size:clamp(22px,3vw,38px);margin-bottom:clamp(14px,2.2vh,24px)">Agent LangGraph + <span class="gt">vòng lặp đóng</span>: sinh → chấm → sinh lại.</h1>
+      <div class="flow" data-r="2">
+        <svg class="flow-svg" viewBox="0 0 1000 282" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Luồng xử lý: Đầu vào và RAG vào LangGraph Agent, sinh nội dung, kiểm định checklist, xuất bản; nếu chưa đạt thì sinh lại.">
+          <defs>
+            <linearGradient id="fg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2F8C72"/><stop offset="1" stop-color="#3296A4"/></linearGradient>
+            <filter id="fsh" x="-20%" y="-30%" width="140%" height="160%"><feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#1C2A2A" flood-opacity="0.13"/></filter>
+            <marker id="ar" markerWidth="9" markerHeight="9" refX="6.5" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L8,4 L0,8 Z" fill="#94B8AF"/></marker>
+            <marker id="arg" markerWidth="9" markerHeight="9" refX="6.5" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L8,4 L0,8 Z" fill="#2F8C72"/></marker>
+          </defs>
+
+          <!-- connectors -->
+          <g fill="none" stroke="#94B8AF" stroke-width="2">
+            <line x1="172" y1="150" x2="206" y2="150" marker-end="url(#ar)"/>
+            <line x1="360" y1="150" x2="394" y2="150" marker-end="url(#ar)"/>
+            <line x1="608" y1="150" x2="642" y2="150" marker-end="url(#ar)"/>
+            <line x1="816" y1="150" x2="850" y2="150" marker-end="url(#ar)"/>
+          </g>
+          <line x1="285" y1="64" x2="285" y2="100" fill="none" stroke="#2F8C72" stroke-width="2" marker-end="url(#arg)"/>
+          <!-- closed loop -->
+          <path d="M731,196 V242 Q731,250 723,250 H293 Q285,250 285,242 V200" fill="none" stroke="url(#fg)" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arg)"/>
+
+          <!-- RAG -->
+          <rect x="195" y="22" width="180" height="42" rx="12" fill="#FFFFFF" stroke="#2F8C72" stroke-width="1.2" stroke-dasharray="4 4"/>
+          <text x="285" y="40" text-anchor="middle" font-family="Inter,sans-serif" font-size="9.5" font-weight="700" letter-spacing="1.2" fill="#2F8C72">RAG · TRUY XUẤT</text>
+          <text x="285" y="54" text-anchor="middle" font-family="Inter,sans-serif" font-size="11" fill="#586565">SGK · tài liệu nguồn</text>
+
+          <!-- cards -->
+          <g font-family="Inter,sans-serif">
+            <!-- A -->
+            <rect x="24" y="104" width="148" height="92" rx="14" fill="#FFFFFF" stroke="rgba(28,42,42,.12)" stroke-width="1.2" filter="url(#fsh)"/>
+            <text x="98" y="128" text-anchor="middle" font-size="9.5" font-weight="700" letter-spacing="1.3" fill="#9AA59F">ĐẦU VÀO</text>
+            <text x="98" y="152" text-anchor="middle" font-size="14" font-weight="700" fill="#1C2A2A">Bối cảnh lớp</text>
+            <text x="98" y="172" text-anchor="middle" font-size="10" fill="#586565">Khối · bộ sách · số tiết</text>
+
+            <!-- B agent -->
+            <rect x="210" y="104" width="150" height="92" rx="14" fill="#ECF6F1" stroke="#2F8C72" stroke-width="1.6" filter="url(#fsh)"/>
+            <text x="285" y="128" text-anchor="middle" font-size="9.5" font-weight="700" letter-spacing="1.3" fill="#2F8C72">CORE</text>
+            <text x="285" y="152" text-anchor="middle" font-size="14" font-weight="700" fill="#1C2A2A">LangGraph Agent</text>
+            <text x="285" y="172" text-anchor="middle" font-size="10" fill="#586565">Điều phối quy trình</text>
+
+            <!-- C sinh noi dung -->
+            <rect x="398" y="104" width="210" height="92" rx="14" fill="#FFFFFF" stroke="rgba(28,42,42,.12)" stroke-width="1.2" filter="url(#fsh)"/>
+            <text x="503" y="124" text-anchor="middle" font-size="9.5" font-weight="700" letter-spacing="1.3" fill="#9AA59F">SINH NỘI DUNG</text>
+            <g>
+              <rect x="412" y="130" width="182" height="17" rx="8.5" fill="#F2F9F6" stroke="rgba(47,140,114,.3)" stroke-width="1"/>
+              <text x="503" y="142.5" text-anchor="middle" font-size="10.5" font-weight="600" fill="#236C58">Khung giáo án</text>
+              <rect x="412" y="151" width="182" height="17" rx="8.5" fill="#F2F9F6" stroke="rgba(47,140,114,.3)" stroke-width="1"/>
+              <text x="503" y="163.5" text-anchor="middle" font-size="10.5" font-weight="600" fill="#236C58">Học liệu</text>
+              <rect x="412" y="172" width="182" height="17" rx="8.5" fill="#F2F9F6" stroke="rgba(47,140,114,.3)" stroke-width="1"/>
+              <text x="503" y="184.5" text-anchor="middle" font-size="10.5" font-weight="600" fill="#236C58">Quiz + đáp án</text>
+            </g>
+
+            <!-- D kiem dinh -->
+            <rect x="646" y="104" width="170" height="92" rx="14" fill="#FFFFFF" stroke="rgba(28,42,42,.12)" stroke-width="1.2" filter="url(#fsh)"/>
+            <text x="731" y="128" text-anchor="middle" font-size="9.5" font-weight="700" letter-spacing="1.3" fill="#9AA59F">KIỂM ĐỊNH</text>
+            <text x="731" y="150" text-anchor="middle" font-size="13" font-weight="700" fill="#1C2A2A">Checklist + LLM judge</text>
+            <text x="731" y="170" text-anchor="middle" font-size="10" fill="#586565">Safety gate · 13 tiêu chí</text>
+
+            <!-- E xuat ban -->
+            <rect x="854" y="104" width="122" height="92" rx="14" fill="#FFFFFF" stroke="rgba(28,42,42,.12)" stroke-width="1.2" filter="url(#fsh)"/>
+            <text x="915" y="128" text-anchor="middle" font-size="9.5" font-weight="700" letter-spacing="1.3" fill="#9AA59F">XUẤT BẢN</text>
+            <text x="915" y="152" text-anchor="middle" font-size="14" font-weight="700" fill="#1C2A2A">Word / PDF</text>
+            <text x="915" y="172" text-anchor="middle" font-size="10" fill="#586565">Đúng format</text>
+          </g>
+
+          <!-- loop badge -->
+          <rect x="418" y="237" width="180" height="26" rx="13" fill="#FFFFFF" stroke="#2F8C72" stroke-width="1.2" filter="url(#fsh)"/>
+          <text x="508" y="254" text-anchor="middle" font-family="Inter,sans-serif" font-size="11" font-weight="700" fill="#236C58">↻  Chưa đạt → tự sinh lại</text>
+        </svg>
+      </div>
+      <div class="stat-row" data-r="3" style="grid-template-columns:1.25fr 1fr">
+        <div class="stat">
+          <div class="big g1">≈ 1.180đ <span class="unit">/ giáo án</span></div>
+          <div class="calc">
+            <div class="cr"><span>Tiền AI <span style="color:var(--ink3)">(đo thật)</span></span><span>$0,038</span></div>
+            <div class="cr"><span>Tiền máy chủ</span><span>$0,007</span></div>
+            <div class="cr total"><span>Tổng / giáo án</span><span>≈ $0,045</span></div>
+          </div>
+          <div class="cap">Tiền AI <b>đo thật qua 20 lượt sinh</b>; máy chủ $14/tháng chia ~2.000 bài → <b>càng nhiều bài càng rẻ</b>. <span style="color:var(--ink3)">~26.300đ/$</span></div>
+        </div>
+        <div class="stat"><div class="big g2">pgvector</div><div class="cap">RAG semantic: chunk + embed (<b>Voyage</b>) → top-k qua Postgres; guardrails chống prompt injection.</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== SLIDE 5 ===== -->
+<section class="slide" data-key="5">
+  <div class="frame">
+    <div class="topline"><div class="eyebrow"><span class="dot"></span>Điểm nổi bật · Khác biệt</div><div class="pageno"><b>05</b> / 08</div></div>
+    <div class="body">
+      <h1 class="h1" data-r="1" style="font-size:clamp(26px,3.7vw,46px);margin-bottom:clamp(18px,2.6vh,30px)">Giáo viên <span class="gt">kiểm soát từng bước</span> —<br>máy lo chất lượng.</h1>
+      <div class="feat" data-r="2">
+        <div class="row"><div class="ic">01</div><div class="tx"><strong>Chỉnh sửa từng bước + Xem trước bản in trực tiếp</strong><span>Live DOCX preview — sửa tới đâu thấy tới đó.</span></div></div>
+        <div class="row"><div class="ic">02</div><div class="tx"><strong>Flow từng bước có duyệt</strong><span>Giáo viên kiểm soát, không mất công sửa lại.</span></div></div>
+        <div class="row"><div class="ic c2">03</div><div class="tx"><strong>Kiểm soát chất lượng tự động</strong><span>Checklist 13 tiêu chí + LLM judge.</span></div></div>
+        <div class="row"><div class="ic c2">04</div><div class="tx"><strong>Onboarding coach-mark</strong><span>Giáo viên không rành công nghệ vẫn dùng được.</span></div></div>
+        <div class="row"><div class="ic c3">05</div><div class="tx"><strong>Sinh học liệu đa dạng</strong><span>Luôn cập nhật kiến thức mới để tạo nhiều loại học liệu.</span></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== SLIDE 6 ===== -->
+<section class="slide" data-key="6">
+  <div class="frame">
+    <div class="topline"><div class="eyebrow"><span class="dot"></span>Demo · 60–90 giây</div><div class="pageno"><b>06</b> / 08</div></div>
+    <div class="body">
+      <h1 class="h1" data-r="1" style="font-size:clamp(26px,3.8vw,48px);margin-bottom:clamp(18px,2.6vh,30px)">Từ trống trơn đến <span class="gt-mint">file Word in được</span> — 6 bước.</h1>
+      <div class="steps" data-r="2" style="grid-template-columns:1fr 1fr">
+        <div class="step"><span class="n">1</span><span class="t">Tạo bài</span></div>
+        <div class="step"><span class="n">2</span><span class="t">Tạo khung</span></div>
+        <div class="step"><span class="n">3</span><span class="t">Duyệt &amp; chọn học liệu</span></div>
+        <div class="step"><span class="n">4</span><span class="t">Sinh giáo án</span></div>
+        <div class="step"><span class="n">5</span><span class="t">Kiểm tra checklist</span></div>
+        <div class="step"><span class="n">6</span><span class="t">Xuất Word</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== SLIDE 7 ===== -->
+<section class="slide" data-key="7">
+  <div class="frame">
+    <div class="topline"><div class="eyebrow"><span class="dot"></span>Định vị so với thị trường</div><div class="pageno"><b>07</b> / 08</div></div>
+    <div class="body">
+      <h1 class="h1" data-r="1" style="font-size:clamp(22px,3vw,38px);margin-bottom:clamp(14px,2.2vh,22px)">Không nhóm nào vừa <span class="gt">đúng chuẩn VN</span> vừa có <span class="gt">chiều sâu</span>.</h1>
+      <div class="split">
+        <div data-r="2">
+          <div class="map-cap">Bản đồ định vị — 2 trục</div>
+          <svg class="posmap" viewBox="0 0 460 360" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="EduDraft ở góc trên phải: vừa đúng chuẩn VN vừa có chiều sâu quy trình.">
+            <defs>
+              <radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#3296A4" stop-opacity=".26"/><stop offset="100%" stop-color="#3296A4" stop-opacity="0"/></radialGradient>
+              <linearGradient id="dotg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2F8C72"/><stop offset="100%" stop-color="#3296A4"/></linearGradient>
+            </defs>
+            <rect x="48" y="20" width="384" height="288" fill="none" stroke="rgba(28,42,42,.16)" stroke-width="1" rx="6"/>
+            <line x1="240" y1="20" x2="240" y2="308" stroke="rgba(28,42,42,.1)" stroke-width="1" stroke-dasharray="4 5"/>
+            <line x1="48" y1="164" x2="432" y2="164" stroke="rgba(28,42,42,.1)" stroke-width="1" stroke-dasharray="4 5"/>
+            <text x="240" y="334" text-anchor="middle" font-family="IBM Plex Mono,monospace" font-size="11" letter-spacing="1.2" fill="#97A19F">ĐÚNG CHUẨN VN →</text>
+            <text x="20" y="164" text-anchor="middle" font-family="IBM Plex Mono,monospace" font-size="11" letter-spacing="1.2" fill="#97A19F" transform="rotate(-90 20 164)">CHIỀU SÂU + QC →</text>
+            <circle cx="358" cy="80" r="96" fill="url(#glow)"/>
+            <g font-family="Inter,sans-serif" font-size="11.5" fill="#586565" font-weight="600">
+              <circle cx="118" cy="232" r="5.5" fill="#AEB6B3"/><text x="118" y="252" text-anchor="middle">ChatGPT · Gemini</text>
+              <circle cx="132" cy="108" r="5.5" fill="#AEB6B3"/><text x="132" y="96" text-anchor="middle">MagicSchool · eduaide</text>
+              <circle cx="338" cy="240" r="5.5" fill="#AEB6B3"/><text x="338" y="260" text-anchor="middle">VnDoc · ChatbotX</text>
+            </g>
+            <circle cx="358" cy="80" r="12" fill="none" stroke="#2F8C72" stroke-width="1.8" opacity=".45"><animate attributeName="r" values="12;24;12" dur="2.6s" repeatCount="indefinite"/><animate attributeName="opacity" values=".45;0;.45" dur="2.6s" repeatCount="indefinite"/></circle>
+            <circle cx="358" cy="80" r="11" fill="url(#dotg)"/>
+            <text x="358" y="58" text-anchor="middle" font-family="Source Serif 4,serif" font-weight="700" font-size="16" fill="#1C2A2A">EduDraft</text>
+          </svg>
+        </div>
+        <div class="glass" data-r="3" style="padding:clamp(12px,1.6vw,20px)">
+          <table class="tbl matrix">
+            <thead><tr><th>Tiêu chí</th><th>GPT·Gemini</th><th>Magic·eduaide</th><th>VnDoc·X</th><th class="own">EduDraft</th></tr></thead>
+            <tbody>
+              <tr><td>Đúng cấu trúc CV 5512</td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td><span class="yes">✓</span></td><td class="own"><span class="yes">✓</span></td></tr>
+              <tr><td>Bám SGK theo bộ sách</td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td><span class="yes">✓</span></td><td class="own"><span class="yes">✓</span></td></tr>
+              <tr><td>Trọn bộ học liệu + quiz + đáp án</td><td><span class="no">✗</span></td><td><span class="yes">✓</span></td><td><span class="no">✗</span></td><td class="own"><span class="yes">✓</span></td></tr>
+              <tr><td>Kiểm soát chất lượng tự động</td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td class="own"><span class="yes">✓</span></td></tr>
+              <tr><td>Chỉnh sửa từng bước + Live Review</td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td class="own"><span class="yes">✓</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <p class="lead" data-r="4" style="margin-top:clamp(13px,2vh,20px);font-family:var(--display);font-size:clamp(13.5px,1.4vw,16.5px);font-style:italic;color:var(--ink)">Đối thủ quốc tế sai chuẩn; nội địa đúng chuẩn nhưng tính năng còn nông. EduDraft là nơi duy nhất <span class="gt">vừa đúng chuẩn VN, vừa có chiều sâu</span>.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===== SLIDE 8 ===== -->
+<section class="slide" data-key="8">
+  <div class="frame">
+    <div class="topline"><div class="eyebrow"><span class="dot"></span>Trải nghiệm ngay</div><div class="pageno"><b>08</b> / 08</div></div>
+    <div class="body">
+      <div class="cta-wrap">
+        <div class="qr-shell" data-r="1"><div class="qr-box"><div id="qr"></div><div class="qr-link">bit.ly/edudraft</div></div></div>
+        <div data-r="2">
+          <h2 class="cta-h">Trải nghiệm <span class="gt">EduDraft</span><br>ngay bây giờ.</h2>
+          <p class="lead">Quét QR — mở thẳng app. Link: <span class="linkfill">điền link thật</span></p>
+          <p class="cta-note">Soạn thử một giáo án của chính lớp bạn — chỉ mất vài phút.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</div></div>
+
+<div class="note" id="note"><span class="nl">Ghi chú trình bày</span><span id="noteText"></span></div>
+<div class="dots" id="dots"></div>
+<div class="controls">
+  <button class="nav-btn" id="prev" aria-label="Slide trước">‹</button>
+  <button class="nav-btn" id="next" aria-label="Slide sau">›</button>
+  <button class="nav-btn" id="full" aria-label="Toàn màn hình">⛶</button>
+</div>
+<div class="hint" id="hint"><kbd>←</kbd> <kbd>→</kbd> chuyển · <kbd>F</kbd> toàn màn hình · <kbd>N</kbd> ghi chú</div>
+
+<script>
+(function(){
+  const slides=[...document.querySelectorAll('.slide')];
+  const stage=document.getElementById('stage');
+  const progress=document.getElementById('progress');
+  const dotsWrap=document.getElementById('dots');
+  const note=document.getElementById('note');
+  const noteText=document.getElementById('noteText');
+  const hint=document.getElementById('hint');
+  let i=0,qrDone=false,notesOn=false;
+  const notes={1:"Tung con số trước, dừng 1–2 giây, rồi mới hiện tên sản phẩm.",8:"QR thật to, mời giám khảo quét ngay tại chỗ. Câu cuối là lời mời <b>làm thử</b>, không phải cảm ơn chung chung."};
+  slides.forEach((_,idx)=>{const b=document.createElement('button');b.className='dot';b.setAttribute('aria-label','Slide '+(idx+1));b.onclick=()=>go(idx);dotsWrap.appendChild(b);});
+  const dots=[...dotsWrap.children];
+  function makeQR(){if(qrDone)return;const el=document.getElementById('qr');try{const qr=qrcode(0,'M');qr.addData('https://bit.ly/edudraft');qr.make();el.innerHTML=qr.createImgTag(6,0);qrDone=true;}catch(e){el.innerHTML='<div style="font-family:IBM Plex Mono,monospace;font-size:12px;color:#2F8C72;text-align:center;line-height:1.5">QR<br>bit.ly/edudraft</div>';}}
+  function go(n){
+    i=Math.max(0,Math.min(slides.length-1,n));
+    slides.forEach((s,idx)=>s.classList.toggle('is-active',idx===i));
+    dots.forEach((d,idx)=>d.classList.toggle('on',idx===i));
+    progress.style.width=((i+1)/slides.length*100)+'%';
+    const key=slides[i].dataset.key;
+    if(key==='8')makeQR();
+    if(notes[key]){noteText.innerHTML=notes[key];if(notesOn)note.classList.add('show');}else note.classList.remove('show');
+    if(i>0)hint.style.opacity='0';
+  }
+  const next=()=>go(i+1),prev=()=>go(i-1);
+  document.getElementById('next').onclick=next;
+  document.getElementById('prev').onclick=prev;
+  document.getElementById('full').onclick=()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.();else document.exitFullscreen?.();};
+  function toggleNotes(){notesOn=!notesOn;const key=slides[i].dataset.key;if(notesOn&&notes[key]){noteText.innerHTML=notes[key];note.classList.add('show');}else note.classList.remove('show');}
+  document.addEventListener('keydown',e=>{
+    if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();next();}
+    else if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();prev();}
+    else if(e.key==='Home')go(0);else if(e.key==='End')go(slides.length-1);
+    else if(e.key==='f'||e.key==='F')document.getElementById('full').click();
+    else if(e.key==='n'||e.key==='N')toggleNotes();
+    else if(/^[1-8]$/.test(e.key))go(+e.key-1);
+  });
+  let sx=0;
+  stage.addEventListener('touchstart',e=>sx=e.touches[0].clientX,{passive:true});
+  stage.addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-sx;if(Math.abs(dx)>55){dx<0?next():prev();}},{passive:true});
+  go(0);
+  try{makeQR();}catch(e){}   // render QR (hoặc fallback) sẵn để xuất PDF không cần mở slide 8
+})();
+</script>
+</body>
+</html>

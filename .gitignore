@@ -65,7 +65,7 @@ out/
 .ai-log/archive/
 
 # Claude Code memory (local assistant memory, not for team repo)
-memory/*.pdf
+memory/
 
 # Design mockups & reference exports at repo root (kept locally, not committed)
 /*.html

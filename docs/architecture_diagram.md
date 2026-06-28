@@ -164,4 +164,4 @@ graph LR
 
 ---
 
-Chi tiết: [`../ARCHITECTURE.md`](../ARCHITECTURE.md) · API: [`API.md`](API.md) · RAG: [`RAG.md`](RAG.md)
+Chi tiết: [`../ARCHITECTURE.md`](../ARCHITECTURE.md) · API: [`reference/API.md`](reference/API.md) · RAG: [`reference/RAG.md`](reference/RAG.md)
