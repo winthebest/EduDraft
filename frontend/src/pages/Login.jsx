@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useAuth } from "../auth.jsx";
+import { useAuth, isAnyAdmin } from "../auth.jsx";
+
+// Đích sau khi đăng nhập: admin -> bảng điều hành, còn lại -> khu làm việc.
+// KHÔNG điều hướng về "/" vì trang gốc luôn là Landing.
+const workspacePath = (u) => (isAnyAdmin(u) ? "/admin/dashboard" : "/app");
 
 // Bật nút "Đăng nhập với Google" khi có Client ID (đặt VITE_GOOGLE_CLIENT_ID ở frontend/.env).
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
@@ -10,7 +14,6 @@ const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
 // KHÔNG quảng cáo admin toàn quyền để tránh ai cũng vào thao tác được.
 const DEMO_ACCOUNTS = [
   { role: "Admin", email: "adminphu@edudraft.ai", password: "adminphu123" },
-  { role: "Giáo viên", email: "giaovien@edudraft.ai", password: "giaovien123" },
 ];
 
 const PUBLIC_DEMO = DEMO_ACCOUNTS;
@@ -51,7 +54,7 @@ const features = [
 ];
 
 export default function Login() {
-  const { login, loginWithGoogle, register } = useAuth();
+  const { user, login, loginWithGoogle, register } = useAuth();
   const navigate = useNavigate();
   const googleBtnRef = useRef(null);
   const [mode, setMode] = useState("login");
@@ -70,12 +73,12 @@ export default function Login() {
   useEffect(() => {
     if (!registered) return undefined;
     if (countdown <= 0) {
-      navigate("/");
+      navigate(workspacePath(user));
       return undefined;
     }
     const t = setTimeout(() => setCountdown((c) => c - 1), 1000);
     return () => clearTimeout(t);
-  }, [registered, countdown, navigate]);
+  }, [registered, countdown, navigate, user]);
 
   function fillDemo(acc) {
     setMode("login");
@@ -123,8 +126,8 @@ export default function Login() {
         await register(trimmedEmail, password, displayName.trim());
         setRegistered(true); // hiện box thành công, đếm ngược 5s rồi vào dashboard
       } else {
-        await login(trimmedEmail, password);
-        navigate("/");
+        const loggedIn = await login(trimmedEmail, password);
+        navigate(workspacePath(loggedIn));
       }
     } catch (err) {
       setError(err.message);
@@ -144,8 +147,8 @@ export default function Login() {
         client_id: GOOGLE_CLIENT_ID,
         callback: async (resp) => {
           try {
-            await loginWithGoogle(resp.credential);
-            navigate("/");
+            const loggedIn = await loginWithGoogle(resp.credential);
+            navigate(workspacePath(loggedIn));
           } catch (err) {
             setError(err.message || "Đăng nhập Google không thành công.");
           }
@@ -436,7 +439,7 @@ export default function Login() {
             <div className="auth-success-bar">
               <span style={{ width: `${((5 - countdown) / 5) * 100}%` }} />
             </div>
-            <button type="button" className="auth-submit" onClick={() => navigate("/")}>
+            <button type="button" className="auth-submit" onClick={() => navigate(workspacePath(user))}>
               Vào ngay
             </button>
           </div>

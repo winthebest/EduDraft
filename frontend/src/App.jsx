@@ -36,13 +36,10 @@ function ProtectedLayout() {
   );
 }
 
-// Trang gốc "/" — khách xem landing; đã đăng nhập thì vào thẳng khu làm việc.
-// admin -> Bảng điều hành; giáo viên -> dashboard giáo án (/app).
+// Trang gốc "/" — LUÔN hiện Landing (kể cả khi đã đăng nhập). Landing tự đổi CTA
+// thành "Vào ứng dụng" cho người đã đăng nhập (admin -> bảng điều hành).
 function Home() {
-  const { user, loading } = useAuth();
-  if (loading) return null;
-  if (!user) return <Landing />;
-  return <Navigate to={isAnyAdmin(user) ? "/admin/dashboard" : "/app"} replace />;
+  return <Landing />;
 }
 
 // Banner báo cho tài khoản quyền-xem biết mình không thao tác được (hiện trên mọi trang admin).
