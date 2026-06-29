@@ -87,6 +87,10 @@ class Settings(BaseSettings):
     #  - llm_max_concurrency: số call LLM in-flight tối đa cùng lúc.
     llm_max_rpm: int = 0
     llm_max_concurrency: int = 0
+    #  - llm_slot_acquire_timeout: trần GIÂY chờ một suất đồng thời. 0 = chờ vô hạn (mặc
+    #    định). >0 = sau ngần ấy giây thì BỎ QUA giới hạn (fail-open) để 1 call kẹt không
+    #    khoá cứng cả tiến trình. invoke đã có timeout riêng nên đây chỉ là lưới an toàn.
+    llm_slot_acquire_timeout: int = 0
 
     # --- Thử nghiệm provider/model khác (vd NVIDIA NIM / Qwen3.5) ---
     # Mặc định TẮT để không đổi hành vi Gemini đang chạy; bật qua .env (vd .env.nvidia).

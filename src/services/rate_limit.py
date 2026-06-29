@@ -55,11 +55,24 @@ def llm_slot():
     """Giữ 1 'suất' gọi LLM: chiếm slot đồng thời + chờ tới lượt theo RPM. No-op nếu tắt (0)."""
     s = get_settings()
     sema = _get_semaphore(s.llm_max_concurrency) if s.llm_max_concurrency > 0 else None
+    acquired = False
     if sema:
-        sema.acquire()
+        timeout = s.llm_slot_acquire_timeout
+        if timeout > 0:
+            acquired = sema.acquire(timeout=timeout)
+            if not acquired:
+                # Fail-open: quá hạn chờ -> chạy tiếp không giữ slot (tránh khoá cứng) nhưng cảnh báo.
+                import logging
+
+                logging.getLogger(__name__).warning(
+                    "llm_slot: chờ suất đồng thời quá %ds -> bỏ qua giới hạn (fail-open)", timeout
+                )
+        else:
+            sema.acquire()
+            acquired = True
     try:
         _space_out(s.llm_max_rpm)
         yield
     finally:
-        if sema:
+        if acquired:
             sema.release()
