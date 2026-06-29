@@ -47,13 +47,9 @@ function LinesTextarea({ value, onChange, ...rest }) {
 // nút bấm lẫn đường tự chạy qua URL ?generate=1. Đặt lại true để bật lại nguyên trạng.
 const QUICK_GENERATE_ENABLED = true;
 
-// Module phức tạp chỉnh qua JSON textarea (editor đơn giản — mục 6.7).
-const JSON_FIELDS = ["quiz", "answer_key"];
-// Nhãn tiếng Việt cho field JSON (tránh hiện key thô "quiz"/"answer_key" với GV).
-const JSON_LABELS = {
-  quiz: "Câu hỏi trắc nghiệm (nâng cao)",
-  answer_key: "Đáp án trắc nghiệm (nâng cao)",
-};
+// Không còn field nào chỉnh bằng JSON thô — quiz/answer_key đã có QuizEditor thân thiện.
+// Giữ mảng rỗng để cơ chế build/preview/regen vẫn an toàn nếu sau này thêm field JSON.
+const JSON_FIELDS = [];
 
 // Thứ tự giai đoạn flow (khớp STAGE_ORDER backend) — để tính mốc xa nhất đã đạt.
 const STAGE_ORDER = [
@@ -89,7 +85,6 @@ export default function Editor() {
   const [warnings, setWarnings] = useState([]);
   const [usedMock, setUsedMock] = useState(false);
   const [jsonText, setJsonText] = useState({});
-  const [jsonErr, setJsonErr] = useState({});
   const [status, setStatus] = useState("draft");
   // Vị trí trong flow tạo giáo án theo giai đoạn (info -> skeleton -> proposed -> …).
   const [stage, setStage] = useState("info");
@@ -1218,29 +1213,17 @@ export default function Editor() {
                 <DiffEditor value={draft.differentiation || {}} onChange={(v) => setField("differentiation", v)} />
               </Field>
 
-              {JSON_FIELDS.map((k) => (
-                <Field key={k} icon="file" label={JSON_LABELS[k] || k} {...fp(k)}>
-                  <p className="muted small field-hint">
-                    <Icon name="info" /> Định dạng nâng cao (JSON) — chỉnh khi cần; sai cú pháp sẽ báo đỏ.
-                  </p>
-                  <textarea
-                    className={jsonErr[k] ? "json json-bad" : "json"}
-                    rows={8}
-                    value={jsonText[k] || ""}
-                    onChange={(e) => {
-                      setJsonText({ ...jsonText, [k]: e.target.value });
-                      flagEdited(k);
-                      try {
-                        JSON.parse(e.target.value);
-                        setJsonErr({ ...jsonErr, [k]: false });
-                      } catch {
-                        setJsonErr({ ...jsonErr, [k]: true });
-                      }
-                    }}
-                  />
-                  {jsonErr[k] && <span className="error small">JSON chưa hợp lệ</span>}
-                </Field>
-              ))}
+              <Field icon="list" label="Câu hỏi trắc nghiệm">
+                <p className="muted small field-hint">
+                  <Icon name="info" /> Mỗi câu: nội dung, các lựa chọn, đáp án đúng (chấm tròn) và giải thích.
+                </p>
+                <QuizEditor
+                  quiz={draft.quiz || []}
+                  answerKey={draft.answer_key || []}
+                  onQuizChange={(v) => setField("quiz", v)}
+                  onAnswerKeyChange={(v) => setField("answer_key", v)}
+                />
+              </Field>
             </EditorSection>
 
             <EditorSection title="Học liệu bổ trợ" hint="Dàn ý slide và bài tập về nhà.">
@@ -2321,6 +2304,136 @@ function DiffEditor({ value, onChange }) {
           <textarea rows={2} value={value[k] || ""} onChange={set(k)} />
         </div>
       ))}
+    </div>
+  );
+}
+
+// Chữ cái lựa chọn theo vị trí: 0 -> A, 1 -> B…
+const optLetter = (i) => String.fromCharCode(65 + i);
+
+// Editor thân thiện cho trắc nghiệm (thay textarea JSON thô): gộp quiz + answer_key theo
+// id, hiện câu hỏi · lựa chọn · đáp án đúng (chấm tròn) · giải thích. Khi lưu vẫn tách lại
+// đúng schema quiz[{id,question,options,type}] + answer_key[{id,answer,explanation}].
+function QuizEditor({ quiz, answerKey, onQuizChange, onAnswerKeyChange }) {
+  const items = quiz || [];
+  const ak = answerKey || [];
+  const akById = new Map(ak.map((a) => [a.id, a]));
+
+  const updateQuiz = (idx, patch) =>
+    onQuizChange(items.map((q, i) => (i === idx ? { ...q, ...patch } : q)));
+
+  const updateAk = (qid, patch) =>
+    onAnswerKeyChange(
+      akById.has(qid)
+        ? ak.map((a) => (a.id === qid ? { ...a, ...patch } : a))
+        : [...ak, { id: qid, answer: "", explanation: "", ...patch }],
+    );
+
+  const addQuestion = () => {
+    const nextId = items.reduce((m, q) => Math.max(m, q.id || 0), 0) + 1;
+    onQuizChange([
+      ...items,
+      { id: nextId, question: "", options: ["A. ", "B. ", "C. ", "D. "], type: "multiple_choice" },
+    ]);
+    onAnswerKeyChange([...ak, { id: nextId, answer: "A", explanation: "" }]);
+  };
+
+  const removeQuestion = (idx) => {
+    const q = items[idx];
+    onQuizChange(items.filter((_, i) => i !== idx));
+    if (q) onAnswerKeyChange(ak.filter((a) => a.id !== q.id));
+  };
+
+  const setOption = (qIdx, oIdx, text) =>
+    updateQuiz(qIdx, {
+      options: (items[qIdx].options || []).map((o, i) => (i === oIdx ? text : o)),
+    });
+
+  const addOption = (qIdx) => {
+    const opts = [...(items[qIdx].options || [])];
+    updateQuiz(qIdx, { options: [...opts, `${optLetter(opts.length)}. `] });
+  };
+
+  const removeOption = (qIdx, oIdx) =>
+    updateQuiz(qIdx, { options: (items[qIdx].options || []).filter((_, i) => i !== oIdx) });
+
+  return (
+    <div className="quiz-editor">
+      {items.length === 0 && <p className="muted small">Chưa có câu hỏi trắc nghiệm.</p>}
+
+      {items.map((q, qIdx) => {
+        const answer = (akById.get(q.id)?.answer || "").trim().toUpperCase();
+        return (
+          <div key={q.id ?? qIdx} className="quiz-item card">
+            <div className="quiz-item-head">
+              <span className="quiz-num">Câu {qIdx + 1}</span>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => removeQuestion(qIdx)}
+              >
+                <Icon name="trash" /> Xóa câu
+              </button>
+            </div>
+
+            <textarea
+              rows={2}
+              placeholder="Nội dung câu hỏi"
+              value={q.question || ""}
+              onChange={(e) => updateQuiz(qIdx, { question: e.target.value })}
+            />
+
+            <div className="quiz-options">
+              {(q.options || []).map((opt, oIdx) => {
+                const letter = optLetter(oIdx);
+                return (
+                  <div key={oIdx} className="quiz-opt">
+                    <label className="quiz-opt-radio" title="Chọn làm đáp án đúng">
+                      <input
+                        type="radio"
+                        name={`ans-${q.id ?? qIdx}`}
+                        checked={answer === letter}
+                        onChange={() => updateAk(q.id, { answer: letter })}
+                      />
+                    </label>
+                    <input
+                      type="text"
+                      value={opt}
+                      placeholder={`Lựa chọn ${letter}`}
+                      onChange={(e) => setOption(qIdx, oIdx, e.target.value)}
+                    />
+                    {(q.options || []).length > 2 && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost"
+                        title="Xóa lựa chọn"
+                        onClick={() => removeOption(qIdx, oIdx)}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+              <button type="button" className="btn btn-sm btn-ghost" onClick={() => addOption(qIdx)}>
+                <Icon name="plus" /> Thêm lựa chọn
+              </button>
+            </div>
+
+            <label className="small">Giải thích đáp án</label>
+            <textarea
+              rows={2}
+              placeholder="Vì sao đáp án này đúng (tùy chọn)"
+              value={akById.get(q.id)?.explanation || ""}
+              onChange={(e) => updateAk(q.id, { explanation: e.target.value })}
+            />
+          </div>
+        );
+      })}
+
+      <button type="button" className="btn btn-sm btn-ghost" onClick={addQuestion}>
+        <Icon name="plus" /> Thêm câu hỏi
+      </button>
     </div>
   );
 }
