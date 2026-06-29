@@ -9,6 +9,9 @@ if os.path.exists(_TMP_DB):
 os.environ["DATABASE_URL"] = f"sqlite:///{_TMP_DB}"
 os.environ["APP_ENV"] = "test"
 os.environ["OPENAI_API_KEY"] = ""  # ép dùng mock fallback trong test
+# Tắt rate limiter LLM trong test (không phụ thuộc .env máy dev -> tránh chèn sleep giãn RPM).
+os.environ["LLM_MAX_RPM"] = "0"
+os.environ["LLM_MAX_CONCURRENCY"] = "0"
 # Tắt OCR engine ngoài để test không chạm mạng (Azure Document Intelligence).
 os.environ["AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT"] = ""
 os.environ["AZURE_DOCUMENT_INTELLIGENCE_KEY"] = ""

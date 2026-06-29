@@ -43,12 +43,40 @@ _TRANSIENT_MARKERS = (
 )
 _BACKOFF_BASE_S = 2.0  # chờ ~2s, 4s, 8s... giữa các lần thử khi lỗi transient
 _BACKOFF_CAP_S = 20.0
+_RETRY_AFTER_CAP_S = 60.0  # tôn trọng Retry-After của server nhưng không chờ quá lâu
+
+# Nhà cung cấp gợi ý thời gian chờ: header HTTP `Retry-After` hoặc, với Gemini, trường
+# `"retryDelay": "12s"` trong body lỗi 429. Bắt cả hai dạng để chờ ĐÚNG thay vì đoán.
+_RETRY_AFTER_RE = re.compile(
+    r'retry[-_ ]?(?:after|delay)"?\s*[:=]?\s*"?(\d+(?:\.\d+)?)s?|try again in\s+(\d+(?:\.\d+)?)',
+    re.IGNORECASE,
+)
 
 
 def _is_transient(exc: Exception) -> bool:
     """True nếu lỗi tạm thời (rate-limit/quota 429 hoặc quá tải 503) -> nên backoff rồi thử
     lại. Lỗi khác (parse JSON, sai prompt) -> retry ngay vô ích, để raise sớm."""
     return any(m in str(exc).lower() for m in _TRANSIENT_MARKERS)
+
+
+def _retry_after_seconds(exc: Exception) -> float | None:
+    """Lấy thời gian chờ nhà cung cấp đề nghị (giây) nếu có: ưu tiên header `Retry-After`
+    của response, fallback dò trong message lỗi (vd Gemini `"retryDelay": "12s"`)."""
+    resp = getattr(exc, "response", None)
+    headers = getattr(resp, "headers", None)
+    if headers:
+        raw = headers.get("retry-after") or headers.get("Retry-After")
+        if raw:
+            try:
+                return float(raw)
+            except (TypeError, ValueError):
+                pass
+    m = _RETRY_AFTER_RE.search(str(exc))
+    if m:
+        val = m.group(1) or m.group(2)
+        if val:
+            return float(val)
+    return None
 
 
 def llm_available() -> bool:
@@ -225,9 +253,16 @@ def call_json(
             )
             # Còn lượt + lỗi transient (429/503) -> chờ backoff (retry ngay vô ích vì vẫn lỗi).
             if attempt < max_retries and transient:
-                delay = min(_BACKOFF_BASE_S * (2**attempt) + random.uniform(0, 0.5), _BACKOFF_CAP_S)
+                retry_after = _retry_after_seconds(exc)
+                if retry_after is not None:
+                    delay = min(retry_after, _RETRY_AFTER_CAP_S)
+                    reason = f"Retry-After={retry_after:.0f}s"
+                else:
+                    delay = min(_BACKOFF_BASE_S * (2**attempt) + random.uniform(0, 0.5), _BACKOFF_CAP_S)
+                    reason = "backoff lũy thừa"
                 logger.info(
-                    "LLM lỗi transient model=%s -> backoff %.1fs rồi thử lại", used_model, delay
+                    "LLM lỗi transient model=%s -> chờ %.1fs (%s) rồi thử lại",
+                    used_model, delay, reason,
                 )
                 time.sleep(delay)
             continue

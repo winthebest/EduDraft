@@ -104,7 +104,16 @@ async def generate(project_id: int, db: DbDep, user: QuotaUserDep) -> GenerateRe
     logger.info("generate: project=%d BẮT ĐẦU, peak RSS = %.1f MB", project_id, peak_rss_mb())
     # run_generator là blocking (OCR/embed/LLM). Đẩy ra threadpool để KHÔNG chặn
     # event loop -> /health vẫn trả lời -> Render không tưởng nhầm app chết rồi kill (502).
-    result = await run_in_threadpool(run_generator, build_context(project), documents)
+    # Graph fail-soft (mỗi node trả fallback khi LLM lỗi) nên hiếm khi raise; nhưng lỗi BẤT
+    # NGỜ (không phải LLM) sẽ làm mất cả mẻ -> chặn để trả lỗi 503 thân thiện (FE cho thử lại).
+    try:
+        result = await run_in_threadpool(run_generator, build_context(project), documents)
+    except Exception as exc:  # noqa: BLE001 - gom mọi lỗi bất ngờ để không 500 thô
+        logger.exception("generate: project=%d THẤT BẠI bất ngờ", project_id)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Sinh giáo án thất bại tạm thời, vui lòng thử lại.",
+        ) from exc
     elapsed = round(time.perf_counter() - started, 2)
     logger.info(
         "generate: project=%d trong %.2fs (used_mock=%s, %d nguồn), peak RSS = %.1f MB",
