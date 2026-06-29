@@ -21,7 +21,7 @@ const arrToLines = (a) => (Array.isArray(a) ? a.join("\n") : "");
 
 // Khoá luồng "Sinh nhanh toàn bộ" (one-shot): tạm tắt để dành cập nhật sau. Cờ này chặn cả
 // nút bấm lẫn đường tự chạy qua URL ?generate=1. Đặt lại true để bật lại nguyên trạng.
-const QUICK_GENERATE_ENABLED = false;
+const QUICK_GENERATE_ENABLED = true;
 
 // Module phức tạp chỉnh qua JSON textarea (editor đơn giản — mục 6.7).
 const JSON_FIELDS = ["quiz", "answer_key"];
