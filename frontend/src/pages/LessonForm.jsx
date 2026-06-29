@@ -73,6 +73,22 @@ export default function LessonForm() {
 
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
+  // Đổi Khối lớp / Bộ sách -> danh sách Tên bài đổi theo. Nếu title hiện tại là MỘT BÀI
+  // ĐÃ CHỌN trong danh sách cũ mà không còn ở danh sách mới -> xóa để khỏi lệch lớp/bộ sách;
+  // title người dùng TỰ GÕ (không thuộc danh sách cũ) thì giữ nguyên.
+  const setCatalogKey = (k) => (e) => {
+    const value = e.target.value;
+    setF((prev) => {
+      const next = { ...prev, [k]: value };
+      const oldOpts = getLessonOptions(prev.textbook_series, prev.grade_level);
+      const newOpts = getLessonOptions(next.textbook_series, next.grade_level);
+      if (prev.title && oldOpts.includes(prev.title) && !newOpts.includes(prev.title)) {
+        next.title = "";
+      }
+      return next;
+    });
+  };
+
   // Đã đính kèm tài liệu nguồn (đang trích hoặc đã trích xong) -> KHÓA thông tin bài học để
   // tránh lệch giữa file đã gửi và thông tin đã nhập. Bấm "Đổi file" (xóa nguồn) sẽ mở lại.
   const lockInfo = Boolean(sourceName) || extracting;
@@ -254,7 +270,7 @@ export default function LessonForm() {
           <div className="row">
             <div className="col">
               <label htmlFor="series">Bộ sách</label>
-              <select id="series" value={f.textbook_series} onChange={set("textbook_series")} disabled={lockInfo}>
+              <select id="series" value={f.textbook_series} onChange={setCatalogKey("textbook_series")} disabled={lockInfo}>
                 <option value="KNTT">Kết nối tri thức</option>
                 <option value="CTST">Chân trời sáng tạo</option>
                 <option value="CanhDieu">Cánh diều</option>
@@ -276,7 +292,7 @@ export default function LessonForm() {
           <div className="row">
             <div className="col">
               <label htmlFor="grade">Khối lớp</label>
-              <select id="grade" value={f.grade_level} onChange={set("grade_level")} disabled={lockInfo}>
+              <select id="grade" value={f.grade_level} onChange={setCatalogKey("grade_level")} disabled={lockInfo}>
                 <option value={10}>Lớp 10</option>
                 <option value={11}>Lớp 11</option>
                 <option value={12}>Lớp 12</option>
