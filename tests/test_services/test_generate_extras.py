@@ -58,5 +58,25 @@ def test_generate_quiz_mock_when_no_key(monkeypatch):
     assert used is True and data["quiz"]  # mock demo có nội dung
 
 
+def test_sanitize_config_drops_non_positive_counts():
+    # so_cau âm/0 vô nghĩa -> loại bỏ (để LLM tự quyết), không nhồi số sai vào prompt
+    assert generator._sanitize_config({"so_cau": -1}) == {}
+    assert generator._sanitize_config({"so_cau": 0}) == {}
+
+
+def test_sanitize_config_caps_and_rounds_counts():
+    # vượt trần -> kẹp về max; thập phân -> làm tròn; giữ bool/text nguyên vẹn
+    assert generator._sanitize_config({"so_cau": 999}) == {"so_cau": 10}
+    assert generator._sanitize_config({"so_nhiem_vu": 3.6}) == {"so_nhiem_vu": 4}
+    assert generator._sanitize_config(
+        {"so_cau": 5, "co_giai_thich": True, "hinh_thuc": "Nhóm 4"}
+    ) == {"so_cau": 5, "co_giai_thich": True, "hinh_thuc": "Nhóm 4"}
+
+
+def test_sanitize_config_empty():
+    assert generator._sanitize_config(None) == {}
+    assert generator._sanitize_config({}) == {}
+
+
 if __name__ == "__main__":  # pragma: no cover
     pytest.main([__file__, "-q"])
