@@ -818,6 +818,17 @@ textarea.json-bad { border-color: var(--fail); box-shadow: 0 0 0 2px var(--fail-
 .diff { display: grid; gap: 0.6rem; }
 .diff textarea { min-height: 5rem; field-sizing: content; }
 
+/* ===== Trắc nghiệm (QuizEditor) — thay textarea JSON thô ===== */
+.quiz-editor { display: grid; gap: 0.7rem; }
+.quiz-item { display: grid; gap: 0.5rem; padding: 0.75rem; }
+.quiz-item-head { display: flex; align-items: center; justify-content: space-between; }
+.quiz-num { font-weight: 700; color: var(--ink-soft); }
+.quiz-options { display: grid; gap: 0.4rem; }
+.quiz-opt { display: flex; align-items: center; gap: 0.5rem; }
+.quiz-opt input[type="text"] { flex: 1; }
+.quiz-opt-radio { display: inline-flex; align-items: center; }
+.quiz-opt-radio input { width: 1.05rem; height: 1.05rem; cursor: pointer; }
+
 /* Phân hóa bài tập 3 mức (hoạt động Luyện tập) */
 .proc-phancap { border-top: 1px dashed var(--line); padding-top: 0.6rem; margin-top: 0.2rem; }
 .phancap-grid { display: grid; gap: 0.55rem; margin: 0.3rem 0 0.5rem; }
