@@ -1550,17 +1550,17 @@ function ProposeStage({ draft, proposals, selections, onPropose, onToggle, onSet
 // Bước 5 (flow): trường cấu hình nhanh theo loại học liệu. Loại không liệt kê -> không cấu hình.
 const CONFIG_FIELDS = {
   phieu_hoc_tap: [
-    { key: "so_nhiem_vu", label: "Số nhiệm vụ", type: "number", def: 3 },
+    { key: "so_nhiem_vu", label: "Số nhiệm vụ", type: "number", def: 3, min: 1, max: 10 },
     { key: "hinh_thuc", label: "Hình thức", type: "text", def: "Nhóm 4" },
     { key: "co_dap_an", label: "Có đáp án", type: "checkbox", def: true },
     { key: "phan_hoa", label: "Có phân hóa", type: "checkbox", def: false },
   ],
   quiz: [
-    { key: "so_cau", label: "Số câu", type: "number", def: 5 },
+    { key: "so_cau", label: "Số câu", type: "number", def: 5, min: 1, max: 10 },
     { key: "co_giai_thich", label: "Có giải thích", type: "checkbox", def: true },
   ],
-  cau_hoi: [{ key: "so_cau", label: "Số câu", type: "number", def: 3 }],
-  video: [{ key: "thoi_luong", label: "Thời lượng dùng (phút)", type: "number", def: 2 }],
+  cau_hoi: [{ key: "so_cau", label: "Số câu", type: "number", def: 3, min: 1, max: 10 }],
+  video: [{ key: "thoi_luong", label: "Thời lượng dùng (phút)", type: "number", def: 2, min: 1, max: 30 }],
 };
 
 function ConfigField({ f, value, onChange }) {
@@ -1572,14 +1572,34 @@ function ConfigField({ f, value, onChange }) {
       </label>
     );
   }
+  if (f.type === "number") {
+    // Chặn giá trị vô lý (âm/0/thập phân/vượt trần): kẹp về [min, max] ngay khi gõ — vì
+    // thuộc tính min/max của HTML chỉ chặn nút mũi tên, KHÔNG chặn gõ tay "-1".
+    const min = f.min ?? 1;
+    const clampNum = (raw) => {
+      let n = Math.round(Number(raw));
+      if (!Number.isFinite(n) || n < min) n = min;
+      if (f.max != null && n > f.max) n = f.max;
+      return n;
+    };
+    return (
+      <div className="config-item">
+        <label className="small">{f.label}</label>
+        <input
+          type="number"
+          min={min}
+          max={f.max}
+          step={1}
+          value={value}
+          onChange={(e) => onChange(clampNum(e.target.value))}
+        />
+      </div>
+    );
+  }
   return (
     <div className="config-item">
       <label className="small">{f.label}</label>
-      <input
-        type={f.type}
-        value={value}
-        onChange={(e) => onChange(f.type === "number" ? Number(e.target.value) : e.target.value)}
-      />
+      <input type={f.type} value={value} onChange={(e) => onChange(e.target.value)} />
     </div>
   );
 }

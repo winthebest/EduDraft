@@ -384,6 +384,34 @@ _MATERIAL_HINTS: dict[str, str] = {
 }
 
 
+# Trần phòng thủ cho các tham số ĐẾM trong config học liệu (khớp max bên frontend) —
+# chặn giá trị vô lý lọt qua khi gọi API trực tiếp, không phụ thuộc validate ở UI.
+_CONFIG_NUM_CAPS: dict[str, int] = {"so_cau": 10, "so_nhiem_vu": 10, "thoi_luong": 30}
+
+
+def _sanitize_config(config: dict[str, Any] | None) -> dict[str, Any]:
+    """Làm sạch config GV chọn trước khi nhồi vào prompt.
+
+    Bỏ các tham số đếm ≤ 0 (vd ``so_cau=-1``) để LLM tự quyết số hợp lý thay vì bám số sai;
+    kẹp các tham số đếm về trần ``_CONFIG_NUM_CAPS``. Bool/text giữ nguyên.
+    """
+    if not config:
+        return {}
+    clean: dict[str, Any] = {}
+    for key, val in config.items():
+        if isinstance(val, bool):
+            clean[key] = val
+        elif isinstance(val, (int, float)):
+            n = int(round(val))
+            if n <= 0:
+                continue  # âm/0 vô nghĩa -> loại, để LLM tự quyết
+            cap = _CONFIG_NUM_CAPS.get(key)
+            clean[key] = min(n, cap) if cap is not None else n
+        else:
+            clean[key] = val
+    return clean
+
+
 def generate_material(
     material_type: str,
     context: dict[str, Any],
@@ -399,6 +427,7 @@ def generate_material(
     mtype = material_type if material_type in _MATERIAL_HINTS else "phieu_hoc_tap"
     hint = _MATERIAL_HINTS[mtype]
     label = MATERIAL_TYPES.get(mtype, "Học liệu")
+    config = _sanitize_config(config)
     activity_block = json.dumps(
         {k: activity.get(k) for k in ("phase", "muc_tieu", "noi_dung", "san_pham")},
         ensure_ascii=False,
