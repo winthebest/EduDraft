@@ -19,6 +19,30 @@ import { hasSeenTour, hasTour, isSkipAll, runTour, stopTour } from "../onboardin
 const linesToArr = (s) => s.split("\n").map((x) => x.trim()).filter(Boolean);
 const arrToLines = (a) => (Array.isArray(a) ? a.join("\n") : "");
 
+// Textarea "mỗi dòng 1 mục": GIỮ chuỗi gõ thô ở local state, chỉ đẩy MẢNG đã chuẩn hóa
+// (trim + bỏ dòng rỗng) ra ngoài để lưu. Nếu controlled trực tiếp value={arrToLines(...)}
+// thì vòng text→mảng→text sẽ NUỐT dấu cách cuối dòng (trim) và dòng trống (filter) ngay khi
+// gõ -> không cách/không xuống dòng được. Đây là cách sửa.
+function LinesTextarea({ value, onChange, ...rest }) {
+  const [text, setText] = useState(() => arrToLines(value));
+  // Đồng bộ lại khi value đổi TỪ NGOÀI (vd "Sinh lại"); so theo nội dung đã chuẩn hóa để
+  // không ghi đè lúc đang gõ (trailing space / dòng trống chưa tạo phần tử mảng mới).
+  useEffect(() => {
+    if (arrToLines(linesToArr(text)) !== arrToLines(value)) setText(arrToLines(value));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+  return (
+    <textarea
+      {...rest}
+      value={text}
+      onChange={(e) => {
+        setText(e.target.value);
+        onChange(linesToArr(e.target.value));
+      }}
+    />
+  );
+}
+
 // Khoá luồng "Sinh nhanh toàn bộ" (one-shot): tạm tắt để dành cập nhật sau. Cờ này chặn cả
 // nút bấm lẫn đường tự chạy qua URL ?generate=1. Đặt lại true để bật lại nguyên trạng.
 const QUICK_GENERATE_ENABLED = true;
@@ -997,6 +1021,7 @@ export default function Editor() {
         <FlowStepper
           stage={stage}
           reached={reached}
+          exported={status === "exported"}
           onJump={(key) => key !== "info" && setStage(key)}
         />
       )}
@@ -1174,11 +1199,11 @@ export default function Editor() {
 
             <EditorSection num="II" title="Thiết bị dạy học & học liệu" hint="AI đề xuất, bạn sửa được — mỗi dòng một mục.">
               <Field icon="dashboard" label="Thiết bị & học liệu" {...fp("materials")}>
-                <textarea rows={3} value={arrToLines(draft.materials)} onChange={(e) => setField("materials", linesToArr(e.target.value))} />
+                <LinesTextarea rows={3} value={draft.materials} onChange={(v) => setField("materials", v)} />
               </Field>
 
               <Field icon="shield" label="Lưu ý an toàn (mỗi dòng 1)" {...fp("safety_notes")}>
-                <textarea rows={3} value={arrToLines(draft.safety_notes)} onChange={(e) => setField("safety_notes", linesToArr(e.target.value))} />
+                <LinesTextarea rows={3} value={draft.safety_notes} onChange={(v) => setField("safety_notes", v)} />
               </Field>
             </EditorSection>
 
@@ -1220,7 +1245,7 @@ export default function Editor() {
 
             <EditorSection title="Học liệu bổ trợ" hint="Dàn ý slide và bài tập về nhà.">
               <Field icon="dashboard" label="Slide outline (mỗi dòng 1)" {...fp("slide_outline")}>
-                <textarea rows={4} value={arrToLines(draft.slide_outline)} onChange={(e) => setField("slide_outline", linesToArr(e.target.value))} />
+                <LinesTextarea rows={4} value={draft.slide_outline} onChange={(v) => setField("slide_outline", v)} />
               </Field>
 
               <Field icon="file" label="Bài tập về nhà" {...fp("homework")}>
@@ -1357,10 +1382,10 @@ function SkeletonStage({ draft, setField, onDuyet, busy, previewBtn }) {
         </Field>
 
         <Field icon="dashboard" label="Thiết bị & học liệu dự kiến — mục II (mỗi dòng 1)">
-          <textarea
+          <LinesTextarea
             rows={3}
-            value={arrToLines(draft.materials)}
-            onChange={(e) => setField("materials", linesToArr(e.target.value))}
+            value={draft.materials}
+            onChange={(v) => setField("materials", v)}
           />
         </Field>
 
@@ -2147,13 +2172,13 @@ function ObjectivesEditor({ value, onChange }) {
   const obj = Array.isArray(value)
     ? { kien_thuc: value, nang_luc: [], pham_chat: [] }
     : value || {};
-  const setPart = (k) => (e) => onChange({ ...obj, [k]: linesToArr(e.target.value) });
+  const setPart = (k) => (v) => onChange({ ...obj, [k]: v });
   return (
     <div className="diff">
       {OBJ_PARTS.map(([k, label]) => (
         <div key={k}>
           <label className="small">{label}</label>
-          <textarea rows={3} value={arrToLines(obj[k])} onChange={setPart(k)} />
+          <LinesTextarea rows={3} value={obj[k]} onChange={setPart(k)} />
         </div>
       ))}
     </div>
@@ -2224,11 +2249,11 @@ function ProcedureEditor({ value, onChange, onGenPhieu, phieuBusy, onGenPhanCap,
           {!isWarmupPhase(s.phase) && (!isFlow || s.phieu_hoc_tap?.length > 0) && (
             <div className="proc-field">
               <label className="small">Phiếu học tập (mỗi dòng 1 câu/nhiệm vụ)</label>
-              <textarea
+              <LinesTextarea
                 rows={2}
                 placeholder="Để trống nếu hoạt động không dùng phiếu"
-                value={arrToLines(s.phieu_hoc_tap)}
-                onChange={(e) => update(i, "phieu_hoc_tap", linesToArr(e.target.value))}
+                value={s.phieu_hoc_tap}
+                onChange={(v) => update(i, "phieu_hoc_tap", v)}
                 aria-label="Phiếu học tập"
               />
               <button
