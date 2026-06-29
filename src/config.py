@@ -60,6 +60,10 @@ class Settings(BaseSettings):
     # CLASSIFY_MODEL=gemini-2.5-flash, GENERATOR_MODEL=gemini-2.5-pro.
     classify_model: str = ""
     generator_model: str = ""
+    # Model cho call CORE one-shot (Call 1 — prompt nặng nhất ~8k ký tự, mặc định chạy trên
+    # generator "pro"). Tách riêng để có thể đẩy core sang model nhẹ/rẻ (vd gemini-2.5-flash)
+    # -> giảm tải Pro, bớt 429/503 khi "Sinh nhanh toàn bộ". Trống -> dùng generator_model.
+    core_model: str = ""
     # Model cho học liệu (Call 2) và quiz (Call 3) — nhẹ hơn core nên có thể dùng model
     # nhanh/rẻ (vd gemini-2.5-flash) để giảm độ trễ. Trống -> dùng generator_model.
     materials_model: str = ""
@@ -71,6 +75,10 @@ class Settings(BaseSettings):
     llm_timeout_seconds: int = 120
     # Số lần tối đa graph regenerate khi checklist còn fail sửa được
     max_regenerate: int = 2
+    # Trần RIÊNG cho regenerate nhóm CORE (Call 1 trên "pro" — nặng nhất). Giữ thấp để vòng
+    # lặp checklist KHÔNG bắn nhiều call Pro liên tiếp (nguyên nhân chính gây 429/503 ở
+    # one-shot). Materials/quiz (flash, rẻ) vẫn regen tới max_regenerate.
+    max_core_regenerate: int = 1
 
     # Rate limit GLOBAL (per-process) cho lời gọi LLM — chống 429 khi NHIỀU user dùng CHUNG
     # quota (free tier). 0 = TẮT (mặc định, không đổi hành vi 1 người). Khi deploy multi-user
@@ -158,6 +166,11 @@ class Settings(BaseSettings):
     def resolved_generator_model(self) -> str:
         """Model cho generator core (Call 1); trống -> dùng resolved_model."""
         return self.generator_model.strip() or self.resolved_model
+
+    @property
+    def resolved_core_model(self) -> str:
+        """Model cho call core one-shot (Call 1); trống -> dùng resolved_generator_model."""
+        return self.core_model.strip() or self.resolved_generator_model
 
     @property
     def resolved_materials_model(self) -> str:

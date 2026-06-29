@@ -179,7 +179,7 @@ def generate_core(
     )
     return _llm_json(
         prompt,
-        model=get_settings().resolved_generator_model,
+        model=get_settings().resolved_core_model,
         no_key_fn=lambda: mock_data.mock_core(context, template),
         # Core là KHUNG cả giáo án: lỗi -> vẫn trả mock (rỗng sẽ phá draft + kéo regen lặp).
         on_error_fn=lambda: mock_data.mock_core(context, template),
