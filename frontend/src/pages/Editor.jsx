@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api.js";
@@ -2055,30 +2055,34 @@ function MaterialCard({ m, busy, onApprove, onSaveEdit }) {
           </div>
         )}
       </div>
-      <div className={`material-views${editing ? " editing" : ""}`}>
-        <div className="material-view">
-          <h4 className="small">Bản học sinh</h4>
-          {editing ? (
-            <EditableView
-              view={edit.student_view}
-              onChange={(v) => setEdit((e) => ({ ...e, student_view: v }))}
-            />
-          ) : (
-            <MaterialView view={m.student_view} />
-          )}
+      {!editing && isQuizMaterial(m) ? (
+        <QuizPairedView studentView={m.student_view} teacherView={m.teacher_view} />
+      ) : (
+        <div className={`material-views${editing ? " editing" : ""}`}>
+          <div className="material-view">
+            <h4 className="small">Bản học sinh</h4>
+            {editing ? (
+              <EditableView
+                view={edit.student_view}
+                onChange={(v) => setEdit((e) => ({ ...e, student_view: v }))}
+              />
+            ) : (
+              <MaterialView view={m.student_view} />
+            )}
+          </div>
+          <div className="material-view">
+            <h4 className="small">Bản giáo viên</h4>
+            {editing ? (
+              <EditableView
+                view={edit.teacher_view}
+                onChange={(v) => setEdit((e) => ({ ...e, teacher_view: v }))}
+              />
+            ) : (
+              <MaterialView view={m.teacher_view} />
+            )}
+          </div>
         </div>
-        <div className="material-view">
-          <h4 className="small">Bản giáo viên</h4>
-          {editing ? (
-            <EditableView
-              view={edit.teacher_view}
-              onChange={(v) => setEdit((e) => ({ ...e, teacher_view: v }))}
-            />
-          ) : (
-            <MaterialView view={m.teacher_view} />
-          )}
-        </div>
-      </div>
+      )}
       {!editing && isVideo && (
         <div className="material-videolink">
           <label className="small">
@@ -2126,6 +2130,13 @@ const MV_LABELS = {
   setup: "Chuẩn bị", quiz: "Câu hỏi trắc nghiệm", tieu_chi: "Tiêu chí", id: "Số",
   image_url: "Hình minh họa", image: "Hình minh họa",
   video_url: "Liên kết video", video_link: "Liên kết video", video: "Liên kết video",
+  huong_dan: "Hướng dẫn", huongdan: "Hướng dẫn", guide: "Hướng dẫn",
+  // Phân hóa (key tiếng Anh do LLM sinh ra)
+  for_struggling_students: "Học sinh cần hỗ trợ", struggling_students: "Học sinh cần hỗ trợ",
+  struggling: "Học sinh cần hỗ trợ", basic: "Học sinh cần hỗ trợ", ho_tro: "Học sinh cần hỗ trợ",
+  for_advanced_students: "Học sinh khá giỏi", advanced_students: "Học sinh khá giỏi",
+  advanced: "Học sinh khá giỏi", mo_rong: "Học sinh khá giỏi",
+  standard: "Học sinh đại trà", dat_yeu_cau: "Học sinh đại trà",
 };
 
 function mvLabel(k) {
@@ -2172,22 +2183,70 @@ function shrinkImage(blob) {
   });
 }
 
+// Học liệu quiz: student_view có mảng `quiz`, teacher_view có mảng `answer_key`.
+function isQuizMaterial(m) {
+  return Array.isArray(m?.student_view?.quiz) && Array.isArray(m?.teacher_view?.answer_key);
+}
+
+// Render quiz dạng LƯỚI GHÉP CẶP: mỗi hàng = câu hỏi (trái) + đáp án tương ứng (phải),
+// căn cùng chiều cao để "Câu số N" hai bên luôn ngang hàng. Ghép theo id, thiếu thì theo thứ tự.
+function QuizPairedView({ studentView, teacherView }) {
+  const quiz = Array.isArray(studentView?.quiz) ? studentView.quiz : [];
+  const keys = Array.isArray(teacherView?.answer_key) ? teacherView.answer_key : [];
+  const ansById = new Map(keys.filter((a) => a && a.id != null).map((a) => [a.id, a]));
+  const n = Math.max(quiz.length, keys.length);
+  const rows = [];
+  for (let i = 0; i < n; i += 1) {
+    const q = quiz[i] || null;
+    const a = (q && ansById.get(q.id)) || keys[i] || null;
+    rows.push({ q, a, i });
+  }
+  return (
+    <div className="quiz-paired">
+      <h4 className="small quiz-head">Bản học sinh</h4>
+      <h4 className="small quiz-head">Bản giáo viên</h4>
+      <span className="mv-key quiz-sub">Câu hỏi trắc nghiệm</span>
+      <span className="mv-key quiz-sub">Đáp án</span>
+      {rows.map(({ q, a, i }) => (
+        <Fragment key={i}>
+          <div className="quiz-cell">
+            {q ? <MaterialView view={q} /> : <p className="muted small">—</p>}
+          </div>
+          <div className="quiz-cell">
+            {a ? <MaterialView view={a} /> : <p className="muted small">—</p>}
+          </div>
+        </Fragment>
+      ))}
+    </div>
+  );
+}
+
 // Render linh hoạt 1 view (student_view / teacher_view): object -> các mục có nhãn; mảng -> bullet.
 function MaterialView({ view }) {
   const entries = Object.entries(view || {});
   if (entries.length === 0) return <p className="muted small">—</p>;
   return (
     <div className="mv">
-      {entries.map(([k, v]) => (
-        <div key={k} className="mv-block">
-          <span className="mv-key">{mvLabel(k)}</span>
-          {isImageValue(k, v) ? (
-            <img className="mv-img" src={v} alt={mvLabel(k)} />
-          ) : (
-            <MaterialValue value={v} />
-          )}
-        </div>
-      ))}
+      {entries.map(([k, v]) => {
+        // Số thứ tự câu (key "id") -> hiển thị "Câu số N" gọn trên 1 dòng, không tách nhãn/giá trị.
+        if (k === "id" && (typeof v === "string" || typeof v === "number")) {
+          return (
+            <div key={k} className="mv-block">
+              <span className="mv-num">Câu số {String(v)}</span>
+            </div>
+          );
+        }
+        return (
+          <div key={k} className="mv-block">
+            <span className="mv-key">{mvLabel(k)}</span>
+            {isImageValue(k, v) ? (
+              <img className="mv-img" src={v} alt={mvLabel(k)} />
+            ) : (
+              <MaterialValue value={v} />
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

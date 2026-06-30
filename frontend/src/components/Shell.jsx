@@ -257,7 +257,7 @@ export default function Shell({ children }) {
             <button
               type="button"
               className="sb-upgrade"
-              onClick={() => setToast("Tính năng đang phát triển")}
+              onClick={() => navigate("/settings?tab=subscription")}
             >
               <div className="sb-upgrade-title">
                 <span className="sb-upgrade-ic">{ic.crown}</span>
