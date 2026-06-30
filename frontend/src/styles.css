@@ -1121,6 +1121,44 @@ textarea.json-bad { border-color: var(--fail); box-shadow: 0 0 0 2px var(--fail-
 .ql-issues li { margin: 0.1rem 0; }
 .ql-disclaimer { margin: 0.6rem 0 0; }
 
+/* "Cần rà soát" — rọi chỗ rủi ro cho GV kiểm (advisory, không chặn) */
+.ql-flags { margin: 0.8rem 0 0; padding: 0.75rem 0.85rem; border: 1px solid var(--line); border-radius: 12px; background: #fffdfa; }
+.ql-flags-head { display: flex; align-items: center; justify-content: space-between; font-weight: 700; font-size: 0.88rem; }
+.ql-flags-head .icon { width: 1rem; height: 1rem; margin-right: 0.35rem; vertical-align: -2px; }
+.ql-flags-sub { margin: 0.35rem 0 0.55rem; }
+.ql-flag-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.ql-flag { display: flex; gap: 0.55rem; padding: 0.55rem 0.6rem; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.ql-flag-done { opacity: 0.55; }
+.ql-flag-dot { flex: 0 0 auto; width: 9px; height: 9px; border-radius: 999px; margin-top: 0.32rem; }
+.ql-flag-dot.high, .ql-flag-sev.high { color: #dc2626; }
+.ql-flag-dot.high { background: #dc2626; }
+.ql-flag-dot.med { background: #d97706; }
+.ql-flag-dot.low { background: #64748b; }
+.ql-flag-high { border-left: 3px solid #dc2626; }
+.ql-flag-med { border-left: 3px solid #d97706; }
+.ql-flag-low { border-left: 3px solid #94a3b8; }
+.ql-flag-body { flex: 1 1 auto; display: flex; flex-direction: column; gap: 0.12rem; min-width: 0; }
+.ql-flag-top { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; font-size: 0.85rem; }
+.ql-flag-sev { font-size: 0.72rem; font-weight: 700; }
+.ql-flag-sev.med { color: #b45309; }
+.ql-flag-sev.low { color: #64748b; }
+.ql-flag-src { font-size: 0.68rem; color: #64748b; border: 1px solid var(--line); border-radius: 999px; padding: 0 0.4rem; }
+.ql-flag-reason { font-size: 0.82rem; color: var(--ink); }
+.ql-flag-evi { font-size: 0.78rem; color: var(--ink-soft); font-style: italic; }
+.ql-flag-loc { font-family: ui-monospace, Consolas, monospace; }
+.ql-flag-actions { flex: 0 0 auto; display: flex; flex-direction: column; gap: 0.3rem; align-items: stretch; }
+.ql-flag-btn { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.74rem; font-weight: 600; padding: 0.22rem 0.5rem; border-radius: 7px; border: 1px solid var(--line); background: #fff; cursor: pointer; white-space: nowrap; }
+.ql-flag-btn .icon { width: 0.8rem; height: 0.8rem; }
+.ql-flag-btn.ok { color: #047857; border-color: #a7f3d0; }
+.ql-flag-btn.ok:hover { background: #ecfdf5; }
+.ql-flag-btn.ghost { color: #64748b; }
+.ql-flag-btn.ghost:hover { background: #f8fafc; }
+.ql-flag-doneic { flex: 0 0 auto; color: #047857; }
+.ql-flag-status { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.74rem; font-weight: 700; }
+.ql-flag-status .icon { width: 0.85rem; height: 0.85rem; }
+.ql-flag-status.checked { color: #047857; }
+.ql-flag-status.dismissed { color: #64748b; }
+
 /* ProgressBar */
 .pbar-wrap { display: flex; align-items: center; gap: 0.6rem; }
 .pbar { flex: 1 1 auto; height: 9px; border-radius: 999px; background: var(--line); overflow: hidden; }
@@ -1582,6 +1620,37 @@ textarea.json-bad { border-color: var(--fail); box-shadow: 0 0 0 2px var(--fail-
 .toast-x { display: inline-flex; border: none; background: transparent; color: var(--muted); cursor: pointer; padding: 0.15rem; border-radius: 6px; }
 .toast-x:hover { background: var(--surface-2); color: var(--ink); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+/* Toast cảnh báo (phút vượt mức / khung thiếu nội dung) — màu đỏ, lệch lên để không chồng toast thành công. */
+.toast-warn { border-color: var(--fail); border-left-color: var(--fail); bottom: calc(1.1rem + 4.4rem); }
+.toast-warn > .icon { color: var(--fail); }
+/* Inline validation cho ô nhập khung: viền đỏ + dòng nhắc nhỏ ngay dưới ô. */
+.in-err, .in-err:focus { border-color: var(--fail) !important; box-shadow: 0 0 0 2px var(--fail-bg) !important; }
+.field-err { color: var(--fail); font-size: 0.8rem; margin-top: 0.3rem; }
+/* Toast nhiều dòng: tiêu đề + danh sách lỗi chi tiết (mỗi dòng bấm được -> nhảy tới ô). */
+.toast-multi { align-items: flex-start; max-width: min(460px, 92vw); }
+.toast-body { flex: 1 1 auto; display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
+.toast-title { font-size: 0.9rem; font-weight: 600; }
+.toast-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.15rem; max-height: 42vh; overflow-y: auto; }
+.toast-err {
+  width: 100%; display: flex; align-items: flex-start; gap: 0.5rem; text-align: left;
+  background: transparent; border: 1px solid transparent; border-radius: 8px;
+  padding: 0.4rem 0.5rem; color: inherit; font: inherit; font-size: 0.83rem; line-height: 1.35;
+  cursor: pointer; transition: background 120ms ease, border-color 120ms ease;
+}
+button.toast-err:hover { background: var(--fail-bg); border-color: var(--fail); }
+button.toast-err:hover > .icon { opacity: 0.9; transform: translateX(2px); }
+.toast-err.is-static { cursor: default; }
+.toast-err-text { flex: 1 1 auto; min-width: 0; }
+.toast-err-dot { flex: 0 0 auto; width: 6px; height: 6px; margin-top: 0.45rem; border-radius: 50%; background: var(--fail); }
+.toast-err > .icon { flex: 0 0 auto; width: 15px; height: 15px; opacity: 0.45; margin-top: 0.1rem; transition: transform 120ms ease, opacity 120ms ease; }
+/* Nháy viền ô khi click 1 lỗi để nhảy tới. */
+@keyframes field-flash { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 25%, 75% { box-shadow: 0 0 0 3px var(--fail-bg); } }
+.field-flash { animation: field-flash 1.4s ease; border-radius: var(--radius-sm); }
+/* Panel lỗi nằm GỌN trong card "Bước 2 / Tạo khung" (không phải toast nổi). */
+.skel-errs { margin-top: 0.8rem; padding-top: 0.7rem; border-top: 1px solid var(--line); }
+.skel-errs-head { display: flex; align-items: center; gap: 0.4rem; margin: 0 0 0.4rem; color: var(--fail); font-size: 0.84rem; font-weight: 600; }
+.skel-errs-head > .icon { flex: 0 0 auto; width: 15px; height: 15px; }
+.skel-errs-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.15rem; max-height: 46vh; overflow-y: auto; }
 
 /* ===== Coach-mark popover (driver.js) — redesign cho bắt mắt ===== */
 .driver-popover.c2-coach {
@@ -2350,3 +2419,42 @@ textarea.json-bad { border-color: var(--fail); box-shadow: 0 0 0 2px var(--fail-
 .auth-demo-item:hover { border-color: #ec6244; background: rgba(236, 98, 68, 0.06); }
 .auth-demo-role { flex: 0 0 auto; font-size: 11.5px; font-weight: 700; color: #ec6244; padding: 2px 9px; border-radius: 999px; background: rgba(236, 98, 68, 0.12); }
 .auth-demo-cred { font-size: 12.5px; color: #64748b; overflow-wrap: anywhere; }
+
+/* Dialog "Tạo slide bằng AI" — input dán vào Gamma/MagicSlides… */
+.slide-input-modal { max-width: 640px; width: 92vw; }
+.si-block { margin-top: 14px; }
+.si-block-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: 13.5px; font-weight: 600; color: #334155; }
+.si-text { width: 100%; font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 12.5px; line-height: 1.5; padding: 10px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; color: #1e293b; resize: vertical; }
+.si-apps { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.si-app-link { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; color: #ec6244; padding: 5px 11px; border: 1px solid rgba(236, 98, 68, 0.35); border-radius: 999px; text-decoration: none; }
+.si-app-link:hover { background: rgba(236, 98, 68, 0.08); }
+
+/* Luồng 1-chạm: lưới nút app (bấm = tự chép input + mở app) */
+.si-apps-primary { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 14px; }
+.si-app-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 12px 14px; border: 1px solid rgba(236, 98, 68, 0.35); border-radius: 12px; background: #fff; cursor: pointer; transition: background 0.12s, border-color 0.12s, transform 0.06s; }
+.si-app-btn:hover { background: rgba(236, 98, 68, 0.06); border-color: rgba(236, 98, 68, 0.6); }
+.si-app-btn:active { transform: translateY(1px); }
+.si-app-btn > svg { color: #ec6244; }
+.si-app-name { font-size: 14px; font-weight: 700; color: #1e293b; }
+.si-app-mode { font-size: 11.5px; }
+.si-note { margin-top: 12px; color: #166534; background: #f0fdf4; border: 1px solid #bbf7d0; }
+.si-advanced { margin-top: 16px; }
+.si-advanced > summary { cursor: pointer; user-select: none; }
+@media (max-width: 520px) { .si-apps-primary { grid-template-columns: 1fr; } }
+
+/* Nút "Tạo slide" ở Dashboard (phụ, cạnh "Tạo bài học mới") + dialog chọn bài */
+.dash-hero-actions { display: flex; align-items: center; gap: 12px; }
+.dash-slide-btn { display: inline-flex; align-items: center; gap: 9px; background: #fff; color: var(--primary); border: 1.5px solid rgba(236, 98, 68, 0.45); font-weight: 800; font-size: 15px; border-radius: 14px; padding: 14px 22px; cursor: pointer; font-family: inherit; transition: transform var(--t), background var(--t); white-space: nowrap; }
+.dash-slide-btn:hover { transform: translateY(-2px); background: rgba(236, 98, 68, 0.06); }
+.dash-slide-btn svg { width: 20px; height: 20px; flex: none; }
+.slide-picker-modal { max-width: 460px; width: 92vw; }
+.slide-picker-list { display: flex; flex-direction: column; gap: 8px; margin: 14px 0; max-height: 50vh; overflow-y: auto; }
+.slide-picker-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; cursor: pointer; font-family: inherit; font-size: 14px; color: #1e293b; transition: border-color var(--t), background var(--t); }
+.slide-picker-row:hover:not(:disabled) { border-color: rgba(236, 98, 68, 0.45); background: rgba(236, 98, 68, 0.04); }
+.slide-picker-row:disabled { opacity: 0.6; cursor: default; }
+.slide-picker-name { flex: 1; font-weight: 600; }
+.slide-picker-row svg { width: 16px; height: 16px; flex: none; }
+@media (max-width: 640px) {
+  .dash-hero-actions { flex-direction: column; align-items: stretch; width: 100%; }
+  .dash-slide-btn { width: 100%; justify-content: center; }
+}

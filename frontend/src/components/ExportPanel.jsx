@@ -17,6 +17,12 @@ const ShareIcon = (
     <path d="m8.6 13.5 6.8 4M15.4 6.5 8.6 10.5" />
   </svg>
 );
+const SlideIcon = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="2" y="3" width="20" height="14" rx="2" />
+    <path d="M12 17v4M8 21h8" />
+  </svg>
+);
 
 // Khối XUẤT & CHIA SẺ (accordion). Lưới 2 cột: Xuất PDF / Xuất Word / Chia sẻ.
 // Hai hành động phụ (trọn bộ ZIP, đánh dấu đã duyệt) + nút xem trước nằm ở hàng link dưới.
@@ -28,6 +34,8 @@ export default function ExportPanel({
   onShare,
   onBundle,
   bundling,
+  onSlides,
+  slidesBusy,
   onTogglePreview,
   previewOpen,
   defaultOpen = true,
@@ -70,6 +78,17 @@ export default function ExportPanel({
               disabled={!canExport}
               tooltip={canExport ? "Tải file .docx" : "Cần Hoàn tất trước khi xuất"}
             />
+            {onSlides && (
+              <ExportButton
+                tone="slide"
+                label="Tạo slide bằng AI"
+                icon={SlideIcon}
+                loading={slidesBusy}
+                onClick={onSlides}
+                disabled={!canExport}
+                tooltip={canExport ? "Sinh input dán-được cho AI tạo slide (Gamma, MagicSlides…)" : "Cần Hoàn tất trước khi tạo slide"}
+              />
+            )}
             <ExportButton
               tone="share"
               label="Chia sẻ"

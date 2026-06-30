@@ -36,6 +36,93 @@ async function request(path, { method = "GET", body, auth = true, signal } = {})
   return res.json();
 }
 
+// One-shot streaming (SSE) qua fetch + ReadableStream (POST + cookie auth, không dùng
+// EventSource vì nó chỉ GET/không gửi header). Gọi onStage cho mỗi sự kiện tiến trình,
+// trả payload 'done'. Có IDLE TIMEOUT: không nhận byte nào trong idleMs -> coi như đứt kết
+// nối và báo lỗi (chứ không treo vô hạn); mỗi lần có dữ liệu thì reset đồng hồ.
+const SSE_IDLE_MS = 180000; // 3 phút không có tín hiệu -> bỏ (1 LLM call timeout server = 120s)
+
+async function streamGenerate(id, { signal, onStage } = {}) {
+  const ctrl = new AbortController();
+  const onExtAbort = () => ctrl.abort();
+  signal?.addEventListener("abort", onExtAbort);
+  let timedOut = false;
+  let idleTimer;
+  const resetIdle = () => {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      timedOut = true;
+      ctrl.abort();
+    }, SSE_IDLE_MS);
+  };
+
+  try {
+    resetIdle();
+    const res = await fetch(`${BASE}/api/v1/projects/${id}/generate/stream`, {
+      method: "POST",
+      headers: { Accept: "text/event-stream" },
+      credentials: "include",
+      signal: ctrl.signal,
+    });
+    if (!res.ok) {
+      if (res.status === 401) handleUnauthorized();
+      let detail = `${res.status}`;
+      try {
+        const data = await res.json();
+        detail = data.detail || detail;
+      } catch {
+        /* ignore */
+      }
+      throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    let result = null;
+    let errDetail = null;
+
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      resetIdle();
+      buf += decoder.decode(value, { stream: true });
+      let sep;
+      // Sự kiện SSE ngăn nhau bằng dòng trống (\n\n).
+      while ((sep = buf.indexOf("\n\n")) >= 0) {
+        const block = buf.slice(0, sep);
+        buf = buf.slice(sep + 2);
+        let event = "message";
+        let dataRaw = "";
+        for (const line of block.split("\n")) {
+          if (line.startsWith("event:")) event = line.slice(6).trim();
+          else if (line.startsWith("data:")) dataRaw += line.slice(5).trim();
+        }
+        if (!dataRaw) continue;
+        let data;
+        try {
+          data = JSON.parse(dataRaw);
+        } catch {
+          continue;
+        }
+        if (event === "stage") onStage?.(data);
+        else if (event === "done") result = data;
+        else if (event === "error") errDetail = data?.detail || "Sinh giáo án thất bại.";
+      }
+    }
+
+    if (errDetail) throw new Error(errDetail);
+    if (!result) throw new Error("Mất kết nối khi đang sinh giáo án. Vui lòng thử lại.");
+    return result;
+  } catch (e) {
+    if (timedOut) throw new Error("Quá thời gian chờ phản hồi. Vui lòng thử lại.");
+    throw e;
+  } finally {
+    clearTimeout(idleTimer);
+    signal?.removeEventListener("abort", onExtAbort);
+  }
+}
+
 export const api = {
   register: (email, password, displayName) =>
     request("/api/v1/auth/register", {
@@ -155,12 +242,17 @@ export const api = {
   },
 
   generate: (id, signal) => request(`/api/v1/projects/${id}/generate`, { method: "POST", signal }),
+  // One-shot có tiến trình THẬT (SSE). opts = { signal, onStage }. Trả payload 'done'.
+  generateStream: (id, opts) => streamGenerate(id, opts),
   // Flow Bước 2: sinh CHỈ khung giáo án (mục tiêu + thiết bị dự kiến + tiến trình).
   generateSkeleton: (id, signal) =>
     request(`/api/v1/projects/${id}/generate-skeleton`, { method: "POST", signal }),
   // Flow Bước 3: AI đề xuất loại học liệu theo từng hoạt động (chưa sinh nội dung).
   proposeMaterials: (id, signal) =>
     request(`/api/v1/projects/${id}/propose-materials`, { method: "POST", signal }),
+  // Gác cổng khung (LLM): kiểm nội dung lạc đề/vô nghĩa/thô tục trước khi duyệt. Trả {ok, issues}.
+  reviewSkeleton: (id, signal) =>
+    request(`/api/v1/projects/${id}/review-skeleton`, { method: "POST", signal }),
   // Flow Bước 4: lưu lựa chọn học liệu của GV (kèm stage tùy chọn để tiến bước).
   updateSelections: (id, payload) =>
     request(`/api/v1/projects/${id}/selections`, { method: "PUT", body: payload }),
@@ -183,6 +275,12 @@ export const api = {
   syncGiaoAn: (id, signal) => request(`/api/v1/projects/${id}/sync`, { method: "POST", signal }),
   // Bước Kiểm tra: chấm chất lượng (rule checks chặn + LLM judge tư vấn).
   evaluate: (id) => request(`/api/v1/projects/${id}/evaluate`, { method: "POST" }),
+  // "Cần rà soát": GV đánh dấu 1 flag = đã kiểm / bỏ qua / hoàn tác (giữ trạng thái + gom nhãn).
+  flagFeedback: (id, flagId, status) =>
+    request(`/api/v1/projects/${id}/flag-feedback`, {
+      method: "POST",
+      body: { flag_id: flagId, status },
+    }),
   // FR-10: sinh lại đúng 1 cột của draft, giữ nguyên các cột khác.
   regenerateField: (id, payload) =>
     request(`/api/v1/projects/${id}/regenerate-field`, { method: "POST", body: payload }),
@@ -197,6 +295,11 @@ export const api = {
     request(`/api/v1/projects/${id}/draft`, { method: "PUT", body: payload }),
   recomputeChecklist: (id) =>
     request(`/api/v1/projects/${id}/checklist`, { method: "POST" }),
+
+  // Tool Tạo slide bằng AI: sinh slide plan + input dán-được (Markdown/prompt) cho AI tạo slide.
+  // force=false -> tái dùng plan đã lưu (mở lại tức thì); force=true -> "Tạo lại" bằng LLM.
+  generateSlidePlan: (id, force = false) =>
+    request(`/api/v1/projects/${id}/slide-plan${force ? "?force=true" : ""}`, { method: "POST" }),
 
   // Export cần cookie auth nên tải dạng blob rồi trigger download.
   exportDocx: (id) => downloadFile(`/api/v1/projects/${id}/export.docx`, `giao_an_${id}.docx`),

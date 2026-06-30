@@ -14,6 +14,7 @@ from src.models.schemas import (
     GenerateMaterialsResponse,
     MaterialResponse,
     ProposeMaterialsResponse,
+    ReviewSkeletonResponse,
     SelectionsResponse,
     SelectionsUpdate,
     SkeletonResponse,
@@ -129,6 +130,30 @@ async def propose_materials(
     return ProposeMaterialsResponse(
         project_id=project_id, proposals=proposals, stage=project.stage, used_mock=used_mock
     )
+
+
+@router.post("/{project_id}/review-skeleton", response_model=ReviewSkeletonResponse)
+async def review_skeleton(
+    project_id: int, db: DbDep, user: UserDep
+) -> ReviewSkeletonResponse:
+    """Gác cổng khung (ca ngữ nghĩa) — LLM kiểm khung có phải kế hoạch bài dạy hợp lệ không.
+
+    Chặn nội dung lạc đề / vô nghĩa / thô tục mà luật đếm ký tự ở FE không bắt được. KHÔNG
+    đổi stage (chỉ là cổng trước khi GV duyệt). Fail-open nếu LLM hỏng (xem generator). Dùng
+    UserDep (không tính quota) vì đây là cổng kiểm, không phải lượt sinh nội dung.
+    """
+    project = get_owned(db, project_id, user)
+    draft = repositories.get_draft(db, project_id)
+    skeleton = dict(draft.content_json or {}) if draft else {}
+    if not skeleton.get("procedure"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Chưa có khung giáo án. Hãy tạo khung (generate-skeleton) trước.",
+        )
+    context = build_context(project)
+    ok, issues = await run_in_threadpool(generator.review_skeleton, context, skeleton)
+    logger.info("review-skeleton: project=%d ok=%s (%d cờ)", project_id, ok, len(issues))
+    return ReviewSkeletonResponse(project_id=project_id, ok=ok, issues=issues)
 
 
 @router.put("/{project_id}/selections", response_model=SelectionsResponse)

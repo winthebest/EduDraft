@@ -1,9 +1,66 @@
+import { useEffect, useState } from "react";
 import Icon from "./Icon.jsx";
 import ProgressBar from "./ProgressBar.jsx";
 
 // Bảng KIỂM TRA CHẤT LƯỢNG ở bước Kiểm tra: rule checks (fail = chặn Hoàn tất, warn = nhắc)
-// + điểm mềm LLM (tư vấn). evaluation = null -> chưa chấm lần nào.
+// + "Cần rà soát" (rọi chỗ rủi ro cho GV, không chặn) + điểm mềm LLM (tư vấn).
+// evaluation = null -> chưa chấm lần nào.
 const STATUS_ICON = { fail: "warning", warn: "warning", pass: "checkCircle" };
+
+// Nhãn loại flag + mức độ cho section "Cần rà soát".
+const FLAG_KIND = {
+  pthh: "Phương trình",
+  dap_an: "Đáp án quiz",
+  an_toan: "An toàn",
+  so_lieu: "Số liệu",
+  dieu_kien: "Điều kiện phản ứng",
+  kien_thuc: "Kiến thức",
+};
+const FLAG_SEV = {
+  high: { label: "Cần kiểm kỹ", cls: "high" },
+  med: { label: "Nên rà", cls: "med" },
+  low: { label: "Xác nhận", cls: "low" },
+};
+
+function FlagRow({ f, status, onCheck, onDismiss, onReset }) {
+  const sev = FLAG_SEV[f.severity] || FLAG_SEV.med;
+  const done = Boolean(status);
+  return (
+    <li className={`ql-flag ql-flag-${sev.cls}${done ? " ql-flag-done" : ""}`}>
+      <span className={`ql-flag-dot ql-flag-${sev.cls}`} aria-hidden="true" />
+      <div className="ql-flag-body">
+        <div className="ql-flag-top">
+          <b>{FLAG_KIND[f.kind] || "Cần xem"}</b>
+          <span className={`ql-flag-sev ql-flag-${sev.cls}`}>{sev.label}</span>
+          {f.source === "ai" ? <span className="ql-flag-src">AI gợi ý</span> : null}
+        </div>
+        <span className="ql-flag-reason">{f.reason}</span>
+        {f.evidence ? <span className="ql-flag-evi">“{f.evidence}”</span> : null}
+        {f.location ? <span className="ql-flag-loc muted small">{f.location}</span> : null}
+      </div>
+      {done ? (
+        <div className="ql-flag-actions">
+          <span className={`ql-flag-status ${status}`}>
+            <Icon name={status === "checked" ? "checkCircle" : "check"} />
+            {status === "checked" ? "Đã kiểm" : "Đã bỏ qua"}
+          </span>
+          <button type="button" className="ql-flag-btn ghost" onClick={onReset} title="Hoàn tác">
+            Hoàn tác
+          </button>
+        </div>
+      ) : (
+        <div className="ql-flag-actions">
+          <button type="button" className="ql-flag-btn ok" onClick={onCheck} title="Đã kiểm, ổn">
+            <Icon name="check" /> Đã kiểm
+          </button>
+          <button type="button" className="ql-flag-btn ghost" onClick={onDismiss} title="Flag thừa, bỏ qua">
+            Bỏ qua
+          </button>
+        </div>
+      )}
+    </li>
+  );
+}
 
 function CheckRow({ c }) {
   return (
@@ -45,13 +102,31 @@ function AxisRow({ a }) {
   );
 }
 
-export default function QualityPanel({ evaluation, onRun, running, onCollapse }) {
+export default function QualityPanel({ evaluation, onRun, running, onCollapse, onFlagFeedback }) {
   const checks = evaluation?.checks || [];
   const fails = checks.filter((c) => c.status === "fail");
   const warns = checks.filter((c) => c.status === "warn");
   const passCount = checks.filter((c) => c.status === "pass").length;
   const pct = checks.length ? Math.round((passCount / checks.length) * 100) : 0;
   const soft = evaluation?.soft;
+
+  // "Cần rà soát": GV đánh dấu đã kiểm / bỏ qua. Seed từ feedback đã LƯU (giữ khi tải lại),
+  // cập nhật lạc quan rồi persist qua onFlagFeedback. checked/dismissed = nhãn precision cho flywheel.
+  const flags = evaluation?.flags || [];
+  const [resolved, setResolved] = useState(() => evaluation?.feedback || {});
+  useEffect(() => {
+    setResolved(evaluation?.feedback || {});
+  }, [evaluation]);
+  const pendingFlags = flags.filter((f) => !resolved[f.id]);
+  const mark = (id, statusVal) => {
+    setResolved((m) => {
+      const next = { ...m };
+      if (statusVal === "reset") delete next[id];
+      else next[id] = statusVal;
+      return next;
+    });
+    onFlagFeedback?.(id, statusVal);
+  };
 
   return (
     <section className="card quality-panel">
@@ -98,6 +173,31 @@ export default function QualityPanel({ evaluation, onRun, running, onCollapse })
                 : `Chưa đạt — còn ${fails.length} lỗi cần sửa.`}
             </span>
           </div>
+
+          {flags.length > 0 && (
+            <div className="ql-flags">
+              <div className="ql-flags-head">
+                <span><Icon name="search" /> Cần rà soát</span>
+                <b>{pendingFlags.length > 0 ? `${pendingFlags.length} chỗ` : "Đã xong"}</b>
+              </div>
+              <p className="muted small ql-flags-sub">
+                AI <b>không thẩm định đúng/sai</b> chuyên môn Hóa — đây là những chỗ rủi ro cao
+                nên giáo viên kiểm chứng lại trước khi dùng.
+              </p>
+              <ul className="ql-flag-list">
+                {flags.map((f) => (
+                  <FlagRow
+                    key={f.id}
+                    f={f}
+                    status={resolved[f.id]}
+                    onCheck={() => mark(f.id, "checked")}
+                    onDismiss={() => mark(f.id, "dismissed")}
+                    onReset={() => mark(f.id, "reset")}
+                  />
+                ))}
+              </ul>
+            </div>
+          )}
 
           {checks.length > 0 && (
             <div className="ql-checklist">

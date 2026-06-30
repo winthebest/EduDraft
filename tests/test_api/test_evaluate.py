@@ -97,6 +97,62 @@ async def test_evaluate_endpoint_returns_and_persists(auth_client):
     assert isinstance(body["ready"], bool)
     assert isinstance(body["checks"], list) and body["checks"]
     assert "soft" in body
+    assert "flags" in body and "feedback" in body
     # kết quả được lưu vào draft để tải lại trang vẫn thấy
     draft = await auth_client.get(f"/api/v1/projects/{pid}/draft")
     assert "evaluation" in draft.json()["draft"]
+
+
+async def test_flag_feedback_persists_and_survives_reeval(auth_client):
+    pid = await _synced_project(auth_client)
+    flags = (await auth_client.post(f"/api/v1/projects/{pid}/evaluate")).json()["flags"]
+    if not flags:
+        return  # draft mẫu không có flag nào -> bỏ qua
+    fid = flags[0]["id"]
+
+    # Đánh dấu "đã kiểm" -> lưu lại.
+    fb = await auth_client.post(
+        f"/api/v1/projects/{pid}/flag-feedback", json={"flag_id": fid, "status": "checked"}
+    )
+    assert fb.status_code == 200
+    assert fb.json()["feedback"][fid] == "checked"
+
+    # Chấm lại -> feedback của flag còn tồn tại được giữ.
+    again = await auth_client.post(f"/api/v1/projects/{pid}/evaluate")
+    assert again.json()["feedback"].get(fid) == "checked"
+
+    # Hoàn tác -> xóa nhãn.
+    reset = await auth_client.post(
+        f"/api/v1/projects/{pid}/flag-feedback", json={"flag_id": fid, "status": "reset"}
+    )
+    assert fid not in reset.json()["feedback"]
+
+
+async def test_flag_feedback_rejects_unknown_flag(auth_client):
+    pid = await _synced_project(auth_client)
+    await auth_client.post(f"/api/v1/projects/{pid}/evaluate")
+    res = await auth_client.post(
+        f"/api/v1/projects/{pid}/flag-feedback", json={"flag_id": "khong-co", "status": "checked"}
+    )
+    assert res.status_code == 404
+
+
+async def test_admin_flag_stats_aggregates_feedback(auth_client):
+    # auth_client (demo seed) là admin -> gọi được /admin/flag-stats.
+    pid = await _synced_project(auth_client)
+    flags = (await auth_client.post(f"/api/v1/projects/{pid}/evaluate")).json()["flags"]
+    if flags:
+        await auth_client.post(
+            f"/api/v1/projects/{pid}/flag-feedback",
+            json={"flag_id": flags[0]["id"], "status": "dismissed"},
+        )
+
+    res = await auth_client.get("/api/v1/admin/flag-stats")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["total_flags"] >= len(flags)
+    assert isinstance(body["by_kind"], list) and isinstance(body["by_source"], list)
+    if flags:
+        assert body["total_reviewed"] >= 1
+        row = next(r for r in body["by_kind"] if r["key"] == flags[0]["kind"])
+        assert row["dismissed"] >= 1 and row["dismissed_rate"] is not None
