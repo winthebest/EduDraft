@@ -861,7 +861,10 @@ textarea.json-bad { border-color: var(--fail); box-shadow: 0 0 0 2px var(--fail-
 /* ===== Cấu hình & xem học liệu (flow Bước 5-6) ===== */
 .config-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.6rem; }
 .config-item { display: grid; gap: 0.25rem; }
-.config-check { display: flex; align-items: center; gap: 0.45rem; align-self: end; }
+.config-check { display: flex; align-items: center; gap: 0.5rem; align-self: end; min-height: 38px; cursor: pointer; }
+/* Chặn rule input{width:100%} làm checkbox phình -> đẩy & bóp nhãn xuống dòng */
+.config-check input[type="checkbox"] { width: 16px; height: 16px; flex: none; margin: 0; accent-color: var(--primary); cursor: pointer; }
+.config-check span { font-weight: 600; color: var(--ink); white-space: nowrap; }
 .material-views { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
 .material-view { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0.7rem 0.8rem; background: var(--surface-2); }
 .material-view:last-child { background: var(--primary-fade); border-color: #d4e1fb; }
@@ -869,6 +872,16 @@ textarea.json-bad { border-color: var(--fail); box-shadow: 0 0 0 2px var(--fail-
 .mv { display: grid; gap: 0.6rem; }
 .mv-block { display: grid; gap: 0.15rem; }
 .mv-key { font-size: 0.72rem; font-weight: 700; color: var(--primary-d); text-transform: uppercase; letter-spacing: 0.03em; }
+.mv-num { font-size: 1rem; font-weight: 800; color: var(--primary-d); white-space: nowrap; }
+/* Quiz ghép cặp: lưới 2 cột, mỗi hàng câu hỏi + đáp án ngang hàng & cùng chiều cao */
+.quiz-paired { display: grid; grid-template-columns: 1fr 1fr; gap: 0.55rem 0.8rem; align-items: stretch; }
+.quiz-paired .quiz-head { margin: 0; }
+.quiz-paired .quiz-sub { margin-top: -0.15rem; }
+.quiz-cell {
+  height: 100%; padding: 0.6rem 0.75rem;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+}
+@media (max-width: 640px) { .quiz-paired { grid-template-columns: 1fr; } }
 .mv-list { margin: 0.1rem 0 0; padding-left: 1.15rem; display: grid; gap: 0.3rem; line-height: 1.45; }
 .mv-list > li::marker { color: var(--line-strong); }
 .mv-obj { list-style: none; margin-left: -1.15rem; padding: 0.45rem 0.6rem; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
