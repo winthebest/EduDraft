@@ -23,7 +23,18 @@ const VIEW_LABELS = {
   setup: "Chuẩn bị", quiz: "Câu hỏi trắc nghiệm", tieu_chi: "Tiêu chí", id: "Số",
   image_url: "Hình minh họa", image: "Hình minh họa",
   video_url: "Liên kết video", video_link: "Liên kết video", video: "Liên kết video",
+  huong_dan: "Hướng dẫn", huongdan: "Hướng dẫn", guide: "Hướng dẫn",
+  // Phân hóa (key tiếng Anh do LLM sinh ra)
+  for_struggling_students: "Học sinh cần hỗ trợ", struggling_students: "Học sinh cần hỗ trợ",
+  struggling: "Học sinh cần hỗ trợ", basic: "Học sinh cần hỗ trợ", ho_tro: "Học sinh cần hỗ trợ",
+  for_advanced_students: "Học sinh khá giỏi", advanced_students: "Học sinh khá giỏi",
+  advanced: "Học sinh khá giỏi", mo_rong: "Học sinh khá giỏi",
+  standard: "Học sinh đại trà", dat_yeu_cau: "Học sinh đại trà",
 };
+// Tên môn học hiển thị bằng tiếng Việt (dữ liệu cũ lưu "chemistry").
+const SUBJECT_VI = { chemistry: "Hóa học", chemical: "Hóa học" };
+const subjectVi = (s) => SUBJECT_VI[String(s || "").trim().toLowerCase()] || s || "Hóa học";
+
 const isVideoLinkKey = (k) => k === "video_url" || k === "video_link" || k === "video";
 const vLabel = (k) =>
   VIEW_LABELS[k] || String(k).replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
@@ -300,7 +311,7 @@ export function GiaoAnDoc({
 
       <h1 className="gv-title">{project?.title || ""}</h1>
       <p className="gv-p gv-center">
-        Môn học/Hoạt động giáo dục: {project?.subject || "Hóa học"}; Lớp: {project?.grade_level || ""}
+        Môn học/Hoạt động giáo dục: {subjectVi(project?.subject)}; Lớp: {project?.grade_level || ""}
         <br />
         Thời gian thực hiện: {periods(project)} tiết
       </p>

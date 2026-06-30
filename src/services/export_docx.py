@@ -113,12 +113,27 @@ _MV_LABELS = {
     "setup": "Chuẩn bị", "quiz": "Câu hỏi trắc nghiệm", "tieu_chi": "Tiêu chí", "id": "Số",
     "image_url": "Hình minh họa", "image": "Hình minh họa",
     "video_url": "Liên kết video", "video_link": "Liên kết video", "video": "Liên kết video",
+    "huong_dan": "Hướng dẫn", "huongdan": "Hướng dẫn", "guide": "Hướng dẫn",
+    # Phân hóa (key tiếng Anh do LLM sinh ra)
+    "for_struggling_students": "Học sinh cần hỗ trợ", "struggling_students": "Học sinh cần hỗ trợ",
+    "struggling": "Học sinh cần hỗ trợ", "basic": "Học sinh cần hỗ trợ", "ho_tro": "Học sinh cần hỗ trợ",
+    "for_advanced_students": "Học sinh khá giỏi", "advanced_students": "Học sinh khá giỏi",
+    "advanced": "Học sinh khá giỏi", "mo_rong": "Học sinh khá giỏi",
+    "standard": "Học sinh đại trà", "dat_yeu_cau": "Học sinh đại trà",
 }
 
 
 def _mv_label(key: Any) -> str:
     k = str(key)
     return _MV_LABELS.get(k, k.replace("_", " ").capitalize())
+
+
+# Tên môn học hiển thị tiếng Việt (dữ liệu cũ lưu "chemistry").
+_SUBJECT_VI = {"chemistry": "Hóa học", "chemical": "Hóa học"}
+
+
+def _subject_vi(subject: Any) -> str:
+    return _SUBJECT_VI.get(str(subject or "").strip().lower(), subject or "Hóa học")
 
 
 def _dict_item_line(item: dict[str, Any]) -> str:
@@ -216,7 +231,7 @@ def build_docx(
     title.alignment = WD_ALIGN_PARAGRAPH.CENTER
     info = doc.add_paragraph()
     info.add_run(
-        f"Môn học/Hoạt động giáo dục: {project.get('subject', 'Hóa học')}; "
+        f"Môn học/Hoạt động giáo dục: {_subject_vi(project.get('subject'))}; "
         f"Lớp: {project.get('grade_level', '')}\n"
         f"Thời gian thực hiện: {_periods(project)} tiết"
     )
