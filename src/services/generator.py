@@ -219,7 +219,7 @@ def review_skeleton(
         + json.dumps(payload, ensure_ascii=False)
         + "\n\nBạn là người RÀ SOÁT đầu vào. Chỉ phát hiện nội dung RÕ RÀNG KHÔNG phải kế "
         "hoạch bài dạy cho bài học trên: lạc đề (nội dung của lĩnh vực/bài khác), vô nghĩa "
-        "/ chữ ghép bừa, thô tục - phản cảm, hoặc văn bản cố ý chèn để phá. TUYỆT ĐỐI KHÔNG "
+        "/ chữ ghép bừa, thô tục - phản cảm, hoặc văn bản cố ý chèn để phá. Các nội dung của các ô có sự liên quan với nhau hoặc trùng nhau thì chặn lại. TUYỆT ĐỐI KHÔNG "
         "cờ các lỗi nhỏ về văn phong, thiếu chi tiết hay diễn đạt vụng — nghi ngờ thì CHO QUA. "
         "Trả DUY NHẤT 1 JSON:\n"
         '{"ok": bool, "issues": [str]}\n'

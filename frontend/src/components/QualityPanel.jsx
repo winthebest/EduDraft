@@ -22,6 +22,33 @@ const FLAG_SEV = {
   low: { label: "Xác nhận", cls: "low" },
 };
 
+// Đổi "vị trí" kỹ thuật (procedure[0], quiz#3, objectives.kien_thuc…) sang chữ giáo viên hiểu.
+const LOC_BASE = {
+  procedure: "Hoạt động",
+  chemical_equations: "Phương trình",
+  quiz: "Câu hỏi",
+  answer_key: "Đáp án",
+  safety_notes: "Lưu ý an toàn",
+  objectives: "Mục tiêu",
+  materials: "Thiết bị & học liệu",
+  key_concepts: "Kiến thức trọng tâm",
+};
+const prettyLoc = (s) =>
+  String(s).replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+function locLabel(loc) {
+  if (!loc) return "";
+  // "quiz#3" -> "Câu hỏi 3" (số id giữ nguyên, KHÔNG +1)
+  let m = loc.match(/^([a-z_]+)#(.+)$/i);
+  if (m) return `${LOC_BASE[m[1]] || prettyLoc(m[1])} ${m[2]}`;
+  // "procedure[0]" / "chemical_equations[1]" -> +1 cho người đọc (mảng đếm từ 0)
+  m = loc.match(/^([a-z_]+)\[(\d+)\]$/i);
+  if (m) return `${LOC_BASE[m[1]] || prettyLoc(m[1])} ${Number(m[2]) + 1}`;
+  // "objectives.kien_thuc" -> "Mục tiêu"
+  m = loc.match(/^([a-z_]+)\./i);
+  if (m) return LOC_BASE[m[1]] || prettyLoc(m[1]);
+  return LOC_BASE[loc] || prettyLoc(loc);
+}
+
 function FlagRow({ f, status, onCheck, onDismiss, onReset }) {
   const sev = FLAG_SEV[f.severity] || FLAG_SEV.med;
   const done = Boolean(status);
@@ -36,7 +63,11 @@ function FlagRow({ f, status, onCheck, onDismiss, onReset }) {
         </div>
         <span className="ql-flag-reason">{f.reason}</span>
         {f.evidence ? <span className="ql-flag-evi">“{f.evidence}”</span> : null}
-        {f.location ? <span className="ql-flag-loc muted small">{f.location}</span> : null}
+        {f.location ? (
+          <span className="ql-flag-loc muted small">
+            <Icon name="search" /> {locLabel(f.location)}
+          </span>
+        ) : null}
       </div>
       {done ? (
         <div className="ql-flag-actions">

@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api.js";
+import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import DocxPreviewPanel, { GiaoAnDoc } from "../components/DocxPreviewPanel.jsx";
 import ExportPanel from "../components/ExportPanel.jsx";
 import SlideInputDialog from "../components/SlideInputDialog.jsx";
@@ -19,6 +20,37 @@ import { hasSeenTour, hasTour, isSkipAll, runTour, stopTour } from "../onboardin
 
 const linesToArr = (s) => s.split("\n").map((x) => x.trim()).filter(Boolean);
 const arrToLines = (a) => (Array.isArray(a) ? a.join("\n") : "");
+
+// Chữ ký phụ thuộc khung -> học liệu -> đồng bộ (CẢNH BÁO DÂY CHUYỀN). PHẢI khớp y hệt
+// backend (src/api/lesson/flow.py: _skel_sig / _sync_sig) — chuỗi thường, không hash — để so
+// chữ ký đã "đóng dấu" (draft._mat_skel_sig / draft._sync_mat_sig) với hiện tại.
+function skelSig(draft) {
+  return (draft?.procedure || [])
+    .map((s) =>
+      [
+        s.phase_id || "",
+        (s.muc_tieu || "").trim(),
+        (s.noi_dung || "").trim(),
+        (s.san_pham || "").trim(),
+      ].join("|"),
+    )
+    .join("§");
+}
+function syncSig(materials) {
+  return (materials || [])
+    .filter((m) => m.approved)
+    .map((m) => `${m.id || ""}:${parseInt(m.rev, 10) || 0}`)
+    .sort()
+    .join(",");
+}
+// Giá trị (chuỗi/mảng/đối tượng lồng) có nội dung thực hay không — dùng để hỏi trước khi ghi đè.
+function fieldNonEmpty(v) {
+  if (v == null) return false;
+  if (typeof v === "string") return v.trim().length > 0;
+  if (Array.isArray(v)) return v.length > 0;
+  if (typeof v === "object") return Object.values(v).some(fieldNonEmpty);
+  return Boolean(v);
+}
 
 // Textarea "mỗi dòng 1 mục": GIỮ chuỗi gõ thô ở local state, chỉ đẩy MẢNG đã chuẩn hóa
 // (trim + bỏ dòng rỗng) ra ngoài để lưu. Nếu controlled trực tiếp value={arrToLines(...)}
@@ -67,6 +99,7 @@ const STEP_WAIT_LABELS = {
   propose: "Đang đề xuất học liệu…",
   genmat: "Đang sinh học liệu…",
   sync: "Đang đồng bộ học liệu vào giáo án…",
+  capnhat: "Đang cập nhật khung…",
 };
 // Nhãn + tông màu trạng thái giáo án cho header (thay chữ "draft" trơ trọi).
 const STATUS_META = {
@@ -111,6 +144,12 @@ export default function Editor() {
   const [warn, setWarn] = useState(null); // toast cảnh báo { title, items? } (phút vượt / khung lỗi)
   const [aiIssues, setAiIssues] = useState([]); // cờ ngữ nghĩa từ LLM gác cổng khung (ca 3&4)
   const [error, setError] = useState("");
+  // Hộp xác nhận dùng chung (bảo vệ nội dung GV đã sửa tay trước khi AI ghi đè).
+  // { title, message, confirmLabel, danger, onConfirm }
+  const [confirmBox, setConfirmBox] = useState(null);
+  // Đã bấm "Giữ nguyên" cho banner cảnh báo lệch -> nhớ chữ ký lúc bỏ qua, đổi tiếp mới hiện lại.
+  const [matStaleDismiss, setMatStaleDismiss] = useState(null);
+  const [syncStaleDismiss, setSyncStaleDismiss] = useState(null);
   // One-shot streaming: mốc pipeline vừa xong (cho thanh tiến trình thật) + lỗi có nút Thử lại.
   const [genStage, setGenStage] = useState(null);
   const [genRegen, setGenRegen] = useState(0);
@@ -352,6 +391,40 @@ export default function Editor() {
     }
   }
 
+  // Quay lại bước Khung TỪ màn Đồng bộ để sửa: lưu khung vào draft hiện tại (VẪN qua cổng LLM
+  // gác ngữ nghĩa) nhưng KHÔNG đề xuất lại học liệu, rồi tự quay về màn Đồng bộ. Học liệu đã sinh
+  // giữ nguyên; nếu khung lệch nhiều thì banner cảnh báo dây chuyền sẽ nhắc sinh lại học liệu.
+  async function capNhatKhung() {
+    if (blockReadOnly()) return;
+    const issues = skeletonIssues(draft, Number(project?.duration_minutes) || 45);
+    if (issues.length) return; // còn lỗi hình thức -> SkeletonStage tự lộ inline lỗi (touched)
+    setWarn(null);
+    setAiIssues([]);
+    setBusy("capnhat");
+    startedHereRef.current = true;
+    startGen(id, "Đang kiểm tra khung…", cancelWait);
+    setError("");
+    setMsg("");
+    try {
+      await api.updateDraft(id, { draft: buildDraftPayload(), recompute_checklist: false });
+      // Vẫn chạy cổng LLM gác ngữ nghĩa (lạc đề / vô nghĩa / thô tục) — giữ chất lượng khi sửa.
+      const review = await api.reviewSkeleton(id, freshSignal());
+      if (!review.ok) {
+        setAiIssues(review.issues?.length ? review.issues : ["Khung có nội dung không phù hợp."]);
+        return; // chặn — ở lại bước khung để sửa
+      }
+      // KHÔNG proposeMaterials. Quay về MỐC XA NHẤT đã đạt (màn Đồng bộ nếu đã đồng bộ, hoặc
+      // bước học liệu nếu chưa) — không nhảy tới bước chưa đạt. Học liệu giữ nguyên.
+      setStage(reached);
+      setMsg("Đã cập nhật khung. Học liệu giữ nguyên — xem cảnh báo phía trên nếu cần sinh lại / đồng bộ lại.");
+    } catch (e) {
+      showErr(e);
+    } finally {
+      endGen(id);
+      setBusy("");
+    }
+  }
+
   // Bước 3: gọi AI đề xuất loại học liệu cho từng hoạt động.
   async function propose() {
     if (blockReadOnly()) return;
@@ -402,6 +475,9 @@ export default function Editor() {
       await api.updateSelections(id, { selections, stage: "configured" });
       const res = await api.generateMaterials(id, freshSignal());
       setMaterials(res.materials || []);
+      // Đóng dấu chữ ký khung NGAY ở client (backend cũng stamp) -> sửa khung sau là phát hiện lệch.
+      setDraft((d) => ({ ...d, _mat_skel_sig: skelSig(d) }));
+      setMatStaleDismiss(null);
       advanceStage(res.stage);
       setUsedMock(res.used_mock);
       setMsg(
@@ -651,6 +727,33 @@ export default function Editor() {
     } finally {
       setRegenBusy("");
     }
+  }
+
+  // Ô đang CÓ nội dung (chuỗi/mảng/đối tượng) -> có thể là phần GV sửa tay, hỏi trước khi đè.
+  function fieldHasContent(key) {
+    const v = draft?.[key];
+    if (v == null) return false;
+    if (typeof v === "string") return v.trim().length > 0;
+    if (Array.isArray(v)) return v.length > 0;
+    if (typeof v === "object") return Object.values(v).some((x) => fieldNonEmpty(x));
+    return Boolean(v);
+  }
+
+  // Bảo vệ sửa tay (priority 2): ô có nội dung -> xác nhận trước khi AI sinh lại ghi đè.
+  function requestRegenField(fieldKey, label) {
+    if (!fieldHasContent(fieldKey)) {
+      regenField(fieldKey, label);
+      return;
+    }
+    setConfirmBox({
+      title: `Sinh lại "${label}"?`,
+      message: `Ô "${label}" đang có nội dung — nếu bạn đã chỉnh tay, bản AI mới sẽ THAY THẾ phần đó (không hoàn tác được). Tiếp tục?`,
+      confirmLabel: "Sinh lại, thay nội dung",
+      onConfirm: () => {
+        setConfirmBox(null);
+        regenField(fieldKey, label);
+      },
+    });
   }
 
   // Sinh phiếu học tập cho 1 hoạt động (gọi AI), ghép vào procedure[i] để GV sửa tiếp.
@@ -928,6 +1031,25 @@ export default function Editor() {
   );
   const approvedCount = materials.filter((m) => m.approved).length;
   const hasProposals = Object.keys(proposals || {}).length > 0;
+
+  // CẢNH BÁO DÂY CHUYỀN (priority 1): so chữ ký đã đóng dấu với hiện tại.
+  // - Học liệu LỆCH KHUNG: đã sinh học liệu rồi GV sửa khung (a/b/c) -> học liệu cũ có thể không khớp.
+  // - Giáo án LỆCH HỌC LIỆU: đã đồng bộ rồi học liệu đổi (duyệt thêm/bớt/sửa) -> cần đồng bộ lại.
+  const curSkelSig = skelSig(draft || {});
+  const staleMaterials =
+    materials.length > 0 &&
+    draft?._mat_skel_sig != null &&
+    draft._mat_skel_sig !== curSkelSig;
+  const showMatStale = staleMaterials && matStaleDismiss !== curSkelSig;
+  const curSyncSig = syncSig(materials);
+  const staleSync =
+    stageIdx(reached) >= stageIdx("synced") &&
+    draft?._sync_mat_sig != null &&
+    draft._sync_mat_sig !== curSyncSig;
+  const showSyncStale = staleSync && syncStaleDismiss !== curSyncSig;
+  // QUAY LẠI SỬA khung: đã đi xa hơn bước khung (đã đề xuất/sinh học liệu) -> nút chính ở bước
+  // khung đổi thành "Cập nhật khung" (lưu + về Đồng bộ, KHÔNG đề xuất lại) thay vì "Duyệt khung".
+  const returningToSkeleton = stageIdx(reached) >= stageIdx("proposed");
   // Luồng Flow quản lý phiếu học tập như HỌC LIỆU (ra Phụ lục) -> ẩn ô phiếu inline rỗng
   // ở mục III cho đỡ rối/tránh trùng. Luồng "Sinh nhanh" (one-shot) không có học liệu/đề
   // xuất nên vẫn giữ ô phiếu inline như cũ.
@@ -970,9 +1092,15 @@ export default function Editor() {
     if (stage === "skeleton")
       return (
         <>
-          <button className="btn btn-sm btn-primary" onClick={duyetKhung} disabled={Boolean(busy)}>
-            {busy === "duyet" ? spin : <Icon name="check" />} {busy === "duyet" ? "Đang đề xuất học liệu…" : "Duyệt khung →"}
-          </button>
+          {returningToSkeleton ? (
+            <button className="btn btn-sm btn-primary" onClick={capNhatKhung} disabled={Boolean(busy)}>
+              {busy === "capnhat" ? spin : <Icon name="check" />} {busy === "capnhat" ? "Đang cập nhật…" : "Cập nhật khung"}
+            </button>
+          ) : (
+            <button className="btn btn-sm btn-primary" onClick={duyetKhung} disabled={Boolean(busy)}>
+              {busy === "duyet" ? spin : <Icon name="check" />} {busy === "duyet" ? "Đang đề xuất học liệu…" : "Duyệt khung →"}
+            </button>
+          )}
           {barToggle}
         </>
       );
@@ -1028,7 +1156,7 @@ export default function Editor() {
   // Props chung cho footer mỗi cột: nút sinh lại + nguồn đối chiếu + citation.
   const fp = (key) => ({
     fieldKey: key,
-    onRegen: regenField,
+    onRegen: requestRegenField,
     regenBusy,
     sources,
     citation: citations[key],
@@ -1159,6 +1287,76 @@ export default function Editor() {
         </div>
       )}
 
+      {/* CẢNH BÁO DÂY CHUYỀN — học liệu sinh từ khung cũ, nay khung đã đổi (priority 1). */}
+      {showMatStale && busy !== "generate" && !readOnly && (
+        <div className="banner stale-banner" role="status">
+          <Icon name="warning" />
+          <div className="stale-body">
+            <b>Khung đã thay đổi sau khi sinh học liệu.</b>
+            <span>
+              {materials.length} học liệu đã sinh từ phiên bản khung cũ — một số nội dung có
+              thể không còn khớp. Bạn muốn xử lý thế nào?
+            </span>
+          </div>
+          <div className="stale-actions">
+            <button type="button" className="btn btn-sm" onClick={() => setMatStaleDismiss(curSkelSig)}>
+              Giữ nguyên
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={Boolean(busy)}
+              onClick={() => { setMatStaleDismiss(curSkelSig); setStage("proposed"); propose(); }}
+            >
+              Cập nhật gợi ý
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              disabled={Boolean(busy) || selectedCount === 0}
+              onClick={() =>
+                setConfirmBox({
+                  title: "Sinh lại học liệu?",
+                  message:
+                    "AI sẽ sinh lại học liệu theo khung mới và THAY THẾ học liệu hiện có (kể cả phần bạn đã sửa tay hoặc đã duyệt). Tiếp tục?",
+                  confirmLabel: "Sinh lại học liệu",
+                  onConfirm: () => { setConfirmBox(null); setMatStaleDismiss(curSkelSig); setStage("proposed"); generateFromProposals(); },
+                })
+              }
+            >
+              <Icon name="sparkles" /> Sinh lại học liệu
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Giáo án đã đồng bộ nhưng học liệu đổi sau đó -> nhắc đồng bộ lại (priority 1). */}
+      {showSyncStale && busy !== "generate" && !readOnly && (
+        <div className="banner stale-banner" role="status">
+          <Icon name="warning" />
+          <div className="stale-body">
+            <b>Học liệu đã thay đổi sau lần đồng bộ.</b>
+            <span>
+              Giáo án tổng hợp (mục II, III và phụ lục) có thể chưa cập nhật theo học liệu mới
+              nhất.
+            </span>
+          </div>
+          <div className="stale-actions">
+            <button type="button" className="btn btn-sm" onClick={() => setSyncStaleDismiss(curSyncSig)}>
+              Để sau
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              disabled={Boolean(busy) || approvedCount === 0}
+              onClick={() => { setSyncStaleDismiss(curSyncSig); syncGiaoAn(); }}
+            >
+              <Icon name="check" /> Đồng bộ lại
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className={`work-area${previewOpen && draft && !previewDisabled ? " with-preview" : ""}`}>
         <div className="work-col">
       {previewOpen && draft && busy !== "generate" && !previewDisabled && (
@@ -1251,6 +1449,8 @@ export default function Editor() {
           draft={draft}
           setField={setField}
           onDuyet={duyetKhung}
+          onUpdate={capNhatKhung}
+          returning={returningToSkeleton}
           busy={busy}
           previewBtn={previewBtn}
           lessonTotal={Number(project?.duration_minutes) || 45}
@@ -1446,6 +1646,16 @@ export default function Editor() {
           document.body,
         )}
 
+      <ConfirmDialog
+        open={Boolean(confirmBox)}
+        title={confirmBox?.title}
+        message={confirmBox?.message}
+        confirmLabel={confirmBox?.confirmLabel || "Xác nhận"}
+        danger={confirmBox?.danger}
+        onConfirm={confirmBox?.onConfirm}
+        onCancel={() => setConfirmBox(null)}
+      />
+
       <Toast message={msg} onClose={() => setMsg("")} />
       <Toast
         message={warn?.title}
@@ -1506,6 +1716,42 @@ function badText(value, min) {
   return null;
 }
 
+// Ngưỡng "gần giống" giữa 2 ô:
+//  - JACCARD ≥ ngưỡng: bắt khi cả 2 ô bị sửa nhẹ THEO 2 HƯỚNG khác nhau.
+//  - OVERLAP (hệ số chứa) ≥ ngưỡng: bắt khi 1 ô là "bản con" của ô kia (copy rồi XÓA/THÊM
+//    vài dòng) — Jaccard đối xứng không bắt được ca này.
+const SKEL_DUP_JACCARD = 0.7;
+const SKEL_DUP_OVERLAP = 0.85;
+const SKEL_DUP_MIN_WORDS = 5; // tối thiểu số TỪ KHÁC NHAU để xét (tránh báo nhầm cụm ngắn)
+// Chuẩn hóa để SO TRÙNG giữa các ô: thường hóa, bỏ dấu câu, gộp khoảng trắng.
+function normForDup(s) {
+  return String(s || "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+// So 2 đoạn -> { exact, jaccard, overlap, minWords } hoặc null nếu có ô trống.
+//  jaccard = |giao| / |hợp|        (đối xứng — sửa nhẹ 2 phía)
+//  overlap = |giao| / |tập nhỏ|    (=1 khi 1 bên là tập con của bên kia — bớt/thêm dòng)
+function dupStats(a, b) {
+  const na = normForDup(a);
+  const nb = normForDup(b);
+  if (!na || !nb) return null;
+  if (na === nb) return { exact: true, jaccard: 1, overlap: 1, minWords: Infinity };
+  const sa = new Set(na.split(" "));
+  const sb = new Set(nb.split(" "));
+  let inter = 0;
+  sa.forEach((w) => { if (sb.has(w)) inter += 1; });
+  const union = sa.size + sb.size - inter;
+  return {
+    exact: false,
+    jaccard: inter / union,
+    overlap: inter / Math.min(sa.size, sb.size),
+    minWords: Math.min(sa.size, sb.size),
+  };
+}
+
 // Lỗi theo TỪNG ô của khung (null = hợp lệ) — nguồn chung cho cả inline lẫn toast.
 function skeletonFieldErrors(draft, lessonTotal) {
   // 1 mục dạng danh sách dòng (mục tiêu con / thiết bị): bắt trùng dòng rồi soi cả mục như 1 đoạn.
@@ -1520,7 +1766,7 @@ function skeletonFieldErrors(draft, lessonTotal) {
   const o = Array.isArray(obj) ? { kien_thuc: obj, nang_luc: [], pham_chat: [] } : obj;
   const proc = draft.procedure || [];
   const total = proc.reduce((sum, s) => sum + (Number(s.duration_minutes) || 0), 0);
-  return {
+  const fe = {
     overview: badText(draft.lesson_overview, SKEL_MIN.overview),
     objectives: {
       kien_thuc: blockErr(o.kien_thuc, SKEL_MIN.obj),
@@ -1541,6 +1787,49 @@ function skeletonFieldErrors(draft, lessonTotal) {
         ? `Tổng thời lượng ${total} phút vượt quá ${lessonTotal} phút của bài`
         : null,
   };
+
+  // 5c) TRÙNG / GẦN GIỐNG GIỮA CÁC Ô (copy-paste 1 nội dung vào nhiều ô) — luật trong-ô ở
+  // trên không bắt được. So mọi cặp ô có nội dung thực; gắn lỗi vào ô ĐỨNG SAU để mỗi cặp
+  // chỉ báo 1 lần, và KHÔNG đè lên lỗi sẵn có (trống/quá ngắn/rác) của ô đó.
+  const cells = [];
+  const add = (text, label, get, set) => cells.push({ text, label, get, set });
+  add(draft.lesson_overview, "Tổng quan", () => fe.overview, (m) => { fe.overview = m; });
+  add((o.kien_thuc || []).join(" "), "Mục tiêu — Về kiến thức",
+    () => fe.objectives.kien_thuc, (m) => { fe.objectives.kien_thuc = m; });
+  add((o.nang_luc || []).join(" "), "Mục tiêu — Về năng lực",
+    () => fe.objectives.nang_luc, (m) => { fe.objectives.nang_luc = m; });
+  add((o.pham_chat || []).join(" "), "Mục tiêu — Về phẩm chất",
+    () => fe.objectives.pham_chat, (m) => { fe.objectives.pham_chat = m; });
+  add((Array.isArray(draft.materials) ? draft.materials : []).join(" "), "Thiết bị & học liệu",
+    () => fe.materials, (m) => { fe.materials = m; });
+  proc.forEach((s, i) => {
+    add(s.muc_tieu, `Hoạt động ${i + 1} — a) Mục tiêu`,
+      () => fe.procedure[i].muc_tieu, (m) => { fe.procedure[i].muc_tieu = m; });
+    add(s.noi_dung, `Hoạt động ${i + 1} — b) Nội dung`,
+      () => fe.procedure[i].noi_dung, (m) => { fe.procedure[i].noi_dung = m; });
+    add(s.san_pham, `Hoạt động ${i + 1} — c) Sản phẩm`,
+      () => fe.procedure[i].san_pham, (m) => { fe.procedure[i].san_pham = m; });
+  });
+  for (let i = 0; i < cells.length; i += 1) {
+    for (let j = i + 1; j < cells.length; j += 1) {
+      const a = cells[i];
+      const b = cells[j];
+      if (b.get()) continue; // ô sau đã có lỗi khác -> giữ nguyên
+      const st = dupStats(a.text, b.text);
+      if (!st) continue; // có ô trống
+      if (st.exact) {
+        b.set(`trùng nội dung với "${a.label}"`);
+        continue;
+      }
+      // "gần giống" chỉ xét khi 2 ô đủ dài (tránh báo nhầm cụm ngắn). Bắt CẢ 2 ca:
+      // sửa nhẹ 2 phía (jaccard) HOẶC 1 ô là bản con của ô kia (overlap — bớt/thêm dòng).
+      if (st.minWords < SKEL_DUP_MIN_WORDS) continue;
+      if (st.jaccard >= SKEL_DUP_JACCARD || st.overlap >= SKEL_DUP_OVERLAP) {
+        b.set(`gần giống "${a.label}"`);
+      }
+    }
+  }
+  return fe;
 }
 
 // Danh sách lỗi CHI TIẾT (mỗi lỗi 1 dòng, kèm lý do) để hiện toast khi bấm "Duyệt khung".
@@ -1580,7 +1869,7 @@ function skeletonIssues(draft, lessonTotal) {
   return issues;
 }
 
-function SkeletonStage({ draft, setField, onDuyet, busy, previewBtn, lessonTotal, onWarn, onJump, aiIssues = [] }) {
+function SkeletonStage({ draft, setField, onDuyet, onUpdate, returning = false, busy, previewBtn, lessonTotal, onWarn, onJump, aiIssues = [] }) {
   const [touched, setTouched] = useState(false); // bấm "Duyệt khung" rồi -> lộ inline error
   const procedure = draft.procedure || [];
   const total = procedure.reduce((sum, s) => sum + (Number(s.duration_minutes) || 0), 0);
@@ -1597,6 +1886,11 @@ function SkeletonStage({ draft, setField, onDuyet, busy, previewBtn, lessonTotal
   const handleDuyet = () => {
     setTouched(true); // lộ inline error trên các ô sai + panel lỗi trong card; chặn do duyetKhung lo
     onDuyet();
+  };
+  // Quay lại sửa: "Cập nhật khung" — cũng lộ inline lỗi rồi để capNhatKhung lo phần chặn/lưu.
+  const handleUpdate = () => {
+    setTouched(true);
+    onUpdate?.();
   };
 
   return (
@@ -1647,16 +1941,24 @@ function SkeletonStage({ draft, setField, onDuyet, busy, previewBtn, lessonTotal
 
       <aside className="editor-side">
         <div className="card sticky">
-          <h3>Bước 2 / Tạo khung</h3>
+          <h3>{returning ? "Sửa khung" : "Bước 2 / Tạo khung"}</h3>
           <p className="muted small">
-            Khung gồm mục tiêu, thiết bị dự kiến và tiến trình các hoạt động. Duyệt xong sẽ
-            sang bước đề xuất học liệu.
+            {returning
+              ? "Cập nhật khung sẽ lưu thay đổi rồi quay lại màn Đồng bộ. Học liệu đã sinh được GIỮ NGUYÊN (không đề xuất lại) — nếu khung đổi nhiều, dùng cảnh báo phía trên để sinh lại / đồng bộ lại học liệu."
+              : "Khung gồm mục tiêu, thiết bị dự kiến và tiến trình các hoạt động. Duyệt xong sẽ sang bước đề xuất học liệu."}
           </p>
           <div className="side-actions">
-            <button className="btn btn-primary block" data-tour="primary-action" onClick={handleDuyet} disabled={Boolean(busy)}>
-              {busy === "duyet" ? <Icon name="clock" className="spin" /> : <Icon name="check" />}
-              {busy === "duyet" ? "Đang đề xuất học liệu…" : "Duyệt khung →"}
-            </button>
+            {returning ? (
+              <button className="btn btn-primary block" data-tour="primary-action" onClick={handleUpdate} disabled={Boolean(busy)}>
+                {busy === "capnhat" ? <Icon name="clock" className="spin" /> : <Icon name="check" />}
+                {busy === "capnhat" ? "Đang cập nhật…" : "Cập nhật khung"}
+              </button>
+            ) : (
+              <button className="btn btn-primary block" data-tour="primary-action" onClick={handleDuyet} disabled={Boolean(busy)}>
+                {busy === "duyet" ? <Icon name="clock" className="spin" /> : <Icon name="check" />}
+                {busy === "duyet" ? "Đang đề xuất học liệu…" : "Duyệt khung →"}
+              </button>
+            )}
             {previewBtn}
           </div>
           {((touched && issues.length > 0) || aiIssues.length > 0) && (
@@ -1932,6 +2234,10 @@ function ConfigField({ f, value, onChange }) {
 // Bước 6-8 (flow): xem học liệu (bản HS + bản GV), duyệt/sinh lại từng cái, rồi đồng bộ.
 function GeneratedView({ materials, busy, onApprove, onSaveEdit, onSync }) {
   const approvedCount = materials.filter((m) => m.approved).length;
+  // Số hoạt động có ít nhất 1 học liệu đã duyệt -> AI sẽ viết lại mục d) cho bấy nhiêu hoạt động.
+  const phasesWithApproved = new Set(
+    materials.filter((m) => m.approved).map((m) => m.phase_id || ""),
+  ).size;
   return (
     <div className="editor-layout">
       <div className="editor-main">
@@ -1949,9 +2255,28 @@ function GeneratedView({ materials, busy, onApprove, onSaveEdit, onSync }) {
         <div className="card sticky">
           <h3>Bước 7-8 / Duyệt & đồng bộ</h3>
           <p className="muted small">
-            Đã duyệt <b>{approvedCount}</b>/{materials.length} học liệu. Đồng bộ sẽ ghép học
-            liệu đã duyệt vào mục II, mục III và phụ lục.
+            <b>Duyệt</b> = xác nhận học liệu đạt, được đưa vào giáo án. <b>Đồng bộ</b> = ghi học
+            liệu đã duyệt vào giáo án tổng hợp (không sinh nội dung mới).
           </p>
+          <p className="muted small">
+            Đã duyệt <b>{approvedCount}</b>/{materials.length} học liệu.
+          </p>
+          {/* Preview TRUNG THỰC: phụ lục đánh số là tất định; mục d) do AI viết lại (không hứa trước). */}
+          {approvedCount > 0 && (
+            <div className="sync-preview">
+              <p className="sync-preview-head small">Khi đồng bộ sẽ:</p>
+              <ul className="sync-preview-list small">
+                <li>
+                  Thêm {approvedCount} học liệu vào <b>Phụ lục</b> (PL1–PL{approvedCount}) và liệt
+                  kê ở <b>mục II</b> kèm số phụ lục.
+                </li>
+                <li>
+                  AI <b>viết lại mục d) Tổ chức thực hiện</b> cho {phasesWithApproved} hoạt động có
+                  học liệu (mục a/b/c của khung giữ nguyên).
+                </li>
+              </ul>
+            </div>
+          )}
           <div className="side-actions">
             <button
               className="btn btn-primary block"
