@@ -15,6 +15,8 @@ from src.models.schemas import (
     AdminUserContent,
     AuditLogPage,
     AuditLogRow,
+    FlagStatRow,
+    FlagStatsResponse,
     MessageCounts,
     MessagePage,
     MessageReplyRequest,
@@ -32,6 +34,40 @@ from src.services import audit, metrics, quota
 from src.storage import repositories
 
 router = APIRouter(prefix="/admin", tags=["admin"])
+
+
+def _flag_stat_rows(buckets: dict[str, dict[str, int]]) -> list[FlagStatRow]:
+    rows: list[FlagStatRow] = []
+    for key, b in buckets.items():
+        reviewed = b["checked"] + b["dismissed"]
+        rows.append(
+            FlagStatRow(
+                key=key,
+                shown=b["shown"],
+                reviewed=reviewed,
+                checked=b["checked"],
+                dismissed=b["dismissed"],
+                dismissed_rate=round(b["dismissed"] / reviewed, 3) if reviewed else None,
+            )
+        )
+    return sorted(rows, key=lambda r: r.shown, reverse=True)
+
+
+@router.get("/flag-stats", response_model=FlagStatsResponse)
+async def flag_stats(db: DbDep, admin: AdminDep) -> FlagStatsResponse:
+    """Tổng hợp nhãn 'Cần rà soát' toàn hệ -> dismissed_rate theo kind/source.
+
+    'Đồng hồ' precision cho tầng rọi: nhóm/loại nào bị GV bỏ qua nhiều = hay báo thừa,
+    cần siết ngưỡng (deterministic) hoặc chỉnh prompt (annotator AI).
+    """
+    raw = repositories.flag_feedback_stats(db)
+    by_kind = _flag_stat_rows(raw["by_kind"])
+    return FlagStatsResponse(
+        total_flags=raw["total_flags"],
+        total_reviewed=sum(r.reviewed for r in by_kind),
+        by_kind=by_kind,
+        by_source=_flag_stat_rows(raw["by_source"]),
+    )
 
 
 def _to_admin_out(

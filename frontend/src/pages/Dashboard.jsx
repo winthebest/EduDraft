@@ -4,6 +4,8 @@ import { api } from "../api.js";
 import ShareDialog from "../components/ShareDialog.jsx";
 import ActionMenu from "../components/ActionMenu.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
+import SlideInputDialog from "../components/SlideInputDialog.jsx";
+import SlidePickerDialog from "../components/SlidePickerDialog.jsx";
 
 const ShareIcon = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" /></svg>
@@ -19,6 +21,9 @@ const PAGE_SIZE = 8;
 
 const PlusIcon = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><path d="M12 8v8" /><path d="M8 12h8" /></svg>
+);
+const SlideGlyph = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" /><path d="M12 17v4M8 21h8" /></svg>
 );
 const ClockIcon = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></svg>
@@ -51,6 +56,12 @@ export default function Dashboard() {
   const [shared, setShared] = useState([]);
   const [shareTarget, setShareTarget] = useState(null);
   const [delTarget, setDelTarget] = useState(null); // bài đang chờ xác nhận xóa
+  // Tool Tạo slide từ Dashboard: chọn bài -> sinh input slide.
+  const [slidePicker, setSlidePicker] = useState(false);
+  const [slideBusyId, setSlideBusyId] = useState(null);
+  const [slideErr, setSlideErr] = useState("");
+  const [slideData, setSlideData] = useState(null); // { projectId, markdown, prompt, apps }
+  const [slideRegen, setSlideRegen] = useState(false); // đang "Tạo lại bằng AI"
 
   useEffect(() => {
     api
@@ -118,6 +129,42 @@ export default function Dashboard() {
 
   const hasProjects = projects.length > 0;
 
+  // Chọn 1 bài -> sinh slide plan -> mở dialog input (Gamma/MagicSlides…). Bài chưa soạn
+  // giáo án (chưa có draft) -> báo nhẹ để GV soạn trước.
+  async function pickForSlides(p) {
+    setSlideBusyId(p.id);
+    setSlideErr("");
+    try {
+      // force=false: tái dùng plan đã lưu -> mở dialog tức thì (chỉ lần đầu mới gọi LLM).
+      const res = await api.generateSlidePlan(p.id);
+      setSlideData({ projectId: p.id, markdown: res.markdown, prompt: res.prompt, apps: res.apps });
+      setSlidePicker(false);
+    } catch (e) {
+      const msg = e?.message || "";
+      setSlideErr(
+        msg.includes("giáo án")
+          ? `"${p.title}" chưa có giáo án — hãy soạn giáo án trước khi tạo slide.`
+          : msg || "Tạo slide thất bại. Vui lòng thử lại.",
+      );
+    } finally {
+      setSlideBusyId(null);
+    }
+  }
+
+  // Nút "Tạo lại bằng AI" trong dialog: ép sinh lại plan bằng LLM cho bài đang mở.
+  async function regenerateSlides() {
+    if (!slideData) return;
+    setSlideRegen(true);
+    try {
+      const res = await api.generateSlidePlan(slideData.projectId, true);
+      setSlideData((d) => ({ ...d, markdown: res.markdown, prompt: res.prompt, apps: res.apps }));
+    } catch {
+      /* lỗi tạo lại -> giữ nội dung cũ, GV vẫn dán được */
+    } finally {
+      setSlideRegen(false);
+    }
+  }
+
   return (
     <div>
       <div className="dash-hero">
@@ -125,10 +172,20 @@ export default function Dashboard() {
           <h1>Bạn muốn tạo gì hôm nay? ✨</h1>
           <p>Bắt đầu một giáo án mới hoặc tiếp tục với các bài học gần đây của bạn.</p>
         </div>
-        <button className="dash-create-btn" onClick={() => navigate("/projects/new")}>
-          <PlusIcon /> Tạo bài học mới
-          
-        </button>
+        <div className="dash-hero-actions">
+          <button
+            className="dash-slide-btn"
+            onClick={() => {
+              setSlideErr("");
+              setSlidePicker(true);
+            }}
+          >
+            <SlideGlyph /> Tạo slide bằng AI
+          </button>
+          <button className="dash-create-btn" onClick={() => navigate("/projects/new")}>
+            <PlusIcon /> Tạo bài học mới
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -316,6 +373,24 @@ Sau ›
 
       {shareTarget && (
         <ShareDialog project={shareTarget} onClose={() => setShareTarget(null)} />
+      )}
+
+      {slidePicker && (
+        <SlidePickerDialog
+          projects={projects}
+          onPick={pickForSlides}
+          busyId={slideBusyId}
+          error={slideErr}
+          onClose={() => setSlidePicker(false)}
+        />
+      )}
+      {slideData && (
+        <SlideInputDialog
+          data={slideData}
+          onRegenerate={regenerateSlides}
+          regenerating={slideRegen}
+          onClose={() => setSlideData(null)}
+        />
       )}
 
       <ConfirmDialog

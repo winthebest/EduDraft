@@ -68,6 +68,11 @@ class Settings(BaseSettings):
     # nhanh/rẻ (vd gemini-2.5-flash) để giảm độ trễ. Trống -> dùng generator_model.
     materials_model: str = ""
     quiz_model: str = ""
+    # Model cho CỔNG GÁC review_skeleton (ca ngữ nghĩa: lạc đề / vô nghĩa / thô tục). Tách
+    # riêng để có thể chạy model "thinking" (suy luận) CHỈ ở cổng gác mà KHÔNG làm chậm các
+    # bước sinh nội dung. Trống -> dùng generator_model. Model tên chứa "thinking"/"qwq" sẽ
+    # tự chạy streaming trong call_json (DashScope bắt buộc stream cho model thinking).
+    review_model: str = ""
 
     llm_temperature: float = Field(default=0.4, ge=0.0, le=2.0)
     # Core (Call 1) sinh giáo án dài (~8k ký tự) có thể mất 40-60s với model pro -> để
@@ -185,6 +190,11 @@ class Settings(BaseSettings):
     def resolved_quiz_model(self) -> str:
         """Model cho quiz (Call 3); trống -> dùng resolved_generator_model."""
         return self.quiz_model.strip() or self.resolved_generator_model
+
+    @property
+    def resolved_review_model(self) -> str:
+        """Model cho cổng gác review_skeleton; trống -> dùng resolved_generator_model."""
+        return self.review_model.strip() or self.resolved_generator_model
 
     @property
     def voyage_configured(self) -> bool:

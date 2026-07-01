@@ -14,6 +14,7 @@ from src.models.schemas import (
     GenerateMaterialsResponse,
     MaterialResponse,
     ProposeMaterialsResponse,
+    ReviewSkeletonResponse,
     SelectionsResponse,
     SelectionsUpdate,
     SkeletonResponse,
@@ -26,6 +27,35 @@ from src.services.retrieval import retrieve_documents
 from src.storage import repositories
 
 router = APIRouter(prefix="/projects", tags=["projects"])
+
+
+# --- Chữ ký phụ thuộc (cảnh báo dây chuyền khung -> học liệu -> đồng bộ) --------------------
+# Học liệu sinh từ KHUNG (a/b/c của mỗi hoạt động). Nếu sau đó GV sửa khung thì học liệu cũ có
+# thể không còn khớp -> ta "đóng dấu" chữ ký khung tại lúc sinh học liệu, và chữ ký tập học liệu
+# đã duyệt tại lúc đồng bộ. FE tự tính lại chữ ký hiện tại bằng ĐÚNG cách dưới đây (chuỗi thường,
+# không hash) để so -> lệch thì hiện banner "cần cập nhật". Giữ định dạng đơn giản để 2 phía khớp.
+def _skel_sig(content: dict) -> str:
+    """Chữ ký khung mà nội dung học liệu phụ thuộc (phase_id + a/b/c từng hoạt động)."""
+    parts = []
+    for s in content.get("procedure") or []:
+        parts.append(
+            "|".join(
+                [
+                    str(s.get("phase_id", "")),
+                    (s.get("muc_tieu") or "").strip(),
+                    (s.get("noi_dung") or "").strip(),
+                    (s.get("san_pham") or "").strip(),
+                ]
+            )
+        )
+    return "§".join(parts)
+
+
+def _sync_sig(approved: list[dict]) -> str:
+    """Chữ ký tập học liệu ĐÃ DUYỆT (id + số lần sửa) tại thời điểm đồng bộ."""
+    return ",".join(
+        sorted(f"{m.get('id', '')}:{int(m.get('rev', 0) or 0)}" for m in approved)
+    )
 
 
 def _project_documents(db, project_id: int) -> list[dict]:
@@ -131,6 +161,30 @@ async def propose_materials(
     )
 
 
+@router.post("/{project_id}/review-skeleton", response_model=ReviewSkeletonResponse)
+async def review_skeleton(
+    project_id: int, db: DbDep, user: UserDep
+) -> ReviewSkeletonResponse:
+    """Gác cổng khung (ca ngữ nghĩa) — LLM kiểm khung có phải kế hoạch bài dạy hợp lệ không.
+
+    Chặn nội dung lạc đề / vô nghĩa / thô tục mà luật đếm ký tự ở FE không bắt được. KHÔNG
+    đổi stage (chỉ là cổng trước khi GV duyệt). Fail-open nếu LLM hỏng (xem generator). Dùng
+    UserDep (không tính quota) vì đây là cổng kiểm, không phải lượt sinh nội dung.
+    """
+    project = get_owned(db, project_id, user)
+    draft = repositories.get_draft(db, project_id)
+    skeleton = dict(draft.content_json or {}) if draft else {}
+    if not skeleton.get("procedure"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Chưa có khung giáo án. Hãy tạo khung (generate-skeleton) trước.",
+        )
+    context = build_context(project)
+    ok, issues = await run_in_threadpool(generator.review_skeleton, context, skeleton)
+    logger.info("review-skeleton: project=%d ok=%s (%d cờ)", project_id, ok, len(issues))
+    return ReviewSkeletonResponse(project_id=project_id, ok=ok, issues=issues)
+
+
 @router.put("/{project_id}/selections", response_model=SelectionsResponse)
 async def update_selections(
     project_id: int, payload: SelectionsUpdate, db: DbDep, user: UserDep
@@ -211,6 +265,7 @@ async def generate_materials(
                     "student_view": data["student_view"],
                     "teacher_view": data["teacher_view"],
                     "approved": False,
+                    "rev": 0,  # số lần GV sửa tay — phục vụ chữ ký đồng bộ (_sync_sig)
                 }
             )
         return out, any_mock
@@ -220,6 +275,8 @@ async def generate_materials(
     elapsed = round(time.perf_counter() - started, 2)
 
     content["generated_materials"] = materials
+    # Đóng dấu chữ ký KHUNG tại lúc sinh -> sửa khung sau này sẽ lệch -> FE cảnh báo dây chuyền.
+    content["_mat_skel_sig"] = _skel_sig(content)
     repositories.upsert_draft(
         db,
         project_id,
@@ -307,6 +364,8 @@ async def update_material(
         "student_view": payload.student_view,
         "teacher_view": payload.teacher_view,
         "approved": False,
+        # Tăng rev mỗi lần sửa -> giáo án đã đồng bộ sẽ "lệch" so với học liệu (cảnh báo đồng bộ lại).
+        "rev": int(materials[idx].get("rev", 0) or 0) + 1,
     }
     _save_materials(db, project_id, draft, content, materials)
     return MaterialResponse(material=materials[idx])
@@ -338,6 +397,11 @@ async def sync_giaoan(project_id: int, db: DbDep, user: QuotaUserDep) -> SyncRes
         return generator.enrich_to_chuc(context, assembled, srcs)
 
     synced, used_fallback = await run_in_threadpool(_run)
+    # Đóng dấu lại 2 chữ ký theo trạng thái SAU đồng bộ -> ngay sau sync KHÔNG bị coi là "lệch".
+    synced["_mat_skel_sig"] = _skel_sig(synced)
+    synced["_sync_mat_sig"] = _sync_sig(
+        [m for m in (synced.get("generated_materials") or []) if m.get("approved")]
+    )
     repositories.upsert_draft(
         db,
         project_id,

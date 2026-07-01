@@ -7,6 +7,8 @@ Nhánh + loop để LangGraph thực sự cần thiết (theo chapter-03):
 """
 from __future__ import annotations
 
+import logging
+from collections.abc import Iterator
 from typing import Any
 
 from langgraph.graph import END, StateGraph
@@ -25,6 +27,8 @@ from src.agents.nodes.lesson_nodes import (
 from src.agents.state import GenState
 from src.config import get_settings
 from src.services.checklist import has_fixable_fail
+
+logger = logging.getLogger(__name__)
 
 
 def decision_after_checklist(state: GenState) -> str:
@@ -84,10 +88,87 @@ def run_generator(
         "used_mock": False,
     }
     final = generator_graph.invoke(initial)
+    return _result_from_state(final)
+
+
+def _result_from_state(state: dict[str, Any]) -> dict[str, Any]:
+    """Chuẩn hóa state graph -> payload cho route /generate.
+
+    Nếu chưa kịp ``merge`` (lỗi giữa chừng) mà đã có nhóm nào đó -> tự ghép draft một
+    phần (như merge_node) để KHÔNG mất trắng cả mẻ — phục vụ lưu-một-phần ở streaming.
+    """
+    draft = state.get("draft")
+    if not draft:
+        draft = {}
+        draft.update(state.get("core") or {})
+        draft.update(state.get("materials") or {})
+        draft.update(state.get("quiz") or {})
     return {
-        "draft": final.get("draft", {}),
-        "checklist": final.get("checklist", []),
-        "source_chunks": final.get("sources", []),
-        "warnings": final.get("warnings", []),
-        "used_mock": final.get("used_mock", False),
+        "draft": draft,
+        "checklist": state.get("checklist", []),
+        "source_chunks": state.get("sources", []),
+        "warnings": state.get("warnings", []),
+        "used_mock": state.get("used_mock", False),
     }
+
+
+# (key state xuất hiện lần đầu) -> (tên stage gửi cho FE). materials/quiz cùng map "extras"
+# nên chỉ phát 1 lần (dedup theo tên stage). Thứ tự khớp pipeline: retrieve->core->extras->checklist.
+_STAGE_SEQUENCE: tuple[tuple[str, str], ...] = (
+    ("sources", "retrieve"),
+    ("core", "core"),
+    ("materials", "extras"),
+    ("quiz", "extras"),
+    ("checklist", "checklist"),
+)
+
+
+def stream_generator(
+    context: dict[str, Any], documents: list[dict] | None = None
+) -> Iterator[dict[str, Any]]:
+    """Chạy graph theo từng super-step, phát sự kiện tiến trình THẬT (không đoán theo giờ).
+
+    Yield lần lượt:
+    - ``{"type": "stage", "stage": <retrieve|core|extras|checklist|regen>, ...}`` mỗi khi
+      một mốc pipeline hoàn tất (suy ra từ key state xuất hiện lần đầu -> không phụ thuộc tên
+      node, đổi graph vẫn chạy).
+    - cuối cùng ``{"type": "result", "ok": bool, ...}`` (payload như run_generator) HOẶC
+      ``{"type": "error", "detail": ...}`` nếu hỏng mà chưa có gì để giữ.
+
+    Lỗi giữa chừng (graph fail-soft nên hiếm) -> giữ phần đã sinh (``ok=False``) thay vì mất mẻ.
+    """
+    initial: GenState = {
+        "context": context,
+        "documents": documents or [],
+        "regen_count": 0,
+        "core_attempts": 0,
+        "warnings": [],
+        "used_mock": False,
+    }
+    seen: set[str] = set()
+    last: dict[str, Any] = dict(initial)
+    emitted_regen = 0
+    try:
+        for state in generator_graph.stream(initial, stream_mode="values"):
+            last = state
+            for key, stage in _STAGE_SEQUENCE:
+                if stage not in seen and state.get(key) is not None:
+                    seen.add(stage)
+                    yield {"type": "stage", "stage": stage}
+            regen = state.get("regen_count", 0)
+            if regen > emitted_regen:
+                emitted_regen = regen
+                yield {"type": "stage", "stage": "regen", "regen": regen}
+    except Exception as exc:  # noqa: BLE001 - giữ phần đã sinh thay vì mất trắng
+        logger.warning("stream_generator lỗi giữa chừng: %s", exc, exc_info=True)
+        result = _result_from_state(last)
+        if result["draft"]:
+            result["warnings"] = [
+                *result["warnings"],
+                "Sinh chưa trọn vẹn (lỗi giữa chừng) — đã giữ phần đã hoàn thành, bạn có thể Sinh lại.",
+            ]
+            yield {"type": "result", "ok": False, **result}
+        else:
+            yield {"type": "error", "detail": "Sinh giáo án thất bại tạm thời, vui lòng thử lại."}
+        return
+    yield {"type": "result", "ok": True, **_result_from_state(last)}

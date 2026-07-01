@@ -104,6 +104,11 @@ def get_llm(temperature: float | None = None, model: str | None = None):
     if s.openai_base_url.strip():
         kwargs["base_url"] = s.openai_base_url.strip()
 
+    # Model thinking chạy nhánh streaming (xem _invoke_collecting) -> yêu cầu trả usage trong
+    # chunk cuối để vẫn đếm được token thật thay vì ước lượng.
+    if _is_thinking_model(kwargs["model"]):
+        kwargs["stream_usage"] = True
+
     # Tùy chọn opt-in cho model lạ (vd Qwen3.5 trên NVIDIA NIM).
     if s.llm_max_tokens > 0:
         kwargs["max_tokens"] = s.llm_max_tokens  # NIM mặc định ~128 -> JSON bị cắt
@@ -117,6 +122,32 @@ def get_llm(temperature: float | None = None, model: str | None = None):
             "chat_template_kwargs": {"thinking": False, "enable_thinking": False}
         }
     return ChatOpenAI(**kwargs)
+
+
+def _is_thinking_model(model_name: str | None) -> bool:
+    """True nếu là model 'thinking' chuyên biệt (Qwen3 *-thinking, QwQ). Các provider này
+    (DashScope) BẮT BUỘC stream mode — không stream sẽ trả lỗi 'only supports stream mode'.
+    Dùng tên model để tự nhận diện -> chỉ những call này mới đi nhánh streaming."""
+    name = (model_name or "").lower()
+    return "thinking" in name or "qwq" in name
+
+
+def _invoke_collecting(llm, messages, model_name: str | None):
+    """Gọi LLM trả về 1 message hoàn chỉnh.
+
+    - Model thường: ``invoke`` (non-streaming) như cũ.
+    - Model thinking: ``stream`` rồi gom các chunk lại (DashScope ép stream). Nội dung suy
+      luận đi ở ``reasoning_content`` (additional_kwargs), KHÔNG nằm trong ``.content`` — nên
+      ``.content`` gom được chính là câu trả lời cuối, ``_extract_json`` parse bình thường.
+    """
+    if not _is_thinking_model(model_name):
+        return llm.invoke(messages)
+    acc = None
+    for chunk in llm.stream(messages):
+        acc = chunk if acc is None else acc + chunk
+    if acc is None:
+        raise LLMError("Model thinking không trả nội dung nào qua streaming")
+    return acc
 
 
 def _extract_json(text: str) -> dict:
@@ -211,7 +242,7 @@ def call_json(
             from src.services.rate_limit import llm_slot
 
             with llm_slot():  # xếp hàng theo RPM + giới hạn đồng thời (no-op nếu .env tắt)
-                resp = llm.invoke(messages)
+                resp = _invoke_collecting(llm, messages, used_model)
             content = resp.content if isinstance(resp.content, str) else str(resp.content)
             data = _extract_json(content)
             if not isinstance(data, dict):

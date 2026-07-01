@@ -187,6 +187,58 @@ def generate_core(
     )
 
 
+def review_skeleton(
+    context: dict[str, Any],
+    skeleton: dict[str, Any],
+) -> tuple[bool, list[str]]:
+    """LLM 'gác cổng' khung trước khi duyệt — bắt nội dung PHÁ HOẠI / lạc đề / vô nghĩa /
+    thô tục mà luật đếm ký tự ở frontend không bắt được (ca ngữ nghĩa).
+
+    Trả ``(ok, issues)``. Chỉ cờ khi khung RÕ RÀNG không phải kế hoạch bài dạy cho chủ đề
+    đã cho — KHÔNG soi lỗi vụn về văn phong (tránh chặn nhầm GV thật). Không key / LLM lỗi
+    -> **fail-open** (``True, []``): không chặn người dùng hợp lệ khi LLM hỏng; lớp luật
+    deterministic + GV duyệt vẫn còn.
+    """
+    if not llm_available():
+        logger.info("review_skeleton: chưa có API key thật -> bỏ qua (fail-open)")
+        return True, []
+    proc = [
+        {k: s.get(k) for k in ("phase", "muc_tieu", "noi_dung", "san_pham")}
+        for s in (skeleton.get("procedure") or [])
+    ]
+    payload = {
+        "objectives": skeleton.get("objectives"),
+        "materials": skeleton.get("materials"),
+        "procedure": proc,
+    }
+    prompt = (
+        f"Tên bài: {context.get('lesson_name') or context.get('title', '')}\n"
+        f"Môn: {context.get('subject', '')} · Khối: {context.get('grade_level', '')} · "
+        f"Chủ đề: {context.get('unit_topic', '')}\n\n"
+        "KHUNG GIÁO ÁN GIÁO VIÊN NHẬP (JSON):\n"
+        + json.dumps(payload, ensure_ascii=False)
+        + "\n\nBạn là người RÀ SOÁT đầu vào. Chỉ phát hiện nội dung RÕ RÀNG KHÔNG phải kế "
+        "hoạch bài dạy cho bài học trên: lạc đề (nội dung của lĩnh vực/bài khác), vô nghĩa "
+        "/ chữ ghép bừa, thô tục - phản cảm, hoặc văn bản cố ý chèn để phá. Các nội dung của các ô có sự liên quan với nhau hoặc trùng nhau thì chặn lại. TUYỆT ĐỐI KHÔNG "
+        "cờ các lỗi nhỏ về văn phong, thiếu chi tiết hay diễn đạt vụng — nghi ngờ thì CHO QUA. "
+        "Trả DUY NHẤT 1 JSON:\n"
+        '{"ok": bool, "issues": [str]}\n'
+        "ok=false nếu có ÍT NHẤT 1 trường rõ ràng vi phạm; issues = mô tả NGẮN từng chỗ kèm "
+        'tên trường (vd "Mục tiêu — Về kiến thức: nội dung lạc đề, không liên quan bài"). '
+        "ok=true thì issues=[]."
+    )
+    try:
+        data = call_json(_SYSTEM, prompt, model=get_settings().resolved_review_model)
+    except LLMError as exc:
+        logger.warning("review_skeleton: LLM lỗi -> fail-open: %s", exc)
+        return True, []
+    ok = bool(data.get("ok", True))
+    issues = [str(x) for x in (data.get("issues") or []) if str(x).strip()]
+    if not ok and not issues:
+        issues = ["Khung có nội dung không phù hợp với bài học."]
+    return (True, []) if ok else (False, issues)
+
+
 def _assign_phase_ids(procedure: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Gán phase_id ổn định cho mỗi hoạt động (hd1, hd2…) để proposals/selections/materials
     ở các bước sau khớp đúng hoạt động. Index-based: ổn định khi không đổi số/thứ tự HĐ."""

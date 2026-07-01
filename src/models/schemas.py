@@ -699,11 +699,60 @@ class EvalSoft(BaseModel):
     used_mock: bool = False
 
 
+class EvalFlag(BaseModel):
+    """1 chỗ 'cần rà soát' — rọi cho GV kiểm chứng, KHÔNG phán đúng/sai (advisory)."""
+
+    id: str
+    location: str = ""
+    kind: str = ""  # pthh | so_lieu | an_toan | dieu_kien | kien_thuc | dap_an
+    severity: str = "med"  # high | med | low
+    reason: str = ""
+    evidence: str = ""
+    source: str = "auto"  # auto (tất định) | ai (LLM annotator)
+
+
 class EvaluateResponse(BaseModel):
     project_id: int
     ready: bool
     checks: list[EvalCheck]
     soft: EvalSoft
+    flags: list[EvalFlag] = Field(default_factory=list)
+    # id flag -> "checked" | "dismissed" (GV đã rà). Giữ trạng thái khi tải lại + gom nhãn.
+    feedback: dict[str, str] = Field(default_factory=dict)
+
+
+class FlagFeedbackRequest(BaseModel):
+    """GV đánh dấu 1 flag 'Cần rà soát'."""
+
+    flag_id: str
+    status: Literal["checked", "dismissed", "reset"]
+
+
+class FlagFeedbackResponse(BaseModel):
+    project_id: int
+    flag_id: str
+    status: str
+    feedback: dict[str, str] = Field(default_factory=dict)
+
+
+class FlagStatRow(BaseModel):
+    """Tổng hợp nhãn 'Cần rà soát' theo 1 nhóm (kind hoặc source)."""
+
+    key: str
+    shown: int = 0  # số lần flag nhóm này xuất hiện
+    reviewed: int = 0  # GV đã rà = checked + dismissed
+    checked: int = 0
+    dismissed: int = 0  # 'flag thừa'
+    dismissed_rate: float | None = None  # dismissed / reviewed; None nếu chưa ai rà
+
+
+class FlagStatsResponse(BaseModel):
+    """'Đồng hồ' precision cho tầng rọi: nhóm nào hay bị bỏ qua = hay báo thừa."""
+
+    total_flags: int = 0
+    total_reviewed: int = 0
+    by_kind: list[FlagStatRow] = Field(default_factory=list)
+    by_source: list[FlagStatRow] = Field(default_factory=list)
 
 
 # --------------------------------------------------------------------------- #
@@ -719,6 +768,26 @@ class GenerateResponse(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     used_mock: bool = False
     elapsed_seconds: float = 0.0
+
+
+class SlidePlanResponse(BaseModel):
+    """Tool Tạo slide — slide plan + input dán-được cho AI tạo slide (Gamma/MagicSlides…)."""
+
+    project_id: int
+    slide_plan: dict[str, Any]
+    markdown: str = ""  # outline dán vào chế độ Paste/Import
+    prompt: str = ""  # mô tả cho chế độ Generate/Topic
+    apps: list[dict[str, str]] = Field(default_factory=list)  # app gợi ý + link
+    used_mock: bool = False
+
+
+class SlideInputResponse(BaseModel):
+    """Chỉ phần input dán-được (đọc lại từ slide plan đã lưu, không gọi LLM)."""
+
+    project_id: int
+    markdown: str = ""
+    prompt: str = ""
+    apps: list[dict[str, str]] = Field(default_factory=list)
 
 
 class SkeletonResponse(BaseModel):
@@ -749,6 +818,14 @@ class ProposeMaterialsResponse(BaseModel):
     proposals: dict[str, list[ProposalItem]] = Field(default_factory=dict)
     stage: str = "proposed"
     used_mock: bool = False
+
+
+class ReviewSkeletonResponse(BaseModel):
+    """LLM gác cổng khung: ok=False kèm danh sách lý do (lạc đề / vô nghĩa / thô tục)."""
+
+    project_id: int
+    ok: bool = True
+    issues: list[str] = Field(default_factory=list)
 
 
 class SelectionsUpdate(BaseModel):

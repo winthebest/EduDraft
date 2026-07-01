@@ -115,6 +115,34 @@ def material_counts_by_project(db: Session) -> dict[int, int]:
     return out
 
 
+def flag_feedback_stats(db: Session) -> dict:
+    """Gom nhãn 'Cần rà soát' của mọi draft -> đếm theo kind & source.
+
+    Mỗi flag: shown (đã hiện), checked / dismissed (GV đã rà). dismissed = 'flag thừa' ->
+    dismissed_rate (trên số đã rà) chính là tín hiệu precision để hiệu chỉnh ngưỡng/prompt.
+    """
+    def _bucket() -> dict[str, int]:
+        return {"shown": 0, "checked": 0, "dismissed": 0}
+
+    by_kind: dict[str, dict[str, int]] = {}
+    by_source: dict[str, dict[str, int]] = {}
+    total_flags = 0
+    for (content,) in db.execute(select(Draft.content_json)).all():
+        evaluation = (content or {}).get("evaluation") or {}
+        feedback = evaluation.get("feedback") or {}
+        for flag in evaluation.get("flags") or []:
+            kind = flag.get("kind") or "?"
+            source = flag.get("source") or "?"
+            st = feedback.get(flag.get("id"))
+            total_flags += 1
+            for buckets, key in ((by_kind, kind), (by_source, source)):
+                b = buckets.setdefault(key, _bucket())
+                b["shown"] += 1
+                if st in ("checked", "dismissed"):
+                    b[st] += 1
+    return {"by_kind": by_kind, "by_source": by_source, "total_flags": total_flags}
+
+
 def update_user(db: Session, user: User, data: dict) -> User:
     for key, value in data.items():
         setattr(user, key, value)
