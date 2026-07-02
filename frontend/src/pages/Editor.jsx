@@ -7,7 +7,6 @@ import DocxPreviewPanel, { GiaoAnDoc } from "../components/DocxPreviewPanel.jsx"
 import ExportPanel from "../components/ExportPanel.jsx";
 import SlideInputDialog from "../components/SlideInputDialog.jsx";
 import FlowStepper from "../components/FlowStepper.jsx";
-import GenerateProgress from "../components/GenerateProgress.jsx";
 import Header from "../components/Header.jsx";
 import Icon from "../components/Icon.jsx";
 import QualityPanel from "../components/QualityPanel.jsx";
@@ -75,10 +74,6 @@ function LinesTextarea({ value, onChange, ...rest }) {
     />
   );
 }
-
-// Khoá luồng "Sinh nhanh toàn bộ" (one-shot): tạm tắt để dành cập nhật sau. Cờ này chặn cả
-// nút bấm lẫn đường tự chạy qua URL ?generate=1. Đặt lại true để bật lại nguyên trạng.
-const QUICK_GENERATE_ENABLED = true;
 
 // Không còn field nào chỉnh bằng JSON thô — quiz/answer_key đã có QuizEditor thân thiện.
 // Giữ mảng rỗng để cơ chế build/preview/regen vẫn an toàn nếu sau này thêm field JSON.
@@ -150,10 +145,6 @@ export default function Editor() {
   // Đã bấm "Giữ nguyên" cho banner cảnh báo lệch -> nhớ chữ ký lúc bỏ qua, đổi tiếp mới hiện lại.
   const [matStaleDismiss, setMatStaleDismiss] = useState(null);
   const [syncStaleDismiss, setSyncStaleDismiss] = useState(null);
-  // One-shot streaming: mốc pipeline vừa xong (cho thanh tiến trình thật) + lỗi có nút Thử lại.
-  const [genStage, setGenStage] = useState(null);
-  const [genRegen, setGenRegen] = useState(0);
-  const [genError, setGenError] = useState("");
   // Tool Tạo slide: { markdown, prompt, apps } khi mở dialog input cho AI tạo slide.
   const [slideInput, setSlideInput] = useState(null);
   // FR-10: cột đang sinh lại (rỗng = không có); citations lưu trong draft.
@@ -253,52 +244,6 @@ export default function Editor() {
       /* chưa có draft / lỗi mạng -> giữ nguyên màn hiện tại */
     }
   }, [id, syncJsonText]);
-
-  const generate = useCallback(async () => {
-    if (generateInFlight.current) return;
-    generateInFlight.current = true;
-    setBusy("generate");
-    startedHereRef.current = true;
-    startGen(id, "Đang sinh giáo án…", cancelWait);
-    setError("");
-    setGenError("");
-    setMsg("");
-    setGenStage(null);
-    setGenRegen(0);
-    try {
-      // Streaming SSE: cập nhật mốc tiến trình thật khi mỗi bước AI hoàn tất.
-      const res = await api.generateStream(id, {
-        signal: freshSignal(),
-        onStage: (d) => {
-          if (d.stage === "regen") setGenRegen(d.regen || 0);
-          setGenStage(d.stage);
-        },
-      });
-      setDraft(res.draft);
-      setChecklist(res.checklist);
-      setSources(res.source_chunks);
-      setWarnings(res.warnings);
-      setUsedMock(res.used_mock);
-      advanceStage("synced"); // one-shot sinh đủ -> nhảy thẳng synced
-      syncJsonText(res.draft);
-      // ok=false: lỗi giữa chừng nhưng đã giữ phần đã sinh -> nhắc người dùng có thể Sinh lại.
-      if (res.ok === false) {
-        setMsg("Đã lưu phần đã sinh (chưa trọn vẹn). Bạn có thể bấm Sinh nhanh lại.");
-      } else {
-        setMsg(`Đã sinh nháp trong ${res.elapsed_seconds}s.`);
-      }
-      notifyDone(id, "Đã sinh xong giáo án");
-    } catch (e) {
-      // Người dùng tự huỷ -> không phải lỗi, không hiện nút Thử lại.
-      if (e?.name === "AbortError") setMsg("Đã huỷ thao tác.");
-      else setGenError(e?.message || "Sinh giáo án thất bại. Vui lòng thử lại.");
-    } finally {
-      generateInFlight.current = false;
-      endGen(id);
-      setBusy("");
-      setGenStage(null);
-    }
-  }, [id, syncJsonText, advanceStage]);
 
   // Flow Bước 2: sinh CHỈ khung giáo án (mục tiêu + thiết bị dự kiến + tiến trình).
   const genSkeleton = useCallback(async () => {
@@ -587,11 +532,7 @@ export default function Editor() {
           setEvaluation(d.draft.evaluation || null);
           syncJsonText(d.draft);
         } catch {
-          // Chưa có draft. Đến từ form (?generate=1) -> sinh nháp one-shot luôn.
-          // Bỏ qua khi luồng sinh nhanh đang bị khoá (giữ link cũ không kích hoạt one-shot).
-          if (QUICK_GENERATE_ENABLED && params.get("generate") === "1") {
-            await generate();
-          }
+          /* Chưa có draft -> hiện màn chọn "Soạn theo từng bước". */
         }
       } catch (e) {
         showErr(e);
@@ -615,7 +556,7 @@ export default function Editor() {
   // (chỉ 1 lần/bước, đã xem thì thôi). Người dùng có thể tắt hẳn bằng "Bỏ hướng dẫn"
   // trong popover -> khi đó isSkipAll()=true và không tự mở nữa; vẫn xem lại qua nút "Hướng dẫn".
   useEffect(() => {
-    if (!draft || busy === "generate" || previewOpen || showWaitOverlay) return undefined;
+    if (!draft || previewOpen || showWaitOverlay) return undefined;
     if (isSkipAll()) return undefined;
     // Giáo án chỉ xem (được chia sẻ) -> không chạy hướng dẫn thao tác chỉnh sửa.
     if (project && (project.access || "owner") !== "owner") return undefined;
@@ -1077,7 +1018,7 @@ export default function Editor() {
   const readOnly = Boolean(project && (project.access || "owner") !== "owner");
   const canSaveDraft =
     !readOnly &&
-    draft && busy !== "generate" && stage !== "proposed" && stage !== "configured" && stage !== "generated";
+    draft && stage !== "proposed" && stage !== "configured" && stage !== "generated";
   // Đã "Hoàn tất" (chốt giáo án) -> mở khoá Xuất PDF / Word. Trạng thái reviewed hoặc exported.
   const finalized = status === "reviewed" || status === "exported";
   // Chỉ cho Hoàn tất khi đã chấm chất lượng và KHÔNG còn lỗi đỏ (gate cứng).
@@ -1180,7 +1121,7 @@ export default function Editor() {
         saving={busy === "save"}
         onSave={() => save()}
         nav={
-          draft && busy !== "generate"
+          draft
             ? {
                 onBack: prevKey ? () => setStage(prevKey) : undefined,
                 backDisabled: !prevKey,
@@ -1191,7 +1132,7 @@ export default function Editor() {
         }
         tools={
           <>
-            {draft && busy !== "generate" && hasTour(stage) && (
+            {draft && hasTour(stage) && (
               <div className="guide-hint-wrap">
                 <button
                   type="button"
@@ -1233,7 +1174,7 @@ export default function Editor() {
         </p>
       )}
 
-      {draft && busy !== "generate" && (
+      {draft && (
         <FlowStepper
           stage={stage}
           reached={reached}
@@ -1243,7 +1184,7 @@ export default function Editor() {
       )}
 
       {/* Hướng dẫn ngắn cho bước hiện tại — luôn hiển thị (bổ sung cho coach-mark 1 lần). */}
-      {draft && busy !== "generate" && <StepGuide stage={stage} />}
+      {draft && <StepGuide stage={stage} />}
 
       {/* Cảnh báo "luôn cần" thu gọn thành chip — bấm mới bung, không chiếm cả dòng. */}
       <div className="notice-chips">
@@ -1263,19 +1204,6 @@ export default function Editor() {
           <Icon name="warning" /> {error}
         </p>
       )}
-      {genError && !busy && (
-        <div className="banner warn-banner" role="alert">
-          <Icon name="warning" /> {genError}
-          <button
-            type="button"
-            className="btn small"
-            style={{ marginLeft: "auto" }}
-            onClick={() => generate()}
-          >
-            <Icon name="zap" /> Thử lại
-          </button>
-        </div>
-      )}
       {warnings.length > 0 && (
         <div className="banner warn-banner small">
           <Icon name="warning" />
@@ -1288,7 +1216,7 @@ export default function Editor() {
       )}
 
       {/* CẢNH BÁO DÂY CHUYỀN — học liệu sinh từ khung cũ, nay khung đã đổi (priority 1). */}
-      {showMatStale && busy !== "generate" && !readOnly && (
+      {showMatStale && !readOnly && (
         <div className="banner stale-banner" role="status">
           <Icon name="warning" />
           <div className="stale-body">
@@ -1331,7 +1259,7 @@ export default function Editor() {
       )}
 
       {/* Giáo án đã đồng bộ nhưng học liệu đổi sau đó -> nhắc đồng bộ lại (priority 1). */}
-      {showSyncStale && busy !== "generate" && !readOnly && (
+      {showSyncStale && !readOnly && (
         <div className="banner stale-banner" role="status">
           <Icon name="warning" />
           <div className="stale-body">
@@ -1359,17 +1287,15 @@ export default function Editor() {
 
       <div className={`work-area${previewOpen && draft && !previewDisabled ? " with-preview" : ""}`}>
         <div className="work-col">
-      {previewOpen && draft && busy !== "generate" && !previewDisabled && (
+      {previewOpen && draft && !previewDisabled && (
         <div className="stage-actionbar">{renderActionBar()}</div>
       )}
-      {busy === "generate" ? (
-        <GenerateProgress stage={genStage} regenCount={genRegen} />
-      ) : !draft ? (
+      {!draft ? (
         <div className="path-choose">
           <div className="path-head">
             <h2>Bắt đầu soạn giáo án</h2>
             <p className="muted">
-              Chọn cách bạn muốn AI hỗ trợ — bạn luôn chỉnh sửa lại được sau đó.
+              AI dựng khung trước, bạn duyệt và chọn học liệu từng bước — luôn chỉnh sửa lại được sau đó.
             </p>
           </div>
           <div className="path-grid">
@@ -1402,45 +1328,6 @@ export default function Editor() {
                 {busy === "skeleton" ? <Icon name="clock" className="spin" /> : <Icon name="sparkles" />}
                 {busy === "skeleton" ? "Đang tạo khung…" : "Tạo khung giáo án"}
               </button>
-            </div>
-
-            <div className="path-card">
-              <span className="path-ic alt">
-                <Icon name="zap" />
-              </span>
-              <h3>Sinh nhanh toàn bộ</h3>
-              <p className="path-desc">
-                Một lần bấm — AI sinh đầy đủ giáo án, học liệu và câu hỏi. Ít thao tác hơn
-                nhưng cũng tốn nhiều tài nguyên hơn và ít kiểm soát hơn.
-              </p>
-              <ul className="path-steps">
-                <li>
-                  <Icon name="check" /> Một lần bấm, có ngay bản nháp đầy đủ
-                </li>
-                <li>
-                  <Icon name="clock" /> Thường mất 20–60s · xem tiến trình từng bước
-                </li>
-                <li className="muted-step">
-                  <Icon name="info" /> Nặng hơn flow từng bước — hợp khi cần xem nhanh / demo
-                </li>
-                <li className="muted-step">
-                  <Icon name="info" /> Vẫn sửa lại được trong trình soạn
-                </li>
-              </ul>
-              {QUICK_GENERATE_ENABLED ? (
-                <button className="btn block" onClick={generate} disabled={Boolean(busy)}>
-                  {busy === "generate" ? <Icon name="clock" className="spin" /> : <Icon name="zap" />}
-                  {busy === "generate" ? "Đang sinh…" : "Sinh nhanh toàn bộ"}
-                </button>
-              ) : (
-                <button
-                  className="btn block"
-                  disabled
-                  title="Tính năng đang tạm khoá, sẽ cập nhật sau"
-                >
-                  <Icon name="info" /> Tạm khoá — sẽ cập nhật
-                </button>
-              )}
             </div>
           </div>
         </div>
@@ -1676,7 +1563,7 @@ export default function Editor() {
       {/* Overlay chờ: ưu tiên nhãn bước cục bộ (instance đang chạy). Nếu instance này KHÔNG
           tự chạy nhưng gen toàn cục đang sinh cho đúng bài (ta vừa quay lại) -> vẫn hiện
           để báo "đang đợi". Chỉ instance tự chạy mới có nút Huỷ (abort) thật. */}
-      {showWaitOverlay && busy !== "generate" && (
+      {showWaitOverlay && (
         <StepWaiting
           label={waitLabel || gen.label}
           onCancel={startedHereRef.current ? cancelWait : cancelGen}

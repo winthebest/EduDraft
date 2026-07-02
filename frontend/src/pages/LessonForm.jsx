@@ -209,8 +209,7 @@ export default function LessonForm() {
           content: f.source_text,
         });
       }
-      // Vào thẳng Editor để giáo viên CHỌN: tạo khung theo flow từng bước (có
-      // duyệt giữa chừng) hoặc "Sinh nhanh toàn bộ". KHÔNG tự sinh one-shot.
+      // Vào thẳng Editor để giáo viên tạo khung theo flow từng bước (có duyệt giữa chừng).
       navigate(`/projects/${project.id}`);
     } catch (err) {
       setError(err.message);

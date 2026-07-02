@@ -56,8 +56,8 @@ def test_slide_apps_have_input_kind():
 
 async def test_slide_plan_endpoint_then_input(auth_client, sample_project):
     pid = sample_project["id"]
-    # Tạo draft trước (mock, không key) qua /generate.
-    gen = await auth_client.post(f"/api/v1/projects/{pid}/generate")
+    # Tạo draft trước (mock, không key) qua flow từng bước (sinh khung).
+    gen = await auth_client.post(f"/api/v1/projects/{pid}/generate-skeleton")
     assert gen.status_code == 200
 
     # Sinh slide plan.
@@ -78,7 +78,7 @@ async def test_slide_plan_endpoint_then_input(auth_client, sample_project):
 
 async def test_slide_plan_reuses_cache_unless_force(auth_client, sample_project):
     pid = sample_project["id"]
-    await auth_client.post(f"/api/v1/projects/{pid}/generate")
+    await auth_client.post(f"/api/v1/projects/{pid}/generate-skeleton")
 
     first = await auth_client.post(f"/api/v1/projects/{pid}/slide-plan")
     assert first.status_code == 200

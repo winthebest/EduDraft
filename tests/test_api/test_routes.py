@@ -1,5 +1,4 @@
 """Test API EduDraft: health, auth, project CRUD, generate, draft, export."""
-from src.services import retrieval
 
 
 async def test_health(client):
@@ -111,40 +110,32 @@ async def test_delete_project(auth_client):
     assert again.status_code == 404
 
 
-async def test_generate_then_draft_and_export(auth_client, sample_project, monkeypatch):
+async def _synced_project(auth_client, pid):
+    """Seed draft đầy đủ qua flow TỪNG BƯỚC (skeleton -> chọn học liệu -> sinh -> duyệt -> sync)."""
+    await auth_client.post(f"/api/v1/projects/{pid}/generate-skeleton")
+    prop = await auth_client.post(f"/api/v1/projects/{pid}/propose-materials")
+    proposals = prop.json()["proposals"]
+    selections = {
+        phase_id: {items[0]["id"]: {"selected": True}}
+        for phase_id, items in proposals.items()
+    }
+    await auth_client.put(
+        f"/api/v1/projects/{pid}/selections",
+        json={"selections": selections, "stage": "configured"},
+    )
+    gen = await auth_client.post(f"/api/v1/projects/{pid}/generate-materials")
+    first = gen.json()["materials"][0]
+    await auth_client.put(
+        f"/api/v1/projects/{pid}/materials/{first['id']}/approve", json={"approved": True}
+    )
+    await auth_client.post(f"/api/v1/projects/{pid}/sync")
+
+
+async def test_generate_then_draft_and_export(auth_client, sample_project):
     pid = sample_project["id"]
 
-    def fake_retrieve_documents(documents, context, *, top_k):
-        assert top_k == 4
-        assert documents
-        return [
-            {
-                "doc_id": documents[0]["id"],
-                "filename": documents[0]["filename"],
-                "heading": "Phản ứng",
-                "text": "Dấu hiệu nhận biết phản ứng hóa học.",
-                "score": 0.9,
-            }
-        ]
-
-    monkeypatch.setattr(retrieval, "retrieve_documents", fake_retrieve_documents)
-
-    # Thêm source document
-    doc = await auth_client.post(
-        f"/api/v1/projects/{pid}/documents",
-        json={"filename": "sgk.md", "content": "# Phản ứng\nDấu hiệu nhận biết phản ứng hóa học."},
-    )
-    assert doc.status_code == 201
-
-    gen = await auth_client.post(f"/api/v1/projects/{pid}/generate")
-    assert gen.status_code == 200
-    body = gen.json()
-    # 13 tiêu chí checklist
-    assert len(body["checklist"]) == 13
-    # Bài thực hành -> mock có safety_notes
-    assert body["draft"]["safety_notes"]
-    assert body["used_mock"] is True  # test ép mock fallback
-    assert len(body["source_chunks"]) >= 1  # retrieval tìm được chunk
+    # Dựng giáo án qua flow từng bước (đã bỏ luồng "sinh toàn bộ" one-shot).
+    await _synced_project(auth_client, pid)
 
     draft = await auth_client.get(f"/api/v1/projects/{pid}/draft")
     assert draft.status_code == 200
@@ -157,6 +148,7 @@ async def test_generate_then_draft_and_export(auth_client, sample_project, monke
     )
     assert upd.status_code == 200
     assert upd.json()["draft"]["homework"] == "Làm bài 1, 2 SGK"
+    assert len(upd.json()["checklist"]) == 13  # 13 tiêu chí checklist
 
     # Export DOCX
     exp = await auth_client.get(f"/api/v1/projects/{pid}/export.docx")
