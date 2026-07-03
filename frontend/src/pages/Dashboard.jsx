@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api.js";
+import { useGeneration } from "../generation.jsx";
 import ShareDialog from "../components/ShareDialog.jsx";
 import ActionMenu from "../components/ActionMenu.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
@@ -60,6 +61,9 @@ function StatCard({ tone, icon, label, value, hint, hintCls }) {
 
 export default function Dashboard() {
   const navigate = useNavigate();
+  // Đang có bài generate chạy nền -> khoá tạo bài mới (Render free 1 worker: request nặng
+  // thứ 2 lúc này dễ gây 502/lag). Người dùng đợi bài hiện tại xong rồi hãy tạo bài khác.
+  const { gen } = useGeneration();
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -197,7 +201,12 @@ export default function Dashboard() {
               <SlideGlyph /> Tạo slide bằng AI
             </button>
           )}
-          <button className="dash-create-btn" onClick={() => navigate("/projects/new")}>
+          <button
+            className="dash-create-btn"
+            onClick={() => navigate("/projects/new")}
+            disabled={Boolean(gen)}
+            title={gen ? "Đang soạn bài — vui lòng đợi tạo xong rồi hãy tạo bài mới" : undefined}
+          >
             <PlusIcon /> Tạo bài học mới
           </button>
         </div>
@@ -263,7 +272,12 @@ export default function Dashboard() {
       {!loading && !hasProjects && !error && (
         <div className="dash-empty">
           <p>Chưa có bài học nào. Hãy tạo bài học đầu tiên của bạn.</p>
-          <button className="dash-create-btn" onClick={() => navigate("/projects/new")}>
+          <button
+            className="dash-create-btn"
+            onClick={() => navigate("/projects/new")}
+            disabled={Boolean(gen)}
+            title={gen ? "Đang soạn bài — vui lòng đợi tạo xong rồi hãy tạo bài mới" : undefined}
+          >
             <PlusIcon /> Tạo bài học mới
           </button>
         </div>

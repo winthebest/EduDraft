@@ -3,9 +3,11 @@ import os
 import tempfile
 
 # Đặt env TRƯỚC khi import src (config/database đọc lúc import).
-_TMP_DB = os.path.join(tempfile.gettempdir(), "edudraft_test.db")
-if os.path.exists(_TMP_DB):
-    os.remove(_TMP_DB)
+# Thư mục tạm RIÊNG mỗi lần chạy (mkdtemp: unique, quyền 0700, của user hiện tại). Tránh
+# đường dẫn CỐ ĐỊNH dùng chung -> hết lỗi "attempt to write a readonly database" trên runner
+# tự host khi còn file/thư mục sót từ lần trước (user/quyền khác) hoặc 2 job chạy song song.
+_TMP_DIR = tempfile.mkdtemp(prefix="edudraft_test_")
+_TMP_DB = os.path.join(_TMP_DIR, "edudraft_test.db")
 os.environ["DATABASE_URL"] = f"sqlite:///{_TMP_DB}"
 os.environ["APP_ENV"] = "test"
 os.environ["OPENAI_API_KEY"] = ""  # ép dùng mock fallback trong test

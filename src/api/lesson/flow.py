@@ -32,6 +32,7 @@ from src.services import generator
 from src.services.assemble import assemble_giaoan
 from src.services.rich_text import is_rich
 from src.storage import repositories
+from src.storage.database import SessionLocal
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -114,8 +115,11 @@ async def generate_skeleton(project_id: int, db: DbDep, user: QuotaUserDep) -> S
     liệu/quiz để các bước sau. retrieve + LLM blocking -> đẩy threadpool (không chặn event loop).
     """
     project = get_owned(db, project_id, user)
-    documents = _project_documents(db, project_id)
-    context = build_context(project)
+    documents = _project_documents(db, project_id)  # list[dict] — dữ liệu thuần, không giữ ORM
+    context = build_context(project)  # dict thuần
+    # Nhả kết nối DB TRƯỚC khi gọi LLM (~40s). _run chỉ dùng dict nên không cần DB; trả kết
+    # nối về pool ngay giúp request khác (nhiều user) không bị cạn/chờ kết nối trong lúc chờ LLM.
+    db.close()
 
     def _run() -> tuple[list, dict, bool]:
         srcs = retrieve_or_degrade(documents, context)
@@ -133,24 +137,28 @@ async def generate_skeleton(project_id: int, db: DbDep, user: QuotaUserDep) -> S
         len(documents),
     )
 
-    # Merge khung vào draft hiện có (nếu GV chạy lại): ghi đè các khóa khung, giữ phần khác.
-    existing = repositories.get_draft(db, project_id)
-    content = dict(existing.content_json or {}) if existing else {}
-    content.update(skeleton)
-    repositories.upsert_draft(
-        db,
-        project_id,
-        content_json=content,
-        checklist_json=(existing.checklist_json if existing else []),
-        source_chunks_json=sources,
-    )
-    mark_draft_dirty(db, project)
-    set_stage(db, project, "skeleton")
+    # Mở session MỚI để ghi (kết nối cũ đã trả về pool suốt lúc gọi LLM).
+    with SessionLocal() as wdb:
+        project = get_owned(wdb, project_id, user)
+        # Merge khung vào draft hiện có (nếu GV chạy lại): ghi đè khóa khung, giữ phần khác.
+        existing = repositories.get_draft(wdb, project_id)
+        content = dict(existing.content_json or {}) if existing else {}
+        content.update(skeleton)
+        repositories.upsert_draft(
+            wdb,
+            project_id,
+            content_json=content,
+            checklist_json=(existing.checklist_json if existing else []),
+            source_chunks_json=sources,
+        )
+        mark_draft_dirty(wdb, project)
+        set_stage(wdb, project, "skeleton")
+        stage = project.stage
 
     return SkeletonResponse(
         project_id=project_id,
         draft=content,
-        stage=project.stage,
+        stage=stage,
         used_mock=used_mock,
         elapsed_seconds=elapsed,
     )
@@ -176,6 +184,7 @@ async def propose_materials(
 
     documents = _project_documents(db, project_id)
     context = build_context(project)
+    db.close()  # nhả kết nối DB trong lúc gọi LLM (_run chỉ dùng dict)
 
     def _run() -> tuple[dict, bool]:
         srcs = retrieve_or_degrade(documents, context)
@@ -184,15 +193,19 @@ async def propose_materials(
     proposals, used_mock = await run_in_threadpool(_run)
 
     skeleton["material_proposals"] = proposals
-    repositories.upsert_draft(
-        db,
-        project_id,
-        content_json=skeleton,
-        checklist_json=(draft.checklist_json if draft else []),
-        source_chunks_json=(draft.source_chunks_json if draft else []),
-    )
-    mark_draft_dirty(db, project)
-    set_stage(db, project, "proposed")
+    with SessionLocal() as wdb:
+        project = get_owned(wdb, project_id, user)
+        draft = repositories.get_draft(wdb, project_id)
+        repositories.upsert_draft(
+            wdb,
+            project_id,
+            content_json=skeleton,
+            checklist_json=(draft.checklist_json if draft else []),
+            source_chunks_json=(draft.source_chunks_json if draft else []),
+        )
+        mark_draft_dirty(wdb, project)
+        set_stage(wdb, project, "proposed")
+        stage = project.stage
     logger.info(
         "propose-materials: project=%d (used_mock=%s, %d hoạt động có đề xuất)",
         project_id,
@@ -200,7 +213,7 @@ async def propose_materials(
         len(proposals),
     )
     return ProposeMaterialsResponse(
-        project_id=project_id, proposals=proposals, stage=project.stage, used_mock=used_mock
+        project_id=project_id, proposals=proposals, stage=stage, used_mock=used_mock
     )
 
 
@@ -223,6 +236,7 @@ async def review_skeleton(
             detail="Chưa có khung giáo án. Hãy tạo khung (generate-skeleton) trước.",
         )
     context = build_context(project)
+    db.close()  # cổng kiểm không ghi DB -> nhả kết nối trong lúc gọi LLM
     ok, issues = await run_in_threadpool(generator.review_skeleton, context, skeleton)
     logger.info("review-skeleton: project=%d ok=%s (%d cờ)", project_id, ok, len(issues))
     return ReviewSkeletonResponse(project_id=project_id, ok=ok, issues=issues)
@@ -292,6 +306,7 @@ async def generate_materials(
 
     documents = _project_documents(db, project_id)
     context = build_context(project)
+    db.close()  # nhả kết nối DB trong lúc sinh học liệu (nhiều call LLM, _run chỉ dùng dict)
 
     def _run() -> tuple[list[dict], bool]:
         srcs = retrieve_or_degrade(documents, context)
@@ -321,15 +336,19 @@ async def generate_materials(
     content["generated_materials"] = materials
     # Đóng dấu chữ ký KHUNG tại lúc sinh -> sửa khung sau này sẽ lệch -> FE cảnh báo dây chuyền.
     content["_mat_skel_sig"] = _skel_sig(content)
-    repositories.upsert_draft(
-        db,
-        project_id,
-        content_json=content,
-        checklist_json=(draft.checklist_json if draft else []),
-        source_chunks_json=(draft.source_chunks_json if draft else []),
-    )
-    mark_draft_dirty(db, project)
-    set_stage(db, project, "generated")
+    with SessionLocal() as wdb:
+        project = get_owned(wdb, project_id, user)
+        draft = repositories.get_draft(wdb, project_id)
+        repositories.upsert_draft(
+            wdb,
+            project_id,
+            content_json=content,
+            checklist_json=(draft.checklist_json if draft else []),
+            source_chunks_json=(draft.source_chunks_json if draft else []),
+        )
+        mark_draft_dirty(wdb, project)
+        set_stage(wdb, project, "generated")
+        stage = project.stage
     logger.info(
         "generate-materials: project=%d sinh %d học liệu trong %.2fs (used_mock=%s)",
         project_id,
@@ -338,7 +357,7 @@ async def generate_materials(
         used_mock,
     )
     return GenerateMaterialsResponse(
-        project_id=project_id, materials=materials, stage=project.stage, used_mock=used_mock
+        project_id=project_id, materials=materials, stage=stage, used_mock=used_mock
     )
 
 
