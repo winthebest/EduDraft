@@ -41,15 +41,17 @@ class Settings(BaseSettings):
     openai_base_url: str = ""  # để trống = endpoint OpenAI mặc định
     model_name: str = "gpt-4o-mini"
     default_model: str = ""  # đọc DEFAULT_MODEL từ .env nếu có
-    # Model vision để OCR PDF scan ảnh (FR-02). gpt-4o-mini không đủ -> mặc định gpt-4o.
+    # Model vision để OCR PDF scan ảnh (FR-02). Mặc định qwen-vl-max (DashScope) — bám
+    # được system prompt hoá học (chỉ số dưới Unicode); bản nhẹ không đủ cho SGK scan.
     vision_model: str = "qwen-vl-max"
     # Số trang OCR gọi vision song song cùng lúc. >1 để giảm độ trễ với PDF nhiều
     # trang; giữ thấp để tránh rate-limit của nhà cung cấp.
     ocr_max_concurrency: int = Field(default=5, ge=1, le=20)
 
-    # Engine OCR cho PDF scan (FR-02). "azure" = Azure Document Intelligence (OCR
-    # chuyên dụng, không bị RECITATION như Gemini); "gemini" = vision LLM cũ.
-    ocr_engine: Literal["azure", "gemini"] = "azure"
+    # Engine OCR cho PDF scan (FR-02). MẶC ĐỊNH "qwen" = nhánh vision-LLM (call_vision ->
+    # VISION_MODEL=qwen-vl-max qua DashScope, dùng quota free, bám prompt hoá học); "azure" =
+    # Azure Document Intelligence làm fallback. Ghi đè bằng biến OCR_ENGINE khi deploy nếu muốn đổi.
+    ocr_engine: Literal["azure", "qwen"] = "qwen"
     azure_document_intelligence_endpoint: str = ""
     azure_document_intelligence_key: str = ""
     # Gói Free F0 của Azure chỉ xử lý 2 trang/tài liệu -> tách PDF gửi từng cụm

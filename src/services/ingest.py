@@ -254,9 +254,9 @@ def extract_pdf_smart(data: bytes) -> PdfExtractResult:
     s = get_settings()
     # Thứ tự thử theo engine cấu hình; engine còn lại làm fallback.
     if s.ocr_engine == "azure":
-        order = [("azure", s.azure_ocr_available), ("gemini", llm_available())]
+        order = [("azure", s.azure_ocr_available), ("qwen", llm_available())]
     else:
-        order = [("gemini", llm_available()), ("azure", s.azure_ocr_available)]
+        order = [("qwen", llm_available()), ("azure", s.azure_ocr_available)]
 
     for engine, available in order:
         if not available:
