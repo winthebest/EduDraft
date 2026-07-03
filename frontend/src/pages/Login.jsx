@@ -164,22 +164,32 @@ export default function Login() {
         locale: "vi",
       });
     }
-    const existing = document.getElementById("google-gsi");
-    if (existing) {
+    // GSI sẵn sàng -> render ngay. Nếu chưa (KỂ CẢ khi thẻ <script> đã thêm ở lần mount
+    // trước nhưng chưa tải xong) -> gắn listener 'load' để render khi xong. Trước đây nhánh
+    // "existing" chỉ gọi renderBtn() một lần: nếu script chưa kịp tải là nút KẸT ẨN
+    // (lúc ẩn lúc hiện tùy mạng / lúc đổi qua tab Đăng ký).
+    let script = document.getElementById("google-gsi");
+    if (window.google?.accounts?.id) {
       renderBtn();
     } else {
-      const s = document.createElement("script");
-      s.src = "https://accounts.google.com/gsi/client";
-      s.async = true;
-      s.defer = true;
-      s.id = "google-gsi";
-      s.onload = renderBtn;
-      document.head.appendChild(s);
+      if (!script) {
+        script = document.createElement("script");
+        script.src = "https://accounts.google.com/gsi/client";
+        script.async = true;
+        script.defer = true;
+        script.id = "google-gsi";
+        document.head.appendChild(script);
+      }
+      script.addEventListener("load", renderBtn);
     }
     return () => {
       cancelled = true;
+      script?.removeEventListener("load", renderBtn);
     };
-  }, [isRegister]);
+    // Render 1 lần cho cả đăng nhập & đăng ký — KHÔNG phụ thuộc isRegister để nút khỏi bị
+    // xóa/vẽ lại (chớp tắt) mỗi lần chuyển tab.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="auth-page">

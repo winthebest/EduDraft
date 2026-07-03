@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     model_name: str = "gpt-4o-mini"
     default_model: str = ""  # đọc DEFAULT_MODEL từ .env nếu có
     # Model vision để OCR PDF scan ảnh (FR-02). gpt-4o-mini không đủ -> mặc định gpt-4o.
-    vision_model: str = "gpt-4o"
+    vision_model: str = "qwen-vl-max"
     # Số trang OCR gọi vision song song cùng lúc. >1 để giảm độ trễ với PDF nhiều
     # trang; giữ thấp để tránh rate-limit của nhà cung cấp.
     ocr_max_concurrency: int = Field(default=5, ge=1, le=20)

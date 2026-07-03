@@ -94,7 +94,7 @@ def extract_pdf_text(data: bytes) -> PdfExtractResult:
 
 
 def ocr_pdf(data: bytes) -> PdfExtractResult:
-    """OCR PDF scan ảnh bằng vision LLM (FR-02). Render từng trang -> ảnh -> gọi gpt-4o.
+    """OCR PDF scan ảnh bằng vision LLM (FR-02). Render từng trang -> ảnh -> gọi VISION_MODEL.
 
     Raises:
         PdfIngestError: thiếu PyMuPDF hoặc PDF không render được.

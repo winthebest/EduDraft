@@ -519,7 +519,7 @@ textarea { resize: vertical; min-height: 3rem; }
 .auth-split { flex: 1; display: grid; grid-template-columns: 1fr 1fr; }
 
 /* Left hero panel — nội dung canh giữa theo chiều dọc, luôn ở giữa nửa trái khi zoom/co. */
-.auth-left { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: 44px 56px; color: #2a2622; }
+.auth-left { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 44px 56px; color: #2a2622; }
 /* Khối nền mờ (frosted glass) phía sau toàn bộ text -> tăng contrast, vẫn thấy ảnh nền đẹp. */
 .auth-left-card {
   position: relative; max-width: 540px; padding: 40px 44px; border-radius: 28px;
@@ -2643,8 +2643,18 @@ button.toast-err:hover > .icon { opacity: 0.9; transform: translateX(2px); }
 .gv-inline-field { margin: 4px 0 8px; }
 .gv-muted { color: var(--muted); }
 /* Chip cảnh báo lệch — gợi ý KHÔNG chặn (thay banner hổ phách to) */
-.stale-chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
-.stale-chip { display: inline-flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 999px; background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; font-size: 12.5px; font-weight: 700; }
+.stale-chips { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; }
+/* Nhắc "cần cập nhật" gọn (không chặn): icon mềm + tiêu đề + 1 dòng giải thích + nút. */
+.stale-chip {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 8px 12px; border-radius: 12px;
+  background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; font-size: 12.5px;
+}
+.stale-chip-ic { flex: none; width: 1.15rem; height: 1.15rem; color: #d97706; }
+.stale-chip-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.stale-chip-text b { font-weight: 700; font-size: 13px; }
+.stale-chip-text span { font-weight: 500; color: #a16207; line-height: 1.35; }
+.stale-chip-actions { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
 .stale-chip svg { width: 14px; height: 14px; }
 .stale-chip button { border: 0; background: transparent; color: #1d4ed8; font: inherit; font-weight: 800; cursor: pointer; padding: 2px 4px; border-radius: 6px; }
 .stale-chip button:hover:not(:disabled) { background: #fef3c7; }
