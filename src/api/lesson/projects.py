@@ -73,6 +73,56 @@ async def update_project(
     return to_out(db, project)
 
 
+@router.post(
+    "/{project_id}/duplicate", response_model=ProjectOut, status_code=status.HTTP_201_CREATED
+)
+async def duplicate_project(project_id: int, db: DbDep, user: UserDep) -> ProjectOut:
+    """Nhân bản giáo án thành bản CỦA MÌNH (title + " (Bản sao)", status=draft, stage giữ).
+
+    Cho phép nhân bản cả bài NGƯỜI KHÁC nếu có quyền đọc (share 1-1 hoặc bài trong tổ) —
+    đây là đường "muốn sửa bài trong tổ thì Nhân bản" (chia sẻ tổ là live-view chỉ đọc).
+    Copy draft (nội dung/checklist/nguồn); KHÔNG copy documents (kho RAG là của owner cũ).
+    """
+    import copy
+
+    source, _access = get_readable(db, project_id, user)
+    data = {
+        field: copy.deepcopy(getattr(source, field))
+        for field in (
+            "subject",
+            "grade_level",
+            "duration_minutes",
+            "unit_topic",
+            "textbook_series",
+            "lesson_name",
+            "num_periods",
+            "template_id",
+            "objectives",
+            "key_concepts",
+            "lesson_type",
+            "student_level",
+            "classroom_context",
+            "available_materials",
+            "safety_constraints",
+            "output_options",
+            "stage",
+        )
+    }
+    data["title"] = f"{source.title} (Bản sao)"[:500]
+    data["status"] = "draft"
+    clone = repositories.create_project(db, user.id, data)
+    src_draft = repositories.get_draft(db, project_id)
+    if src_draft is not None:
+        repositories.upsert_draft(
+            db,
+            clone.id,
+            copy.deepcopy(src_draft.content_json or {}),
+            copy.deepcopy(src_draft.checklist_json or []),
+            copy.deepcopy(src_draft.source_chunks_json or []),
+        )
+    return to_out(db, clone)
+
+
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_project(project_id: int, db: DbDep, user: UserDep) -> Response:
     """Xóa project (kèm draft + documents). Không thuộc quyền sở hữu -> 404."""

@@ -29,7 +29,7 @@ MAX_OCR_PAGES = 15
 OCR_RENDER_DPI = 180
 
 _OCR_SYSTEM = (
-    "Bạn là công cụ OCR cho sách giáo khoa Hóa học THPT tiếng Việt. "
+    "Bạn là công cụ OCR cho sách giáo khoa Hóa học THPT lớp 10 tiếng Việt. "
     "Trích NGUYÊN VĂN nội dung trong ảnh, giữ tiếng Việt có dấu. "
     "TUYỆT ĐỐI không sửa lỗi, không bổ sung, không diễn giải, không tóm tắt và "
     "không suy đoán chữ. Chữ mờ hoặc không đọc được thì ghi [không đọc được], "
@@ -94,7 +94,7 @@ def extract_pdf_text(data: bytes) -> PdfExtractResult:
 
 
 def ocr_pdf(data: bytes) -> PdfExtractResult:
-    """OCR PDF scan ảnh bằng vision LLM (FR-02). Render từng trang -> ảnh -> gọi gpt-4o.
+    """OCR PDF scan ảnh bằng vision LLM (FR-02). Render từng trang -> ảnh -> gọi VISION_MODEL.
 
     Raises:
         PdfIngestError: thiếu PyMuPDF hoặc PDF không render được.
@@ -254,9 +254,9 @@ def extract_pdf_smart(data: bytes) -> PdfExtractResult:
     s = get_settings()
     # Thứ tự thử theo engine cấu hình; engine còn lại làm fallback.
     if s.ocr_engine == "azure":
-        order = [("azure", s.azure_ocr_available), ("gemini", llm_available())]
+        order = [("azure", s.azure_ocr_available), ("qwen", llm_available())]
     else:
-        order = [("gemini", llm_available()), ("azure", s.azure_ocr_available)]
+        order = [("qwen", llm_available()), ("azure", s.azure_ocr_available)]
 
     for engine, available in order:
         if not available:

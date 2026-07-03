@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Icon from "./Icon.jsx";
+import RichTextCell from "./RichTextCell.jsx";
+import { isRichText, sanitizeRich } from "../richtext.js";
 
 // Live preview HTML thuần CLIENT — render từ state React, cập nhật tức thì khi GV gõ,
 // không gọi server, không nháy. Bám cấu trúc build_docx() (CV 5512) để giống file .docx
@@ -23,7 +25,18 @@ const VIEW_LABELS = {
   setup: "Chuẩn bị", quiz: "Câu hỏi trắc nghiệm", tieu_chi: "Tiêu chí", id: "Số",
   image_url: "Hình minh họa", image: "Hình minh họa",
   video_url: "Liên kết video", video_link: "Liên kết video", video: "Liên kết video",
+  huong_dan: "Hướng dẫn", huongdan: "Hướng dẫn", guide: "Hướng dẫn",
+  // Phân hóa (key tiếng Anh do LLM sinh ra)
+  for_struggling_students: "Học sinh cần hỗ trợ", struggling_students: "Học sinh cần hỗ trợ",
+  struggling: "Học sinh cần hỗ trợ", basic: "Học sinh cần hỗ trợ", ho_tro: "Học sinh cần hỗ trợ",
+  for_advanced_students: "Học sinh khá giỏi", advanced_students: "Học sinh khá giỏi",
+  advanced: "Học sinh khá giỏi", mo_rong: "Học sinh khá giỏi",
+  standard: "Học sinh đại trà", dat_yeu_cau: "Học sinh đại trà",
 };
+// Tên môn học hiển thị bằng tiếng Việt (dữ liệu cũ lưu "chemistry").
+const SUBJECT_VI = { chemistry: "Hóa học", chemical: "Hóa học" };
+const subjectVi = (s) => SUBJECT_VI[String(s || "").trim().toLowerCase()] || s || "Hóa học";
+
 const isVideoLinkKey = (k) => k === "video_url" || k === "video_link" || k === "video";
 const vLabel = (k) =>
   VIEW_LABELS[k] || String(k).replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
@@ -77,7 +90,26 @@ function itemLine(it) {
   return String(it);
 }
 
+// Khối rich text (RTE) đã sanitize — khớp render_rich() bên export_docx.
+// mode="inline": block đầu nối cùng dòng với nhãn (như _labeled đổ docx).
+function RichHtml({ value, mode }) {
+  return (
+    <div
+      className={`gv-rich${mode === "inline" ? " gv-rich-inline" : ""}`}
+      dangerouslySetInnerHTML={{ __html: sanitizeRich(value) }}
+    />
+  );
+}
+
 function Labeled({ label, value }) {
+  if (isRichText(value)) {
+    return (
+      <div className="gv-p">
+        <b>{label}: </b>
+        <RichHtml value={value} mode="inline" />
+      </div>
+    );
+  }
   return (
     <p className="gv-p">
       <b>{label}: </b>
@@ -99,6 +131,7 @@ function ViewValue({ value }) {
     );
   }
   if (value && typeof value === "object") return <View view={value} />;
+  if (isRichText(value)) return <RichHtml value={value} mode="inline" />;
   return <span className="gv-pre">{String(value)}</span>;
 }
 
@@ -267,16 +300,57 @@ function ToChucModal({ title, value, onChange, onClose }) {
   );
 }
 
+// Ô sửa TẠI CHỖ trên bản in (Word-like): editable -> RichTextCell (bấm vào là sửa, blur là
+// lưu); không editable -> render y hệt bản in cũ (giữ mirror build_docx cho preview thuần).
+function InlineText({ editable, value, onChange, placeholder, className = "gv-p" }) {
+  if (editable) {
+    return <RichTextCell value={value || ""} onChange={onChange} placeholder={placeholder} />;
+  }
+  if (!value) return null;
+  return isRichText(value) ? (
+    <RichHtml value={value} />
+  ) : (
+    <p className={className}>{value}</p>
+  );
+}
+
+// Nhãn a)/b)/c) + ô sửa tại chỗ. Không editable -> Labeled cũ (mirror).
+function LabeledInline({ editable, label, value, onChange, placeholder, note }) {
+  if (!editable) return value ? <Labeled label={label} value={value} /> : null;
+  return (
+    <div className="gv-inline-field">
+      <p className="gv-p" style={{ margin: 0 }}><b>{label}:</b></p>
+      <RichTextCell value={value || ""} onChange={onChange} placeholder={placeholder} />
+      {note ? <p className="gv-p gv-muted small">{note}</p> : null}
+    </div>
+  );
+}
+
+// Bút chì mở modal sửa nhanh field CÓ CẤU TRÚC (mục tiêu, quiz…) ngay tại màn Đồng bộ.
+function PencilBtn({ onClick }) {
+  return (
+    <button type="button" className="tc-edit-btn" onClick={onClick} title="Sửa mục này">
+      <Icon name="edit" /> Sửa
+    </button>
+  );
+}
+
 // ===== Bản in GIÁO ÁN đầy đủ (mirror build_docx) =====
 // onEditSection(step): hiện bút chì cạnh mục để quay về bước sửa (màn Đồng bộ read-only).
-// onToChucChange(idx, value): cho sửa inline ô "d) Tổ chức thực hiện" (sinh tại bước Đồng bộ).
+// editable + onField(key, value): SỬA TẠI CHỖ (Word-like) — Tổng quan, a/b/c/d, BTVN.
+// onEditStructured(key): mở modal sửa nhanh field có cấu trúc (mục tiêu/thiết bị/quiz/…).
+// onEditMaterial(m): mở modal sửa 1 học liệu ở phụ lục (giữ approved, rev++).
 export function GiaoAnDoc({
-  project, draft, checklist, materials, flashKey, show, onEditSection, onToChucChange,
+  project, draft, checklist, materials, flashKey, show, onEditSection,
+  editable = false, onField, onEditStructured, onEditMaterial,
 }) {
   const showSec = show || new Set(ALL_SECTIONS);
-  // Hoạt động đang mở modal sửa Tổ chức thực hiện (-1 = đóng). Chỉ dùng ở màn Đồng bộ.
-  const [editIdx, setEditIdx] = useState(-1);
   const d = draft || {};
+  // Sửa 1 ô của hoạt động idx rồi đẩy cả mảng procedure lên onField.
+  const setProcField = (idx, key, value) => {
+    const proc = (d.procedure || []).map((s, i) => (i === idx ? { ...s, [key]: value } : s));
+    onField?.("procedure", proc);
+  };
   const objs = objectivesDict(d.objectives);
   const gens = genMaterials(d, materials);
 
@@ -300,7 +374,7 @@ export function GiaoAnDoc({
 
       <h1 className="gv-title">{project?.title || ""}</h1>
       <p className="gv-p gv-center">
-        Môn học/Hoạt động giáo dục: {project?.subject || "Hóa học"}; Lớp: {project?.grade_level || ""}
+        Môn học/Hoạt động giáo dục: {subjectVi(project?.subject)}; Lớp: {project?.grade_level || ""}
         <br />
         Thời gian thực hiện: {periods(project)} tiết
       </p>
@@ -310,15 +384,28 @@ export function GiaoAnDoc({
         trước khi sử dụng.
       </p>
 
-      {showSec.has("overview") && d.lesson_overview ? (
+      {showSec.has("overview") && (d.lesson_overview || editable) ? (
         <Sec id="lesson_overview" flashKey={flashKey}>
-          <p className="gv-p gv-italic">{d.lesson_overview}</p>
+          <InlineText
+            editable={editable}
+            value={d.lesson_overview}
+            onChange={(v) => onField?.("lesson_overview", v)}
+            placeholder="Bấm để soạn tổng quan bài học…"
+            className="gv-p gv-italic"
+          />
         </Sec>
       ) : null}
 
       {showSec.has("objectives") ? (
       <Sec id="objectives" flashKey={flashKey}>
-        <h2 className="gv-h1">I. MỤC TIÊU <EditMark onEdit={onEditSection} step="skeleton" label="khung" /></h2>
+        <h2 className="gv-h1">
+          I. MỤC TIÊU{" "}
+          {editable && onEditStructured ? (
+            <PencilBtn onClick={() => onEditStructured("objectives")} />
+          ) : (
+            <EditMark onEdit={onEditSection} step="skeleton" label="khung" />
+          )}
+        </h2>
         {[
           ["kien_thuc", "1. Về kiến thức"],
           ["nang_luc", "2. Về năng lực"],
@@ -334,14 +421,24 @@ export function GiaoAnDoc({
 
       {showSec.has("materials") ? (
       <Sec id="materials" flashKey={flashKey}>
-        <h2 className="gv-h1">II. THIẾT BỊ DẠY HỌC VÀ HỌC LIỆU <EditMark onEdit={onEditSection} step="skeleton" label="khung" /></h2>
+        <h2 className="gv-h1">
+          II. THIẾT BỊ DẠY HỌC VÀ HỌC LIỆU{" "}
+          {editable && onEditStructured ? (
+            <PencilBtn onClick={() => onEditStructured("materials")} />
+          ) : (
+            <EditMark onEdit={onEditSection} step="skeleton" label="khung" />
+          )}
+        </h2>
         {d.materials?.length ? <Bullets items={d.materials} /> : null}
       </Sec>
       ) : null}
 
       {showSec.has("procedure") ? (
       <Sec id="procedure" flashKey={flashKey}>
-      <h2 className="gv-h1">III. TIẾN TRÌNH DẠY HỌC <EditMark onEdit={onEditSection} step="skeleton" label="khung" /></h2>
+      <h2 className="gv-h1">
+        III. TIẾN TRÌNH DẠY HỌC{" "}
+        {editable ? null : <EditMark onEdit={onEditSection} step="skeleton" label="khung" />}
+      </h2>
       {(d.procedure || []).map((step, idx) => {
         const phase = step.phase || `Hoạt động ${idx + 1}`;
         const mins = step.duration_minutes;
@@ -353,24 +450,37 @@ export function GiaoAnDoc({
         return (
           <div key={step.phase_id || idx} className="gv-step">
             <h4 className="gv-h3">{mins !== "" && mins != null ? `${phase} (${mins} phút)` : phase}</h4>
-            {step.muc_tieu ? <Labeled label="a) Mục tiêu" value={step.muc_tieu} /> : null}
-            {step.noi_dung ? <Labeled label="b) Nội dung" value={step.noi_dung} /> : null}
-            {step.san_pham || refs.length ? <Labeled label="c) Sản phẩm" value={sp} /> : null}
-            {step.to_chuc_thuc_hien || step.san_pham ? (
+            <LabeledInline
+              editable={editable}
+              label="a) Mục tiêu"
+              value={step.muc_tieu}
+              onChange={(v) => setProcField(idx, "muc_tieu", v)}
+              placeholder="Bấm để soạn mục tiêu hoạt động…"
+            />
+            <LabeledInline
+              editable={editable}
+              label="b) Nội dung"
+              value={step.noi_dung}
+              onChange={(v) => setProcField(idx, "noi_dung", v)}
+              placeholder="Bấm để soạn nội dung hoạt động…"
+            />
+            {/* editable: sửa c) trên GIÁ TRỊ GỐC (không kèm dẫn chiếu phụ lục — dẫn chiếu
+                hiển thị ở dòng ghi chú, khi in vẫn tự ghép như cũ). */}
+            {editable ? (
+              <LabeledInline
+                editable
+                label="c) Sản phẩm"
+                value={step.san_pham}
+                onChange={(v) => setProcField(idx, "san_pham", v)}
+                placeholder="Bấm để soạn sản phẩm dự kiến…"
+                note={refs.length ? `Khi in sẽ kèm: (đáp án/sản phẩm mẫu: ${refs.join(", ")})` : ""}
+              />
+            ) : step.san_pham || refs.length ? (
+              <Labeled label="c) Sản phẩm" value={sp} />
+            ) : null}
+            {step.to_chuc_thuc_hien || step.san_pham || editable ? (
               <>
-                <div className="gv-tochuc-head">
-                  <p className="gv-p" style={{ margin: 0 }}><b>d) Tổ chức thực hiện:</b></p>
-                  {onToChucChange ? (
-                    <button type="button" className="tc-edit-btn" onClick={() => setEditIdx(idx)}>
-                      <Icon name="edit" /> Sửa
-                    </button>
-                  ) : null}
-                </div>
-                {onToChucChange ? (
-                  <p className="tc-hint">
-                    <Icon name="info" /> Bạn có thể chỉnh phần này — bấm <b>Sửa</b> để mở khung lớn, dễ nhìn hơn.
-                  </p>
-                ) : null}
+                <p className="gv-p" style={{ margin: 0 }}><b>d) Tổ chức thực hiện:</b></p>
                 <table className="gv-table">
                   <thead>
                     <tr>
@@ -380,8 +490,25 @@ export function GiaoAnDoc({
                   </thead>
                   <tbody>
                     <tr>
-                      <td className="gv-pre">{step.to_chuc_thuc_hien || ""}</td>
-                      <td className="gv-pre">{step.san_pham || ""}</td>
+                      {/* editable: d) sửa RTE TỰ DO tại chỗ (quyết định 02/07 — bỏ modal 4 bước) */}
+                      <td className={!editable && !isRichText(step.to_chuc_thuc_hien) ? "gv-pre" : undefined}>
+                        {editable ? (
+                          <RichTextCell
+                            value={step.to_chuc_thuc_hien || ""}
+                            onChange={(v) => setProcField(idx, "to_chuc_thuc_hien", v)}
+                            placeholder="Bấm để soạn tổ chức thực hiện (4 bước CV 5512)…"
+                          />
+                        ) : isRichText(step.to_chuc_thuc_hien) ? (
+                          <RichHtml value={step.to_chuc_thuc_hien} />
+                        ) : (
+                          step.to_chuc_thuc_hien || ""
+                        )}
+                      </td>
+                      <td className={isRichText(step.san_pham) ? undefined : "gv-pre"}>
+                        {isRichText(step.san_pham)
+                          ? <RichHtml value={step.san_pham} />
+                          : step.san_pham || ""}
+                      </td>
                     </tr>
                   </tbody>
                 </table>
@@ -415,7 +542,10 @@ export function GiaoAnDoc({
         if (!(diff.basic || diff.standard || diff.advanced)) return null;
         return (
           <Sec id="differentiation" flashKey={flashKey}>
-            <h2 className="gv-h1">IV. ĐỊNH HƯỚNG PHÂN HÓA</h2>
+            <h2 className="gv-h1">
+              IV. ĐỊNH HƯỚNG PHÂN HÓA{" "}
+              {editable && onEditStructured ? <PencilBtn onClick={() => onEditStructured("differentiation")} /> : null}
+            </h2>
             {diff.basic ? <Labeled label="Cơ bản" value={diff.basic} /> : null}
             {diff.standard ? <Labeled label="Trung bình" value={diff.standard} /> : null}
             {diff.advanced ? <Labeled label="Nâng cao" value={diff.advanced} /> : null}
@@ -428,7 +558,10 @@ export function GiaoAnDoc({
           <h2 className="gv-h1">PHỤ LỤC — HỌC LIỆU & ĐÁNH GIÁ</h2>
           {d.quiz?.length ? (
             <Sec id="quiz" flashKey={flashKey}>
-              <h3 className="gv-h2">Câu hỏi kiểm tra nhanh</h3>
+              <h3 className="gv-h2">
+                Câu hỏi kiểm tra nhanh{" "}
+                {editable && onEditStructured ? <PencilBtn onClick={() => onEditStructured("quiz")} /> : null}
+              </h3>
               {d.quiz.map((q, i) => (
                 <div key={i}>
                   <p className="gv-p"><b>Câu {q.id ?? ""}: </b>{q.question || ""}</p>
@@ -449,14 +582,23 @@ export function GiaoAnDoc({
           ) : null}
           {d.slide_outline?.length ? (
             <Sec id="slide_outline" flashKey={flashKey}>
-              <h3 className="gv-h2">Gợi ý slide</h3>
+              <h3 className="gv-h2">
+                Gợi ý slide{" "}
+                {editable && onEditStructured ? <PencilBtn onClick={() => onEditStructured("slide_outline")} /> : null}
+              </h3>
               <Bullets items={d.slide_outline} />
             </Sec>
           ) : null}
-          {d.homework ? (
+          {d.homework || editable ? (
             <Sec id="homework" flashKey={flashKey}>
               <h3 className="gv-h2">Bài tập về nhà</h3>
-              <p className="gv-p gv-pre">{d.homework}</p>
+              <InlineText
+                editable={editable}
+                value={d.homework}
+                onChange={(v) => onField?.("homework", v)}
+                placeholder="Bấm để soạn bài tập về nhà…"
+                className="gv-p gv-pre"
+              />
             </Sec>
           ) : null}
         </>
@@ -464,11 +606,15 @@ export function GiaoAnDoc({
 
       {showSec.has("appendix") && appendix.length ? (
         <>
-          <h2 className="gv-h1">PHỤ LỤC — HỌC LIỆU <EditMark onEdit={onEditSection} step="generated" label="học liệu" /></h2>
+          <h2 className="gv-h1">
+            PHỤ LỤC — HỌC LIỆU{" "}
+            {editable ? null : <EditMark onEdit={onEditSection} step="generated" label="học liệu" />}
+          </h2>
           {appendix.map((m, i) => (
             <div key={m.id || i} className="gv-step">
               <h3 className="gv-h2">
-                Phụ lục {m.appendix_no || i + 1} — {m.title || ""}
+                Phụ lục {m.appendix_no || i + 1} — {m.title || ""}{" "}
+                {editable && onEditMaterial ? <PencilBtn onClick={() => onEditMaterial(m)} /> : null}
               </h3>
               {!isEmpty(m.student_view) ? (
                 <>
@@ -487,14 +633,6 @@ export function GiaoAnDoc({
         </>
       ) : null}
 
-      {editIdx >= 0 && (d.procedure || [])[editIdx] ? (
-        <ToChucModal
-          title={d.procedure[editIdx].phase || `Hoạt động ${editIdx + 1}`}
-          value={d.procedure[editIdx].to_chuc_thuc_hien || ""}
-          onChange={(v) => onToChucChange(editIdx, v)}
-          onClose={() => setEditIdx(-1)}
-        />
-      ) : null}
     </div>
   );
 }
@@ -527,7 +665,7 @@ function MaterialsDoc({ project, draft, materials, viewKey, title }) {
   return (
     <div className="gv-doc">
       <h1 className="gv-title">{title} — {project?.title || ""}</h1>
-      {blocks.length ? blocks : <p className="gv-p gv-muted">(Chưa có học liệu nào được sinh.)</p>}
+      {blocks.length ? blocks : <p className="gv-p gv-muted">(Chưa có học liệu nào được tạo.)</p>}
     </div>
   );
 }

@@ -17,6 +17,12 @@ const ShareIcon = (
     <path d="m8.6 13.5 6.8 4M15.4 6.5 8.6 10.5" />
   </svg>
 );
+const SlideIcon = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="2" y="3" width="20" height="14" rx="2" />
+    <path d="M12 17v4M8 21h8" />
+  </svg>
+);
 
 // Khối XUẤT & CHIA SẺ (accordion). Lưới 2 cột: Xuất PDF / Xuất Word / Chia sẻ.
 // Hai hành động phụ (trọn bộ ZIP, đánh dấu đã duyệt) + nút xem trước nằm ở hàng link dưới.
@@ -28,6 +34,8 @@ export default function ExportPanel({
   onShare,
   onBundle,
   bundling,
+  onSlides,
+  slidesBusy,
   onTogglePreview,
   previewOpen,
   defaultOpen = true,
@@ -49,7 +57,7 @@ export default function ExportPanel({
         <div className="panel-body">
           {!canExport && (
             <p className="muted small xp-hint">
-              <Icon name="info" /> Bấm <b>Hoàn tất</b> để mở khoá xuất file (PDF, Word, ZIP).
+              <Icon name="info" /> Đồng bộ học liệu vào giáo án để mở xuất file (PDF, Word, ZIP).
             </p>
           )}
           <div className="xp-grid">
@@ -59,7 +67,7 @@ export default function ExportPanel({
               icon={DocIcon}
               onClick={onExportPdf}
               disabled={!canExport}
-              tooltip={canExport ? "Lưu giáo án thành PDF (qua hộp thoại in của trình duyệt)" : "Cần Hoàn tất trước khi xuất"}
+              tooltip={canExport ? "Lưu giáo án thành PDF (qua hộp thoại in của trình duyệt)" : "Cần đồng bộ giáo án trước khi xuất"}
             />
             <ExportButton
               tone="word"
@@ -68,8 +76,19 @@ export default function ExportPanel({
               loading={exporting}
               onClick={onExportWord}
               disabled={!canExport}
-              tooltip={canExport ? "Tải file .docx" : "Cần Hoàn tất trước khi xuất"}
+              tooltip={canExport ? "Tải file .docx" : "Cần đồng bộ giáo án trước khi xuất"}
             />
+            {onSlides && (
+              <ExportButton
+                tone="slide"
+                label="Tạo slide bằng AI"
+                icon={SlideIcon}
+                loading={slidesBusy}
+                onClick={onSlides}
+                disabled={!canExport}
+                tooltip={canExport ? "Tạo input dán-được cho AI tạo slide (Gamma, MagicSlides…)" : "Cần đồng bộ giáo án trước khi tạo slide"}
+              />
+            )}
             <ExportButton
               tone="share"
               label="Chia sẻ"
@@ -89,7 +108,7 @@ export default function ExportPanel({
               className="xp-link"
               onClick={onBundle}
               disabled={!canExport || bundling}
-              title={canExport ? "Tải giáo án + phiếu HS + đáp án GV (ZIP)" : "Cần Hoàn tất trước khi xuất"}
+              title={canExport ? "Tải giáo án + phiếu HS + đáp án GV (ZIP)" : "Cần đồng bộ giáo án trước khi xuất"}
             >
               {bundling ? <Icon name="clock" className="spin" /> : <Icon name="download" />} Xuất trọn bộ (ZIP)
             </button>

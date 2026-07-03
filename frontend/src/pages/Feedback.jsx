@@ -10,7 +10,7 @@ const TYPES = [
   { key: "idea", label: "Ý tưởng", hint: "Ý tưởng nào sẽ giúp EduDraft tốt hơn? Nó phù hợp ở đâu trong quy trình của bạn?" },
   { key: "issue", label: "Lỗi", hint: "Mô tả lỗi bạn gặp: bạn đang làm gì, điều gì đã xảy ra?" },
   { key: "confusing", label: "Trải nghiệm khó hiểu", hint: "Chỗ nào gây bối rối hoặc khó dùng?" },
-  { key: "output", label: "Chất lượng nội dung", hint: "Nội dung AI sinh ra chưa ổn ở điểm nào?" },
+  { key: "output", label: "Chất lượng nội dung", hint: "Nội dung AI tạo ra chưa ổn ở điểm nào?" },
   { key: "other", label: "Khác", hint: "Bạn muốn chia sẻ điều gì với chúng tôi?" },
 ];
 

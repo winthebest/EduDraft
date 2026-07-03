@@ -53,7 +53,7 @@ class LessonProject(Base):
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     title: Mapped[str] = mapped_column(String(500))
     subject: Mapped[str] = mapped_column(String(100), default="chemistry")
-    grade_level: Mapped[int] = mapped_column(Integer, default=8)
+    grade_level: Mapped[int] = mapped_column(Integer, default=10)
     duration_minutes: Mapped[int] = mapped_column(Integer, default=45)
     unit_topic: Mapped[str] = mapped_column(String(500), default="")
     textbook_series: Mapped[str] = mapped_column(String(20), default="KNTT")
@@ -210,6 +210,69 @@ class SupportMessage(Base):
     reply: Mapped[str] = mapped_column(Text, default="")
     replied_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     reply_seen: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Group(Base):
+    """Tổ chuyên môn — nhóm GV cùng trường/bộ môn chia sẻ giáo án nội bộ, vào bằng mã mời."""
+
+    __tablename__ = "groups"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(255))
+    description: Mapped[str] = mapped_column(Text, default="")
+    subject: Mapped[str] = mapped_column(String(100), default="chemistry")
+    invite_code: Mapped[str] = mapped_column(String(12), unique=True, index=True)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+
+class GroupMember(Base):
+    """Thành viên tổ. role: to_truong | gv_lau_nam | gv_moi — quyền quản trị chỉ tổ trưởng."""
+
+    __tablename__ = "group_members"
+    __table_args__ = (
+        UniqueConstraint("group_id", "user_id", name="uq_group_member"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    group_id: Mapped[int] = mapped_column(ForeignKey("groups.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    role: Mapped[str] = mapped_column(String(20), default="gv_moi")
+    joined_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+
+class GroupLesson(Base):
+    """Giáo án chia sẻ vào tổ (live-view, không snapshot). status: shared | approved."""
+
+    __tablename__ = "group_lessons"
+    __table_args__ = (
+        UniqueConstraint("group_id", "project_id", name="uq_group_lesson"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    group_id: Mapped[int] = mapped_column(ForeignKey("groups.id"), index=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("lesson_projects.id"), index=True)
+    shared_by: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    note: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="shared")
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+
+class GroupMessage(Base):
+    """Tin nhắn trong tổ. project_id NULL = kênh thảo luận chung; có giá trị = bình luận
+    dưới giáo án đó. Đọc kiểu polling (after_id), không realtime."""
+
+    __tablename__ = "group_messages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    group_id: Mapped[int] = mapped_column(ForeignKey("groups.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    project_id: Mapped[int | None] = mapped_column(
+        ForeignKey("lesson_projects.id"), nullable=True, index=True
+    )
+    content: Mapped[str] = mapped_column(Text, default="")  # max 2000 validate ở schema
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now, index=True)
 
 
 class Draft(Base):

@@ -51,6 +51,9 @@ export const api = {
   logout: () => request("/api/v1/auth/logout", { method: "POST", auth: false }),
   googleLogin: (credential) =>
     request("/api/v1/auth/google", { method: "POST", body: { credential }, auth: false }),
+  // Nút "dùng thử nhanh": backend tạo acc demo mới (user | admin phụ chỉ xem) + set cookie.
+  demoLogin: (kind) =>
+    request("/api/v1/auth/demo", { method: "POST", body: { kind }, auth: false }),
   changePassword: (currentPassword, newPassword) =>
     request("/api/v1/auth/change-password", {
       method: "POST",
@@ -121,6 +124,44 @@ export const api = {
   updateProject: (id, data) => request(`/api/v1/projects/${id}`, { method: "PUT", body: data }),
   deleteProject: (id) => request(`/api/v1/projects/${id}`, { method: "DELETE" }),
 
+  // Tổ chuyên môn: nhóm GV chia sẻ giáo án nội bộ (vào bằng mã mời).
+  listGroups: () => request("/api/v1/groups"),
+  createGroup: (data) => request("/api/v1/groups", { method: "POST", body: data }),
+  joinGroup: (inviteCode) =>
+    request("/api/v1/groups/join", { method: "POST", body: { invite_code: inviteCode } }),
+  groupDetail: (id) => request(`/api/v1/groups/${id}`),
+  regenerateGroupCode: (id) =>
+    request(`/api/v1/groups/${id}/regenerate-code`, { method: "POST" }),
+  updateGroupMemberRole: (id, uid, role) =>
+    request(`/api/v1/groups/${id}/members/${uid}`, { method: "PATCH", body: { role } }),
+  removeGroupMember: (id, uid) =>
+    request(`/api/v1/groups/${id}/members/${uid}`, { method: "DELETE" }),
+  shareLessonToGroup: (id, projectId, note = "") =>
+    request(`/api/v1/groups/${id}/lessons`, {
+      method: "POST",
+      body: { project_id: projectId, note },
+    }),
+  unshareLessonFromGroup: (id, projectId) =>
+    request(`/api/v1/groups/${id}/lessons/${projectId}`, { method: "DELETE" }),
+  approveGroupLesson: (id, projectId) =>
+    request(`/api/v1/groups/${id}/lessons/${projectId}/approve`, { method: "POST" }),
+  pinGroupLesson: (id, projectId) =>
+    request(`/api/v1/groups/${id}/lessons/${projectId}/pin`, { method: "POST" }),
+  groupMessages: (id, { afterId = 0, projectId = null } = {}) => {
+    const qs = new URLSearchParams();
+    if (afterId) qs.set("after_id", afterId);
+    if (projectId != null) qs.set("project_id", projectId);
+    const s = qs.toString();
+    return request(`/api/v1/groups/${id}/messages${s ? `?${s}` : ""}`);
+  },
+  postGroupMessage: (id, content, projectId = null) =>
+    request(`/api/v1/groups/${id}/messages`, {
+      method: "POST",
+      body: { content, project_id: projectId },
+    }),
+  // Nhân bản giáo án (bài mình / bài được chia sẻ / bài trong tổ) thành bản của mình.
+  duplicateProject: (id) => request(`/api/v1/projects/${id}/duplicate`, { method: "POST" }),
+
   // Chia sẻ giáo án
   sharedWithMe: () => request("/api/v1/projects/shared-with-me"),
   listShares: (id) => request(`/api/v1/projects/${id}/shares`),
@@ -154,13 +195,15 @@ export const api = {
     return res.json();
   },
 
-  generate: (id, signal) => request(`/api/v1/projects/${id}/generate`, { method: "POST", signal }),
   // Flow Bước 2: sinh CHỈ khung giáo án (mục tiêu + thiết bị dự kiến + tiến trình).
   generateSkeleton: (id, signal) =>
     request(`/api/v1/projects/${id}/generate-skeleton`, { method: "POST", signal }),
   // Flow Bước 3: AI đề xuất loại học liệu theo từng hoạt động (chưa sinh nội dung).
   proposeMaterials: (id, signal) =>
     request(`/api/v1/projects/${id}/propose-materials`, { method: "POST", signal }),
+  // Gác cổng khung (LLM): kiểm nội dung lạc đề/vô nghĩa/thô tục trước khi duyệt. Trả {ok, issues}.
+  reviewSkeleton: (id, signal) =>
+    request(`/api/v1/projects/${id}/review-skeleton`, { method: "POST", signal }),
   // Flow Bước 4: lưu lựa chọn học liệu của GV (kèm stage tùy chọn để tiến bước).
   updateSelections: (id, payload) =>
     request(`/api/v1/projects/${id}/selections`, { method: "PUT", body: payload }),
@@ -183,6 +226,12 @@ export const api = {
   syncGiaoAn: (id, signal) => request(`/api/v1/projects/${id}/sync`, { method: "POST", signal }),
   // Bước Kiểm tra: chấm chất lượng (rule checks chặn + LLM judge tư vấn).
   evaluate: (id) => request(`/api/v1/projects/${id}/evaluate`, { method: "POST" }),
+  // "Cần rà soát": GV đánh dấu 1 flag = đã kiểm / bỏ qua / hoàn tác (giữ trạng thái + gom nhãn).
+  flagFeedback: (id, flagId, status) =>
+    request(`/api/v1/projects/${id}/flag-feedback`, {
+      method: "POST",
+      body: { flag_id: flagId, status },
+    }),
   // FR-10: sinh lại đúng 1 cột của draft, giữ nguyên các cột khác.
   regenerateField: (id, payload) =>
     request(`/api/v1/projects/${id}/regenerate-field`, { method: "POST", body: payload }),
@@ -197,6 +246,11 @@ export const api = {
     request(`/api/v1/projects/${id}/draft`, { method: "PUT", body: payload }),
   recomputeChecklist: (id) =>
     request(`/api/v1/projects/${id}/checklist`, { method: "POST" }),
+
+  // Tool Tạo slide bằng AI: sinh slide plan + input dán-được (Markdown/prompt) cho AI tạo slide.
+  // force=false -> tái dùng plan đã lưu (mở lại tức thì); force=true -> "Tạo lại" bằng LLM.
+  generateSlidePlan: (id, force = false) =>
+    request(`/api/v1/projects/${id}/slide-plan${force ? "?force=true" : ""}`, { method: "POST" }),
 
   // Export cần cookie auth nên tải dạng blob rồi trigger download.
   exportDocx: (id) => downloadFile(`/api/v1/projects/${id}/export.docx`, `giao_an_${id}.docx`),

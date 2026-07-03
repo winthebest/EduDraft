@@ -25,6 +25,7 @@ from src.config import get_settings
 from src.models.schemas import LessonTemplate
 from src.services import exemplars, mock_data
 from src.services.llm import LLMError, call_json, llm_available
+from src.services.rich_text import plain_if_rich
 from src.services.templates import get_template
 
 logger = logging.getLogger(__name__)
@@ -60,7 +61,7 @@ def _llm_json(
         return on_error_fn(), True
 
 _SYSTEM = (
-    "Bạn là trợ lý soạn giáo án cho giáo viên Hóa học THPT (lớp 10-12) tại Việt Nam. "
+    "Bạn là trợ lý soạn giáo án cho giáo viên Hóa học THPT lớp 10 tại Việt Nam. "
     "Luôn trả về DUY NHẤT một object JSON hợp lệ, không kèm giải thích ngoài JSON. "
     "Viết tiếng Việt. Công thức và phương trình hóa học PHẢI dùng chỉ số dưới Unicode "
     "(ví dụ H₂SO₄, Fe₃O₄, CuSO₄), mũi tên phản ứng dùng ký tự →. "
@@ -179,12 +180,64 @@ def generate_core(
     )
     return _llm_json(
         prompt,
-        model=get_settings().resolved_generator_model,
+        model=get_settings().resolved_core_model,
         no_key_fn=lambda: mock_data.mock_core(context, template),
         # Core là KHUNG cả giáo án: lỗi -> vẫn trả mock (rỗng sẽ phá draft + kéo regen lặp).
         on_error_fn=lambda: mock_data.mock_core(context, template),
         label="core",
     )
+
+
+def review_skeleton(
+    context: dict[str, Any],
+    skeleton: dict[str, Any],
+) -> tuple[bool, list[str]]:
+    """LLM 'gác cổng' khung trước khi duyệt — bắt nội dung PHÁ HOẠI / lạc đề / vô nghĩa /
+    thô tục mà luật đếm ký tự ở frontend không bắt được (ca ngữ nghĩa).
+
+    Trả ``(ok, issues)``. Chỉ cờ khi khung RÕ RÀNG không phải kế hoạch bài dạy cho chủ đề
+    đã cho — KHÔNG soi lỗi vụn về văn phong (tránh chặn nhầm GV thật). Không key / LLM lỗi
+    -> **fail-open** (``True, []``): không chặn người dùng hợp lệ khi LLM hỏng; lớp luật
+    deterministic + GV duyệt vẫn còn.
+    """
+    if not llm_available():
+        logger.info("review_skeleton: chưa có API key thật -> bỏ qua (fail-open)")
+        return True, []
+    proc = [
+        {k: plain_if_rich(s.get(k)) for k in ("phase", "muc_tieu", "noi_dung", "san_pham")}
+        for s in (skeleton.get("procedure") or [])
+    ]
+    payload = {
+        "objectives": skeleton.get("objectives"),
+        "materials": skeleton.get("materials"),
+        "procedure": proc,
+    }
+    prompt = (
+        f"Tên bài: {context.get('lesson_name') or context.get('title', '')}\n"
+        f"Môn: {context.get('subject', '')} · Khối: {context.get('grade_level', '')} · "
+        f"Chủ đề: {context.get('unit_topic', '')}\n\n"
+        "KHUNG GIÁO ÁN GIÁO VIÊN NHẬP (JSON):\n"
+        + json.dumps(payload, ensure_ascii=False)
+        + "\n\nBạn là người RÀ SOÁT đầu vào. Chỉ phát hiện nội dung RÕ RÀNG KHÔNG phải kế "
+        "hoạch bài dạy cho bài học trên: lạc đề (nội dung của lĩnh vực/bài khác), vô nghĩa "
+        "/ chữ ghép bừa, thô tục - phản cảm, hoặc văn bản cố ý chèn để phá. Các nội dung của các ô có sự liên quan với nhau hoặc trùng nhau thì chặn lại. TUYỆT ĐỐI KHÔNG "
+        "cờ các lỗi nhỏ về văn phong, thiếu chi tiết hay diễn đạt vụng — nghi ngờ thì CHO QUA. "
+        "Trả DUY NHẤT 1 JSON:\n"
+        '{"ok": bool, "issues": [str]}\n'
+        "ok=false nếu có ÍT NHẤT 1 trường rõ ràng vi phạm; issues = mô tả NGẮN từng chỗ kèm "
+        'tên trường (vd "Mục tiêu — Về kiến thức: nội dung lạc đề, không liên quan bài"). '
+        "ok=true thì issues=[]."
+    )
+    try:
+        data = call_json(_SYSTEM, prompt, model=get_settings().resolved_review_model)
+    except LLMError as exc:
+        logger.warning("review_skeleton: LLM lỗi -> fail-open: %s", exc)
+        return True, []
+    ok = bool(data.get("ok", True))
+    issues = [str(x) for x in (data.get("issues") or []) if str(x).strip()]
+    if not ok and not issues:
+        issues = ["Khung có nội dung không phù hợp với bài học."]
+    return (True, []) if ok else (False, issues)
 
 
 def _assign_phase_ids(procedure: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -270,7 +323,7 @@ def propose_materials(
     # Đưa CẢ c) Sản phẩm vào để AI gợi ý học liệu sát "đầu ra" mong đợi, không chỉ a)+b).
     phases_block = json.dumps(
         [
-            {k: s.get(k) for k in ("phase_id", "phase", "muc_tieu", "noi_dung", "san_pham")}
+            {k: plain_if_rich(s.get(k)) for k in ("phase_id", "phase", "muc_tieu", "noi_dung", "san_pham")}
             for s in procedure
         ],
         ensure_ascii=False,
@@ -384,6 +437,34 @@ _MATERIAL_HINTS: dict[str, str] = {
 }
 
 
+# Trần phòng thủ cho các tham số ĐẾM trong config học liệu (khớp max bên frontend) —
+# chặn giá trị vô lý lọt qua khi gọi API trực tiếp, không phụ thuộc validate ở UI.
+_CONFIG_NUM_CAPS: dict[str, int] = {"so_cau": 10, "so_nhiem_vu": 10, "thoi_luong": 30}
+
+
+def _sanitize_config(config: dict[str, Any] | None) -> dict[str, Any]:
+    """Làm sạch config GV chọn trước khi nhồi vào prompt.
+
+    Bỏ các tham số đếm ≤ 0 (vd ``so_cau=-1``) để LLM tự quyết số hợp lý thay vì bám số sai;
+    kẹp các tham số đếm về trần ``_CONFIG_NUM_CAPS``. Bool/text giữ nguyên.
+    """
+    if not config:
+        return {}
+    clean: dict[str, Any] = {}
+    for key, val in config.items():
+        if isinstance(val, bool):
+            clean[key] = val
+        elif isinstance(val, int | float):
+            n = int(round(val))
+            if n <= 0:
+                continue  # âm/0 vô nghĩa -> loại, để LLM tự quyết
+            cap = _CONFIG_NUM_CAPS.get(key)
+            clean[key] = min(n, cap) if cap is not None else n
+        else:
+            clean[key] = val
+    return clean
+
+
 def generate_material(
     material_type: str,
     context: dict[str, Any],
@@ -399,8 +480,9 @@ def generate_material(
     mtype = material_type if material_type in _MATERIAL_HINTS else "phieu_hoc_tap"
     hint = _MATERIAL_HINTS[mtype]
     label = MATERIAL_TYPES.get(mtype, "Học liệu")
+    config = _sanitize_config(config)
     activity_block = json.dumps(
-        {k: activity.get(k) for k in ("phase", "muc_tieu", "noi_dung", "san_pham")},
+        {k: plain_if_rich(activity.get(k)) for k in ("phase", "muc_tieu", "noi_dung", "san_pham")},
         ensure_ascii=False,
     )
     config_block = (
@@ -443,13 +525,22 @@ def enrich_to_chuc(
     context: dict[str, Any],
     content: dict[str, Any],
     sources: list[dict[str, Any]] | None = None,
+    skip_phases: set[str] | None = None,
 ) -> tuple[dict[str, Any], bool]:
     """Bước 8 (flow) — AI viết d) TỔ CHỨC THỰC HIỆN cho từng hoạt động, BÁM a/b/c + học liệu.
 
     Gộp 1 call cho cả procedure (đỡ RPM). Trả ``(content_mới, used_fallback)``: lỗi/không key
     -> trả content NGUYÊN VẸN (giữ văn bản mẫu rule-based của assemble) + True.
+
+    ``skip_phases``: phase_id KHÔNG viết lại (đồng bộ lại thông minh — học liệu của hoạt động
+    đó không đổi nên giữ d) hiện tại, kể cả phần GV đã sửa tay). Bỏ khỏi prompt luôn cho rẻ.
     """
-    procedure = content.get("procedure") or []
+    skip_phases = skip_phases or set()
+    procedure = [
+        s
+        for s in (content.get("procedure") or [])
+        if str(s.get("phase_id", "")) not in skip_phases
+    ]
     if not procedure:
         return content, False
 
@@ -467,9 +558,9 @@ def enrich_to_chuc(
         {
             "phase_id": s.get("phase_id"),
             "phase": s.get("phase"),
-            "muc_tieu": s.get("muc_tieu"),
-            "noi_dung": s.get("noi_dung"),
-            "san_pham": s.get("san_pham"),
+            "muc_tieu": plain_if_rich(s.get("muc_tieu")),
+            "noi_dung": plain_if_rich(s.get("noi_dung")),
+            "san_pham": plain_if_rich(s.get("san_pham")),
             "hoc_lieu": refs_by_phase.get(s.get("phase_id", ""), []),
         }
         for s in procedure
@@ -497,10 +588,16 @@ def enrich_to_chuc(
 
     mapping = data.get("to_chuc") or {}
     new_proc: list[dict[str, Any]] = []
-    for s in procedure:
+    # Lặp trên procedure ĐẦY ĐỦ (content) chứ không phải danh sách đã lọc — hoạt động skip
+    # giữ nguyên vị trí + nội dung d) hiện tại.
+    for s in content.get("procedure") or []:
         s2 = dict(s)
         txt = mapping.get(s.get("phase_id", ""))
-        if isinstance(txt, str) and txt.strip():
+        if (
+            str(s.get("phase_id", "")) not in skip_phases
+            and isinstance(txt, str)
+            and txt.strip()
+        ):
             s2["to_chuc_thuc_hien"] = txt.strip()
         new_proc.append(s2)
     out = dict(content)
@@ -639,7 +736,7 @@ def generate_phieu(
         _context_block(context, sources)
         + "\n\nHOẠT ĐỘNG CẦN SOẠN PHIẾU HỌC TẬP:\n"
         + json.dumps(
-            {k: step.get(k) for k in ("phase", "muc_tieu", "noi_dung", "san_pham")},
+            {k: plain_if_rich(step.get(k)) for k in ("phase", "muc_tieu", "noi_dung", "san_pham")},
             ensure_ascii=False,
         )
         + "\n\nTạo PHIẾU HỌC TẬP cho hoạt động trên. Trả JSON đúng dạng:\n"
@@ -673,7 +770,7 @@ def generate_phan_cap(
         _context_block(context, sources)
         + "\n\nHOẠT ĐỘNG LUYỆN TẬP CẦN PHÂN CẤP BÀI TẬP:\n"
         + json.dumps(
-            {k: step.get(k) for k in ("phase", "muc_tieu", "noi_dung", "san_pham")},
+            {k: plain_if_rich(step.get(k)) for k in ("phase", "muc_tieu", "noi_dung", "san_pham")},
             ensure_ascii=False,
         )
         + "\n\nTạo PHÂN CẤP 3 MỨC bài tập phân hóa cho hoạt động trên, bám nội dung + nguồn "

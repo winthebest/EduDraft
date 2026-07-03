@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from src.services.rich_text import plain
+
 # Map key tiêu chí -> nhóm module có thể regenerate (mục 10 / ADR-002)
 ITEM_GROUP: dict[str, str] = {
     "objectives": "core",
@@ -155,8 +157,10 @@ def run_checklist(draft: dict[str, Any], context: dict[str, Any]) -> list[dict[s
     )
 
     # 6. Mỗi hoạt động có nội dung + cách tổ chức (CV 5512: b) Nội dung, d) Tổ chức)
+    # plain(): ô rich text rỗng ("<p></p>") phải tính là thiếu.
     both = bool(procedure) and all(
-        s.get("noi_dung") and s.get("to_chuc_thuc_hien") for s in procedure
+        plain(s.get("noi_dung")).strip() and plain(s.get("to_chuc_thuc_hien")).strip()
+        for s in procedure
     )
     items.append(
         _item(
@@ -173,11 +177,11 @@ def run_checklist(draft: dict[str, Any], context: dict[str, Any]) -> list[dict[s
     if needs_exp:
         proc_blob = " ".join(
             (
-                s.get("phase", "")
-                + s.get("muc_tieu", "")
-                + s.get("noi_dung", "")
-                + s.get("san_pham", "")
-                + s.get("to_chuc_thuc_hien", "")
+                plain(s.get("phase", ""))
+                + plain(s.get("muc_tieu", ""))
+                + plain(s.get("noi_dung", ""))
+                + plain(s.get("san_pham", ""))
+                + plain(s.get("to_chuc_thuc_hien", ""))
             ).lower()
             for s in procedure
         )
@@ -254,7 +258,7 @@ def run_checklist(draft: dict[str, Any], context: dict[str, Any]) -> list[dict[s
     )
 
     # 12. Homework
-    hw = draft.get("homework") or ""
+    hw = plain(draft.get("homework") or "")
     items.append(
         _item(
             "homework", "Có homework",

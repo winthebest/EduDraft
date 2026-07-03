@@ -74,7 +74,7 @@ generator_graph = build_generator_graph()
 def run_generator(
     context: dict[str, Any], documents: list[dict] | None = None
 ) -> dict[str, Any]:
-    """Chạy graph 1 lần, trả về kết quả đã chuẩn hóa cho route /generate."""
+    """Chạy graph 1 lần, trả về kết quả đã chuẩn hóa cho legacy/internal callers."""
     initial: GenState = {
         "context": context,
         "documents": documents or [],
@@ -84,10 +84,27 @@ def run_generator(
         "used_mock": False,
     }
     final = generator_graph.invoke(initial)
+    return _result_from_state(final)
+
+
+def _result_from_state(state: dict[str, Any]) -> dict[str, Any]:
+    """Chuẩn hóa state graph -> payload cho legacy/internal callers.
+
+    Nếu chưa kịp ``merge`` (lỗi giữa chừng) mà đã có nhóm nào đó -> tự ghép draft một
+    phần (như merge_node) để KHÔNG mất trắng cả mẻ — phục vụ lưu-một-phần ở streaming.
+    """
+    draft = state.get("draft")
+    if not draft:
+        draft = {}
+        draft.update(state.get("core") or {})
+        draft.update(state.get("materials") or {})
+        draft.update(state.get("quiz") or {})
     return {
-        "draft": final.get("draft", {}),
-        "checklist": final.get("checklist", []),
-        "source_chunks": final.get("sources", []),
-        "warnings": final.get("warnings", []),
-        "used_mock": final.get("used_mock", False),
+        "draft": draft,
+        "checklist": state.get("checklist", []),
+        "source_chunks": state.get("sources", []),
+        "warnings": state.get("warnings", []),
+        "used_mock": state.get("used_mock", False),
     }
+
+

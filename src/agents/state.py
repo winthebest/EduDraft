@@ -24,6 +24,7 @@ class GenState(TypedDict, total=False):
     # Điều khiển vòng lặp / nhánh
     core_attempts: int           # số lần chạy core (chặn loop safety-gate)
     regen_count: int             # số lần regenerate theo checklist (cap = max_regenerate)
+    core_regen_count: int        # số lần regenerate riêng CORE (cap = max_core_regenerate)
 
     # Quan sát
     used_mock: bool              # có ít nhất 1 nhóm dùng mock fallback

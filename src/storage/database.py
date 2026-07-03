@@ -65,7 +65,7 @@ def _migrate_lesson_project_schema(bind=engine) -> None:
     with bind.begin() as conn:
         for name, ddl in missing:
             conn.execute(text(f"ALTER TABLE lesson_projects ADD COLUMN {name} {ddl}"))
-        # Project cũ đã có draft -> coi như đã đi hết flow one-shot: seed stage=synced để
+        # Project cũ đã có draft -> coi như đã đi tới bước đồng bộ: seed stage=synced để
         # mở được ngay ở flow mới (không kẹt ở 'info'). Project chưa có draft giữ 'info'.
         if stage_added and inspector.has_table("drafts"):
             conn.execute(
@@ -173,6 +173,22 @@ def init_db() -> None:
             raise RuntimeError(
                 "JWT_SECRET_KEY vẫn là giá trị mặc định — set khóa bí mật riêng cho production."
             )
+        # Acc demo phát CÔNG KHAI cho beta (role user/admin_viewer) -> admin chính BẮT BUỘC
+        # là acc riêng từ env, mật khẩu không được trùng bộ demo ai-cũng-biết.
+        if not (_settings.admin_email.strip() and _settings.admin_password.strip()):
+            raise RuntimeError(
+                "Production thiếu ADMIN_EMAIL/ADMIN_PASSWORD (admin chính) — các acc demo "
+                "chỉ còn quyền user/admin_viewer, không thay được admin."
+            )
+        _demo_passwords = {
+            _settings.demo_password,
+            _settings.demo_teacher_password,
+            _settings.demo_viewer_password,
+        }
+        if _settings.admin_password in _demo_passwords or len(_settings.admin_password) < 8:
+            raise RuntimeError(
+                "ADMIN_PASSWORD production phải ≥8 ký tự và KHÁC mật khẩu demo công khai."
+            )
     Base.metadata.create_all(bind=engine)
     _migrate_lesson_project_schema()
     _migrate_document_schema()
@@ -180,6 +196,28 @@ def init_db() -> None:
     _migrate_usage_events_schema()
     _migrate_support_messages_schema()
     with SessionLocal() as db:
+        # Admin CHÍNH (toàn quyền) — seed từ ADMIN_EMAIL/ADMIN_PASSWORD, chỉ chủ hệ thống
+        # biết mật khẩu. KHÔNG ghi đè mật khẩu nếu acc đã tồn tại (đổi qua UI Cài đặt).
+        admin_email = _settings.admin_email.strip().lower()
+        if admin_email and _settings.admin_password.strip():
+            owner = db.query(User).filter(User.email == admin_email).first()
+            if owner is None:
+                db.add(
+                    User(
+                        email=admin_email,
+                        display_name="Quản trị hệ thống",
+                        password_hash=hash_password(_settings.admin_password),
+                        role="admin",
+                    )
+                )
+                db.commit()
+            elif owner.role != "admin":
+                owner.role = "admin"
+                db.commit()
+
+        # Acc demo PHÁT CHO BETA USER -> role user. Thiết kế cũ auto-thăng demo lên admin
+        # mỗi lần boot (mật khẩu công khai trong repo = lỗ hổng) -> giờ HẠ về user nếu DB
+        # cũ còn giữ admin, trừ khi demo chính là admin_email cấu hình ở trên.
         demo = db.query(User).filter(User.email == _settings.demo_email).first()
         if demo is None:
             db.add(
@@ -187,13 +225,12 @@ def init_db() -> None:
                     email=_settings.demo_email,
                     display_name="Giáo viên Demo",
                     password_hash=hash_password(_settings.demo_password),
-                    role="admin",
+                    role="user",
                 )
             )
             db.commit()
-        elif demo.role != "admin":
-            # Đảm bảo luôn có 1 admin để đăng nhập quản trị (tài khoản demo).
-            demo.role = "admin"
+        elif demo.role != "user" and demo.email != admin_email:
+            demo.role = "user"
             db.commit()
 
         # Tài khoản giáo viên demo (role thường) để thử luồng người dùng.
@@ -232,6 +269,15 @@ def init_db() -> None:
         elif viewer.role != "admin_viewer":
             viewer.role = "admin_viewer"
             db.commit()
+
+        # Dọn acc demo tự tạo (nút "dùng thử" ở màn đăng nhập) đã quá hạn TTL.
+        from src.storage import repositories
+
+        removed = repositories.delete_expired_demo_users(
+            db, _settings.demo_account_ttl_days
+        )
+        if removed:
+            print(f"Đã dọn {removed} tài khoản dùng thử quá {_settings.demo_account_ttl_days} ngày")
 
 
 async def get_db() -> AsyncIterator[Session]:

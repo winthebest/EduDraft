@@ -26,11 +26,14 @@ const ic = {
   feedback: <svg viewBox="0 0 24 24"><path d="M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5" /><path d="M18.5 2.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5Z" /></svg>,
   sliders: <svg viewBox="0 0 24 24"><line x1="4" y1="6" x2="20" y2="6" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="18" x2="20" y2="18" /><circle cx="9" cy="6" r="2" /><circle cx="15" cy="12" r="2" /><circle cx="8" cy="18" r="2" /></svg>,
   card: <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20" /></svg>,
+  users: <svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>,
 };
 
 // Nav của user thường. to=null => mục tĩnh (chưa có trang).
+// match: prefix để giữ trạng thái active ở các trang con (VD /app/groups/5).
 const USER_NAV = [
   { label: "Trang chủ", icon: ic.dashboard, to: "/app" },
+  { label: "Tổ chuyên môn", icon: ic.users, to: "/app/groups", match: "/app/groups" },
   { label: "Hỗ trợ & Góp ý", icon: ic.support, to: "/my-messages" },
 ];
 
@@ -63,36 +66,6 @@ const ADMIN_GROUPS = [
   },
 ];
 
-// Breadcrumb [nhóm, trang] cho route admin.
-const ADMIN_CRUMBS = {
-  "/admin/dashboard": ["Tổng quan", "Bảng điều hành"],
-  "/admin/users": ["Sản phẩm", "Người dùng"],
-  "/admin/lessons": ["Sản phẩm", "Giáo án"],
-  "/admin/resources": ["Sản phẩm", "Học liệu"],
-  "/admin/messages": ["Sản phẩm", "Hỗ trợ & Góp ý"],
-  "/admin/ai/usage": ["Vận hành AI", "Sử dụng AI"],
-  "/admin/ai/costs": ["Vận hành AI", "Chi phí"],
-  "/admin/ai/errors": ["Vận hành AI", "Lỗi & độ trễ"],
-  "/admin/audit-logs": ["Hệ thống", "Nhật ký quản trị"],
-  "/admin/settings": ["Hệ thống", "Cài đặt"],
-};
-
-function userPageTitle(path) {
-  if (path === "/app") return "Trang chủ";
-  if (path === "/projects/new") return "Tạo bài học mới";
-  if (path.startsWith("/projects/")) return "Trình soạn giáo án";
-  if (path === "/my-messages") return "Hỗ trợ & Góp ý";
-  if (path === "/settings") return "Cài đặt";
-  if (path === "/support") return "Hỗ trợ";
-  if (path === "/feedback") return "Gửi góp ý";
-  return "EduDraft AI";
-}
-
-// [root, current] cho breadcrumb — admin: nhóm › trang; user: EduDraft AI › trang.
-function crumbFor(path) {
-  if (ADMIN_CRUMBS[path]) return ADMIN_CRUMBS[path];
-  return ["EduDraft AI", userPageTitle(path)];
-}
 
 export default function Shell({ children }) {
   const { pathname } = useLocation();
@@ -169,10 +142,8 @@ export default function Shell({ children }) {
     };
   }, [bellOpen]);
 
-  const isAdmin = isAnyAdmin(user); // admin chính + admin phụ đều dùng giao diện quản trị
-  const isViewer = user?.role === "admin_viewer"; // admin phụ: chỉ xem
-  const isAdminPath = pathname.startsWith("/admin");
-  const [crumbRoot, crumbCur] = crumbFor(pathname);
+  const isAdmin = isAnyAdmin(user);
+  const isViewer = user?.role === "admin_viewer";
 
   async function handleLogout() {
     setMenuOpen(false);
@@ -244,12 +215,15 @@ export default function Shell({ children }) {
                   ))}
                 </div>
               ))
-            : USER_NAV.map((item) => (
-                <Link key={item.to} to={item.to} title={item.label} className={`sb-link${item.to === pathname ? " active" : ""}`}>
-                  {item.icon}
-                  <span>{item.label}</span>
-                </Link>
-              ))}
+            : USER_NAV.map((item) => {
+                const active = item.to === pathname || (item.match && pathname.startsWith(item.match));
+                return (
+                  <Link key={item.to} to={item.to} title={item.label} className={`sb-link${active ? " active" : ""}`}>
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
         </nav>
 
         <div className="sb-foot">
@@ -257,7 +231,7 @@ export default function Shell({ children }) {
             <button
               type="button"
               className="sb-upgrade"
-              onClick={() => setToast("Tính năng đang phát triển")}
+              onClick={() => navigate("/settings?tab=subscription")}
             >
               <div className="sb-upgrade-title">
                 <span className="sb-upgrade-ic">{ic.crown}</span>
@@ -282,6 +256,104 @@ export default function Shell({ children }) {
               </Link>
             </>
           )}
+
+          <div className="sb-bell-wrap" ref={bellRef}>
+            <button
+              type="button"
+              className={`sb-bell-btn${totalUnread > 0 ? " has-unread" : ""}`}
+              aria-label="Thông báo"
+              title="Thông báo"
+              aria-haspopup="menu"
+              aria-expanded={bellOpen}
+              onClick={toggleBell}
+            >
+              <span className="sb-bell-ic">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 7h18s-3 0-3-7" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></svg>
+                {totalUnread > 0 && (
+                  <span className="sb-bell-badge" aria-label={`${totalUnread} thông báo mới`}>
+                    {totalUnread > 9 ? "9+" : totalUnread}
+                  </span>
+                )}
+              </span>
+              <span className="sb-bell-label">Thông báo</span>
+            </button>
+            {bellOpen && (
+              <div className="sb-bell-menu" role="menu">
+                <div className="tb-bell-head">
+                  <span>Thông báo</span>
+                  {totalUnread > 0 && (
+                    <span className="tb-bell-head-count">{totalUnread} mới</span>
+                  )}
+                </div>
+                {notifs.items.length === 0 && doneNotifs.length === 0 ? (
+                  <div className="tb-bell-empty">
+                    <span className="tb-bell-empty-ic" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 7h18s-3 0-3-7" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></svg>
+                    </span>
+                    <span>Chưa có thông báo nào</span>
+                    <span className="tb-bell-empty-sub">Báo tạo bài và phản hồi sẽ hiện ở đây.</span>
+                  </div>
+                ) : (
+                  <div className="tb-bell-list">
+                    {doneNotifs.map((n) => (
+                      <button
+                        key={n.id}
+                        type="button"
+                        className="tb-bell-item tb-bell-item-done"
+                        onClick={() => {
+                          setBellOpen(false);
+                          navigate(`/projects/${n.projectId}`);
+                        }}
+                      >
+                        <span className="tb-bell-ic done" aria-hidden="true">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
+                        </span>
+                        <span className="tb-bell-body">
+                          <span className="tb-bell-item-top">
+                            <span className="tb-bell-item-kind done">Đã tạo xong</span>
+                            <span className="tb-bell-item-time">
+                              {new Date(n.time).toLocaleString("vi-VN", { hour12: false })}
+                            </span>
+                          </span>
+                          <span className="tb-bell-item-msg">{n.label}</span>
+                          <span className="tb-bell-item-go">Mở bài →</span>
+                        </span>
+                      </button>
+                    ))}
+                    {notifs.items.map((n) => (
+                      <button
+                        key={n.id}
+                        type="button"
+                        className={`tb-bell-item tb-bell-item-link${n.reply_seen ? "" : " unseen"}`}
+                        onClick={() => {
+                          setBellOpen(false);
+                          navigate("/my-messages");
+                        }}
+                      >
+                        <span className="tb-bell-ic msg" aria-hidden="true">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z" /></svg>
+                        </span>
+                        <span className="tb-bell-body">
+                          <span className="tb-bell-item-top">
+                            <span className="tb-bell-item-kind">
+                              Phản hồi {n.kind === "feedback" ? "góp ý" : "hỗ trợ"}
+                            </span>
+                            {n.replied_at && (
+                              <span className="tb-bell-item-time">
+                                {new Date(n.replied_at).toLocaleString("vi-VN", { hour12: false })}
+                              </span>
+                            )}
+                          </span>
+                          <span className="tb-bell-item-msg">{n.reply}</span>
+                          <span className="tb-bell-item-orig">Tin của bạn: "{n.content}"</span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
 
           <div className="sb-account" ref={accountRef}>
             {menuOpen && (
@@ -335,121 +407,16 @@ export default function Shell({ children }) {
 
       {open && <div className="sb-backdrop" onClick={() => setOpen(false)} aria-hidden="true" />}
 
-      <main className="app-main">
-        <header className="app-topbar">
-          <div className="tb-left">
-            <button className="tb-hamburger" aria-label="Mở/đóng menu" onClick={() => setOpen((v) => !v)}>
-              <span /><span /><span />
-            </button>
-            <nav className="tb-crumb" aria-label="Breadcrumb">
-              <span className="tb-crumb-root">{crumbRoot}</span>
-              <span className="tb-crumb-sep" aria-hidden="true">›</span>
-              <span className="tb-crumb-cur">{crumbCur}</span>
-            </nav>
-          </div>
-          <div className="tb-brand" aria-hidden="true">
-            <span className="tb-brand-ic">
-              <img src="/edudraft_icon.png" alt="" className="tb-brand-img" />
-            </span>
-            <span>{isAdminPath ? "Trung tâm quản trị" : "Trình soạn giáo án"}</span>
-          </div>
-          <div className="tb-right">
-            <div className="tb-bell" ref={bellRef}>
-              <button
-                className={`tb-icon tb-bell-btn${totalUnread > 0 ? " has-unread" : ""}`}
-                aria-label="Thông báo"
-                title="Thông báo"
-                aria-haspopup="menu"
-                aria-expanded={bellOpen}
-                onClick={toggleBell}
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 7h18s-3 0-3-7" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></svg>
-                {totalUnread > 0 && (
-                  <span className="tb-bell-badge" aria-label={`${totalUnread} thông báo mới`}>
-                    {totalUnread > 9 ? "9+" : totalUnread}
-                  </span>
-                )}
-              </button>
-              {bellOpen && (
-                <div className="tb-bell-menu" role="menu">
-                  <div className="tb-bell-head">
-                    <span>Thông báo</span>
-                    {totalUnread > 0 && (
-                      <span className="tb-bell-head-count">{totalUnread} mới</span>
-                    )}
-                  </div>
-                  {notifs.items.length === 0 && doneNotifs.length === 0 ? (
-                    <div className="tb-bell-empty">
-                      <span className="tb-bell-empty-ic" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 7h18s-3 0-3-7" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></svg>
-                      </span>
-                      <span>Chưa có thông báo nào</span>
-                      <span className="tb-bell-empty-sub">Báo sinh bài và phản hồi sẽ hiện ở đây.</span>
-                    </div>
-                  ) : (
-                    <div className="tb-bell-list">
-                      {doneNotifs.map((n) => (
-                        <button
-                          key={n.id}
-                          type="button"
-                          className="tb-bell-item tb-bell-item-done"
-                          onClick={() => {
-                            setBellOpen(false);
-                            navigate(`/projects/${n.projectId}`);
-                          }}
-                        >
-                          <span className="tb-bell-ic done" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
-                          </span>
-                          <span className="tb-bell-body">
-                            <span className="tb-bell-item-top">
-                              <span className="tb-bell-item-kind done">Đã sinh xong</span>
-                              <span className="tb-bell-item-time">
-                                {new Date(n.time).toLocaleString("vi-VN", { hour12: false })}
-                              </span>
-                            </span>
-                            <span className="tb-bell-item-msg">{n.label}</span>
-                            <span className="tb-bell-item-go">Mở bài →</span>
-                          </span>
-                        </button>
-                      ))}
-                      {notifs.items.map((n) => (
-                        <button
-                          key={n.id}
-                          type="button"
-                          className={`tb-bell-item tb-bell-item-link${n.reply_seen ? "" : " unseen"}`}
-                          onClick={() => {
-                            setBellOpen(false);
-                            navigate("/my-messages");
-                          }}
-                        >
-                          <span className="tb-bell-ic msg" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z" /></svg>
-                          </span>
-                          <span className="tb-bell-body">
-                            <span className="tb-bell-item-top">
-                              <span className="tb-bell-item-kind">
-                                Phản hồi {n.kind === "feedback" ? "góp ý" : "hỗ trợ"}
-                              </span>
-                              {n.replied_at && (
-                                <span className="tb-bell-item-time">
-                                  {new Date(n.replied_at).toLocaleString("vi-VN", { hour12: false })}
-                                </span>
-                              )}
-                            </span>
-                            <span className="tb-bell-item-msg">{n.reply}</span>
-                            <span className="tb-bell-item-orig">Tin của bạn: “{n.content}”</span>
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        </header>
+      <button
+        type="button"
+        className="sb-mobile-open"
+        aria-label="Mở menu"
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span /><span /><span />
+      </button>
 
+      <main className="app-main">
         <section className="app-content">{children}</section>
 
         <footer className="app-footer">

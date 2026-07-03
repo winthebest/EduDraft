@@ -206,12 +206,13 @@ def alerts(db: Session, *, threshold: float = 80.0) -> list[dict]:
     return out
 
 
-def over_limit(db: Session, user_id: int) -> str | None:
+def over_limit(db: Session, user_id: int, *, force: bool = False) -> str | None:
     """Trả message tiếng Việt nếu user ĐÃ vượt hạn mức VÀ enforce đang bật; ngược lại None.
 
-    Caller (dependency) dùng để chặn sinh bằng HTTP 429.
+    Caller (dependency) dùng để chặn sinh bằng HTTP 429. ``force=True`` chặn bất kể
+    QUOTA_ENFORCE — dùng cho acc demo tự tạo (hạn mức cứng, bảo vệ ngân sách LLM).
     """
-    if not get_settings().quota_enforce:
+    if not force and not get_settings().quota_enforce:
         return None
     st = status(db, user_id)
     if st["state"] != "exceeded":

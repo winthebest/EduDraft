@@ -59,6 +59,16 @@ class GoogleLoginRequest(BaseModel):
     credential: str = Field(..., min_length=10)
 
 
+class DemoLoginRequest(BaseModel):
+    """Nút 'dùng thử nhanh' ở màn đăng nhập: tạo acc MỚI + đăng nhập luôn.
+
+    kind='user' -> giáo viên thường (workspace riêng); kind='admin' -> admin phụ
+    (admin_viewer, chỉ xem). Mỗi click 1 acc để khách demo không giẫm dữ liệu nhau.
+    """
+
+    kind: Literal["user", "admin"] = "user"
+
+
 class UserOut(BaseModel):
     id: int
     email: str
@@ -383,7 +393,7 @@ class ProjectCreate(BaseModel):
         if len(v) < 10:
             raise ValueError("Tên bài học quá ngắn — vui lòng nhập ít nhất 10 ký tự.")
         return v
-    grade_level: int = Field(default=8, ge=1, le=12)
+    grade_level: int = Field(default=10, ge=1, le=12)
     duration_minutes: int = Field(default=45, ge=5, le=180)
     unit_topic: str = ""
     textbook_series: TextbookSeries = "KNTT"
@@ -472,6 +482,113 @@ class ShareRow(BaseModel):
     email: str
     display_name: str = ""
     role: str
+    created_at: datetime
+
+
+# --------------------------------------------------------------------------- #
+# Tổ chuyên môn (groups) — chia sẻ giáo án nội bộ tổ, vào bằng mã mời
+# --------------------------------------------------------------------------- #
+
+GroupRole = Literal["to_truong", "gv_lau_nam", "gv_moi"]
+
+
+class GroupCreate(BaseModel):
+    name: str = Field(..., min_length=2, max_length=255)
+    description: str = Field(default="", max_length=2000)
+    subject: str = Field(default="chemistry", max_length=100)
+
+    @field_validator("name")
+    @classmethod
+    def _strip_name(cls, v: str) -> str:
+        v = v.strip()
+        if len(v) < 2:
+            raise ValueError("Tên tổ quá ngắn.")
+        return v
+
+
+class GroupJoin(BaseModel):
+    invite_code: str = Field(..., min_length=4, max_length=12)
+
+
+class GroupOut(BaseModel):
+    """1 tổ trong danh sách 'tổ của tôi' (kèm vai trò mình + số liệu)."""
+
+    id: int
+    name: str
+    description: str = ""
+    subject: str = "chemistry"
+    my_role: str
+    member_count: int = 0
+    lesson_count: int = 0
+    created_at: datetime
+
+
+class GroupMemberRow(BaseModel):
+    user_id: int
+    email: str
+    display_name: str = ""
+    role: str
+    joined_at: datetime
+
+
+class GroupLessonRow(BaseModel):
+    """1 giáo án đã chia sẻ vào tổ (card ở tab Giáo án)."""
+
+    project_id: int
+    title: str
+    grade_level: int = 10
+    lesson_type: str = ""
+    shared_by: int
+    shared_by_name: str = ""
+    shared_by_role: str = ""  # vai trò trong tổ của người chia sẻ (badge)
+    note: str = ""
+    status: str = "shared"  # shared | approved
+    pinned: bool = False
+    created_at: datetime
+
+
+class GroupDetailOut(BaseModel):
+    """Chi tiết tổ: thông tin + thành viên + giáo án (cần là thành viên)."""
+
+    id: int
+    name: str
+    description: str = ""
+    subject: str = "chemistry"
+    invite_code: str
+    my_role: str
+    created_at: datetime
+    members: list[GroupMemberRow] = Field(default_factory=list)
+    lessons: list[GroupLessonRow] = Field(default_factory=list)
+
+
+class MemberRoleUpdate(BaseModel):
+    role: GroupRole
+
+
+class GroupLessonShare(BaseModel):
+    project_id: int
+    note: str = Field(default="", max_length=2000)
+
+
+class GroupMessageCreate(BaseModel):
+    content: str = Field(..., min_length=1, max_length=2000)
+    project_id: int | None = None
+
+    @field_validator("content")
+    @classmethod
+    def _strip_content(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("Nội dung tin nhắn trống.")
+        return v
+
+
+class GroupMessageRow(BaseModel):
+    id: int
+    user_id: int
+    display_name: str = ""
+    content: str
+    project_id: int | None = None
     created_at: datetime
 
 
@@ -699,26 +816,85 @@ class EvalSoft(BaseModel):
     used_mock: bool = False
 
 
+class EvalFlag(BaseModel):
+    """1 chỗ 'cần rà soát' — rọi cho GV kiểm chứng, KHÔNG phán đúng/sai (advisory)."""
+
+    id: str
+    location: str = ""
+    kind: str = ""  # pthh | so_lieu | an_toan | dieu_kien | kien_thuc | dap_an
+    severity: str = "med"  # high | med | low
+    reason: str = ""
+    evidence: str = ""
+    source: str = "auto"  # auto (tất định) | ai (LLM annotator)
+
+
 class EvaluateResponse(BaseModel):
     project_id: int
     ready: bool
     checks: list[EvalCheck]
     soft: EvalSoft
+    flags: list[EvalFlag] = Field(default_factory=list)
+    # id flag -> "checked" | "dismissed" (GV đã rà). Giữ trạng thái khi tải lại + gom nhãn.
+    feedback: dict[str, str] = Field(default_factory=dict)
 
 
-# --------------------------------------------------------------------------- #
-# Generate / Draft IO
-# --------------------------------------------------------------------------- #
+class FlagFeedbackRequest(BaseModel):
+    """GV đánh dấu 1 flag 'Cần rà soát'."""
+
+    flag_id: str
+    status: Literal["checked", "dismissed", "reset"]
 
 
-class GenerateResponse(BaseModel):
+class FlagFeedbackResponse(BaseModel):
     project_id: int
-    draft: LessonDraft
-    checklist: list[ChecklistItem]
-    source_chunks: list[SourceChunk]
-    warnings: list[str] = Field(default_factory=list)
+    flag_id: str
+    status: str
+    feedback: dict[str, str] = Field(default_factory=dict)
+
+
+class FlagStatRow(BaseModel):
+    """Tổng hợp nhãn 'Cần rà soát' theo 1 nhóm (kind hoặc source)."""
+
+    key: str
+    shown: int = 0  # số lần flag nhóm này xuất hiện
+    reviewed: int = 0  # GV đã rà = checked + dismissed
+    checked: int = 0
+    dismissed: int = 0  # 'flag thừa'
+    dismissed_rate: float | None = None  # dismissed / reviewed; None nếu chưa ai rà
+
+
+class FlagStatsResponse(BaseModel):
+    """'Đồng hồ' precision cho tầng rọi: nhóm nào hay bị bỏ qua = hay báo thừa."""
+
+    total_flags: int = 0
+    total_reviewed: int = 0
+    by_kind: list[FlagStatRow] = Field(default_factory=list)
+    by_source: list[FlagStatRow] = Field(default_factory=list)
+
+
+# --------------------------------------------------------------------------- #
+# Draft IO
+# --------------------------------------------------------------------------- #
+
+
+class SlidePlanResponse(BaseModel):
+    """Tool Tạo slide — slide plan + input dán-được cho AI tạo slide (Gamma/MagicSlides…)."""
+
+    project_id: int
+    slide_plan: dict[str, Any]
+    markdown: str = ""  # outline dán vào chế độ Paste/Import
+    prompt: str = ""  # mô tả cho chế độ Generate/Topic
+    apps: list[dict[str, str]] = Field(default_factory=list)  # app gợi ý + link
     used_mock: bool = False
-    elapsed_seconds: float = 0.0
+
+
+class SlideInputResponse(BaseModel):
+    """Chỉ phần input dán-được (đọc lại từ slide plan đã lưu, không gọi LLM)."""
+
+    project_id: int
+    markdown: str = ""
+    prompt: str = ""
+    apps: list[dict[str, str]] = Field(default_factory=list)
 
 
 class SkeletonResponse(BaseModel):
@@ -749,6 +925,14 @@ class ProposeMaterialsResponse(BaseModel):
     proposals: dict[str, list[ProposalItem]] = Field(default_factory=dict)
     stage: str = "proposed"
     used_mock: bool = False
+
+
+class ReviewSkeletonResponse(BaseModel):
+    """LLM gác cổng khung: ok=False kèm danh sách lý do (lạc đề / vô nghĩa / thô tục)."""
+
+    project_id: int
+    ok: bool = True
+    issues: list[str] = Field(default_factory=list)
 
 
 class SelectionsUpdate(BaseModel):
@@ -797,6 +981,9 @@ class UpdateMaterialRequest(BaseModel):
 
     student_view: dict[str, Any] = Field(default_factory=dict)
     teacher_view: dict[str, Any] = Field(default_factory=dict)
+    # Sửa từ PHỤ LỤC màn Đồng bộ: giữ approved để bài không biến mất khỏi phụ lục
+    # (vẫn rev++ -> chip "đồng bộ lại" gợi ý). Mặc định False = hành vi cũ ở bước Học liệu.
+    keep_approved: bool = False
 
 
 class MaterialResponse(BaseModel):

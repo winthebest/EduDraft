@@ -112,12 +112,12 @@ const TOURS = {
       popover: {
         title: "Chọn học liệu (bước 3)",
         description:
-          "AI gợi ý LOẠI học liệu cho mỗi hoạt động — chưa sinh nội dung. Tích chọn những thứ bạn muốn dùng; bỏ tích cái không cần.",
+          "AI gợi ý LOẠI học liệu cho mỗi hoạt động — chưa tạo nội dung. Tích chọn những thứ bạn muốn dùng; bỏ tích cái không cần.",
       },
     },
     STEP_PRIMARY(
-      "Bấm “Sinh học liệu”",
-      "Chọn xong bấm đây để AI sinh nội dung. Cần tinh chỉnh (số câu hỏi, số nhiệm vụ…) thì chỉnh ngay dưới mỗi mục trước khi bấm.",
+      "Bấm “Tạo học liệu”",
+      "Chọn xong bấm đây để AI tạo nội dung. Cần tinh chỉnh (số câu hỏi, số nhiệm vụ…) thì chỉnh ngay dưới mỗi mục trước khi bấm.",
     ),
   ],
   generated: [
@@ -126,7 +126,7 @@ const TOURS = {
       popover: {
         title: "Duyệt học liệu (bước 4)",
         description:
-          "AI đã sinh nội dung. Xem qua bản Học sinh / bản Giáo viên, bấm “Sửa” để chỉnh tay chỗ chưa ưng, rồi tích “Duyệt” cho từng mục.",
+          "AI đã tạo nội dung. Xem qua bản Học sinh / bản Giáo viên, bấm “Sửa” để chỉnh tay chỗ chưa ưng, rồi tích “Duyệt” cho từng mục.",
       },
     },
     STEP_PRIMARY(
@@ -141,7 +141,7 @@ const TOURS = {
       popover: {
         title: "Soạn & rà chi tiết (bước 5)",
         description:
-          "Toàn bộ giáo án đã ghép lại. Đọc soát từng mục; bấm “Sửa” để chỉnh trực tiếp, hoặc “Sinh lại” ở từng cột để AI viết lại đúng phần đó.",
+          "Toàn bộ giáo án đã ghép lại. Đọc soát từng mục; bấm “Sửa” để chỉnh trực tiếp, hoặc “Tạo lại” ở từng cột để AI viết lại đúng phần đó.",
       },
     },
     {
@@ -161,12 +161,12 @@ const TOURS = {
       popover: {
         title: "Kiểm tra & Xuất (bước 6)",
         description:
-          "Chạy kiểm tra chất lượng: cấu trúc CV 5512, đáp án và phương trình hóa học. Còn lỗi đỏ thì sửa trước; hết lỗi mới mở khóa được Hoàn tất.",
+          "Bạn đã có thể xuất file sau khi đồng bộ. Chạy rà soát nhanh để AI nhắc các chỗ nên xem lại như cấu trúc CV 5512, đáp án, phương trình và an toàn.",
       },
     },
     STEP_PRIMARY(
-      "Hoàn tất & Xuất",
-      "Đạt yêu cầu thì bấm “Hoàn tất” để chốt giáo án và mở khóa tải Word / PDF hoặc xuất trọn bộ (ZIP).",
+      "Rà soát & Xuất",
+      "Tải Word / PDF hoặc xuất trọn bộ (ZIP) ở khung bên phải. “Đánh dấu đã rà soát” chỉ dùng để chốt trạng thái bản này.",
     ),
   ],
 };

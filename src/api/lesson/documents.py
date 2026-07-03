@@ -30,7 +30,7 @@ async def add_document(
 
 @router.post("/{project_id}/documents/ingest", response_model=IngestOut)
 async def ingest_documents(project_id: int, db: DbDep, user: UserDep) -> IngestOut:
-    """Nạp CHỦ ĐỘNG tài liệu nguồn của project vào kho RAG (tách khỏi /generate).
+    """Nạp CHỦ ĐỘNG tài liệu nguồn của project vào kho RAG (tách khỏi bước sinh nội dung).
 
     Chunk + embed 1 lần, đánh dấu Document.status=embedded; gọi lại idempotent (không nhân
     đôi chunk). Embed nặng -> chạy threadpool để không chặn event loop. Lỗi -> status=failed.

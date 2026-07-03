@@ -1,5 +1,5 @@
-"""Test API EduDraft: health, auth, project CRUD, generate, draft, export."""
-from src.services import retrieval
+"""Test API EduDraft: health, auth, project CRUD, flow draft, export."""
+from src.api.lesson import common as lesson_common
 
 
 async def test_health(client):
@@ -111,7 +111,7 @@ async def test_delete_project(auth_client):
     assert again.status_code == 404
 
 
-async def test_generate_then_draft_and_export(auth_client, sample_project, monkeypatch):
+async def test_flow_then_draft_and_export(auth_client, sample_project, monkeypatch):
     pid = sample_project["id"]
 
     def fake_retrieve_documents(documents, context, *, top_k):
@@ -127,7 +127,8 @@ async def test_generate_then_draft_and_export(auth_client, sample_project, monke
             }
         ]
 
-    monkeypatch.setattr(retrieval, "retrieve_documents", fake_retrieve_documents)
+    # retrieve giờ đi qua helper degrade dùng chung (common.retrieve_or_degrade).
+    monkeypatch.setattr(lesson_common, "retrieve_documents", fake_retrieve_documents)
 
     # Thêm source document
     doc = await auth_client.post(
@@ -136,19 +137,20 @@ async def test_generate_then_draft_and_export(auth_client, sample_project, monke
     )
     assert doc.status_code == 201
 
-    gen = await auth_client.post(f"/api/v1/projects/{pid}/generate")
-    assert gen.status_code == 200
-    body = gen.json()
-    # 13 tiêu chí checklist
-    assert len(body["checklist"]) == 13
-    # Bài thực hành -> mock có safety_notes
-    assert body["draft"]["safety_notes"]
+    skel = await auth_client.post(f"/api/v1/projects/{pid}/generate-skeleton")
+    assert skel.status_code == 200
+    body = skel.json()
+    assert body["draft"]["procedure"]
     assert body["used_mock"] is True  # test ép mock fallback
-    assert len(body["source_chunks"]) >= 1  # retrieval tìm được chunk
+
+    checklist = await auth_client.post(f"/api/v1/projects/{pid}/checklist")
+    assert checklist.status_code == 200
+    assert len(checklist.json()) == 13
 
     draft = await auth_client.get(f"/api/v1/projects/{pid}/draft")
     assert draft.status_code == 200
     assert draft.json()["draft"]["procedure"]
+    assert len(draft.json()["source_chunks"]) >= 1  # retrieval tìm được chunk
 
     # Sửa draft + recompute checklist
     upd = await auth_client.put(
@@ -157,6 +159,7 @@ async def test_generate_then_draft_and_export(auth_client, sample_project, monke
     )
     assert upd.status_code == 200
     assert upd.json()["draft"]["homework"] == "Làm bài 1, 2 SGK"
+    assert len(upd.json()["checklist"]) == 13  # 13 tiêu chí checklist
 
     # Export DOCX
     exp = await auth_client.get(f"/api/v1/projects/{pid}/export.docx")

@@ -8,7 +8,7 @@ const STATUS = {
 
 export default function Checklist({ items }) {
   if (!items || items.length === 0) {
-    return <p className="muted small">Chưa có checklist. Hãy generate hoặc lưu draft.</p>;
+    return <p className="muted small">Chưa có checklist. Hãy tạo khung hoặc lưu draft.</p>;
   }
   const counts = items.reduce((a, i) => ((a[i.status] = (a[i.status] || 0) + 1), a), {});
   return (

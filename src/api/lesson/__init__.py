@@ -6,7 +6,7 @@ include ``lesson.router``.
 """
 from fastapi import APIRouter
 
-from src.api.lesson import documents, export, flow, generate, projects
+from src.api.lesson import documents, export, flow, generate, projects, slides
 
 router = APIRouter()
 router.include_router(projects.router)
@@ -14,3 +14,4 @@ router.include_router(documents.router)
 router.include_router(flow.router)
 router.include_router(generate.router)
 router.include_router(export.router)
+router.include_router(slides.router)

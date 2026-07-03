@@ -21,9 +21,10 @@ import re
 from typing import Any
 
 from src.config import get_settings
-from src.services.checklist import objectives_list, total_duration
+from src.services.checklist import lesson_needs_experiment, objectives_list, total_duration
 from src.services.llm import LLMError, call_json, llm_available
 from src.services.precheck import _has_internet_dependency
+from src.services.rich_text import plain
 
 logger = logging.getLogger(__name__)
 
@@ -101,10 +102,11 @@ def _structure_checks(content: dict[str, Any]) -> list[dict[str, Any]]:
         bad_core, miss_tc = [], []
         for i, s in enumerate(proc):
             name = s.get("phase") or f"Hoạt động {i + 1}"
-            miss = [lab for key, lab in core if not str(s.get(key) or "").strip()]
+            # plain(): ô rich text rỗng ("<p></p>") phải bị coi là THIẾU như chuỗi rỗng.
+            miss = [lab for key, lab in core if not plain(s.get(key)).strip()]
             if miss:
                 bad_core.append(f"{name} thiếu {', '.join(miss)}")
-            if not str(s.get("to_chuc_thuc_hien") or "").strip():
+            if not plain(s.get("to_chuc_thuc_hien")).strip():
                 miss_tc.append(name)
         if bad_core:
             checks.append(
@@ -328,7 +330,7 @@ _AXES = {
 }
 
 _JUDGE_SYSTEM = (
-    "Bạn là chuyên gia thẩm định giáo án Hóa học THPT Việt Nam theo Công văn 5512. "
+    "Bạn là chuyên gia thẩm định giáo án Hóa học THPT lớp 10 Việt Nam theo Công văn 5512. "
     "Chấm KHÁCH QUAN, nêu vấn đề cụ thể. Luôn trả về DUY NHẤT một object JSON hợp lệ, "
     "không kèm giải thích ngoài JSON. Viết tiếng Việt."
 )
@@ -336,13 +338,14 @@ _JUDGE_SYSTEM = (
 
 def _compact_draft(content: dict[str, Any]) -> str:
     objd = content.get("objectives")
+    # plain(): LLM judge chấm NỘI DUNG -> hạ rich text về text thuần, khỏi nhiễu tag HTML.
     procedure = [
         {
             "phase": s.get("phase"),
-            "muc_tieu": s.get("muc_tieu"),
-            "noi_dung": s.get("noi_dung"),
-            "san_pham": s.get("san_pham"),
-            "to_chuc": _short(s.get("to_chuc_thuc_hien") or "", 300),
+            "muc_tieu": plain(s.get("muc_tieu")),
+            "noi_dung": plain(s.get("noi_dung")),
+            "san_pham": plain(s.get("san_pham")),
+            "to_chuc": _short(plain(s.get("to_chuc_thuc_hien")), 300),
         }
         for s in (content.get("procedure") or [])
     ]
@@ -351,7 +354,7 @@ def _compact_draft(content: dict[str, Any]) -> str:
         for q in (content.get("quiz") or [])
     ]
     compact = {
-        "overview": content.get("lesson_overview"),
+        "overview": plain(content.get("lesson_overview")),
         "objectives": objd,
         "materials": content.get("materials"),
         "safety_notes": content.get("safety_notes"),
@@ -383,14 +386,19 @@ def _judge_prompt(content: dict[str, Any], context: dict[str, Any], sources) -> 
         "Chấm 3 trục, mỗi trục điểm 1-5 (5 tốt nhất) kèm lý do ngắn và tối đa 3 vấn đề cụ thể:\n"
         "- alignment: mục tiêu ↔ hoạt động ↔ sản phẩm ↔ câu hỏi đánh giá có nhất quán không.\n"
         "- subject_accuracy: kiến thức, phương trình, hiện tượng, an toàn hóa học có ĐÚNG không.\n"
-        "- sgk_grounding: nội dung có bám tài liệu nguồn, KHÔNG bịa trái nguồn không.\n"
+        "- sgk_grounding: nội dung có bám tài liệu nguồn, KHÔNG bịa trái nguồn không.\n\n"
+        "Ngoài ra, liệt kê review_flags: TỐI ĐA 5 chỗ trong giáo án mà GIÁO VIÊN NÊN KIỂM CHỨNG "
+        "LẠI (phương trình, số liệu/định lượng, điều kiện phản ứng, hiện tượng, an toàn). "
+        "KHÔNG phán đúng/sai — chỉ ĐỊNH VỊ chỗ đáng rà soát và nêu lý do ngắn; để rỗng nếu không "
+        "có chỗ nào đáng ngờ. kind ∈ [pthh, so_lieu, an_toan, dieu_kien, kien_thuc].\n"
         'Trả DUY NHẤT JSON: {"axes":[{"id":"alignment","score":int,"rationale":str,'
-        '"issues":[str]},{"id":"subject_accuracy",...},{"id":"sgk_grounding",...}]}'
+        '"issues":[str]},{"id":"subject_accuracy",...},{"id":"sgk_grounding",...}],'
+        '"review_flags":[{"location":str,"kind":str,"reason":str,"evidence":str}]}'
     )
 
 
 def _empty_soft(used_mock: bool) -> dict[str, Any]:
-    return {"overall": None, "axes": [], "used_mock": used_mock}
+    return {"overall": None, "axes": [], "used_mock": used_mock, "flags": []}
 
 
 def _normalize_judge(data: dict[str, Any]) -> dict[str, Any]:
@@ -410,7 +418,8 @@ def _normalize_judge(data: dict[str, Any]) -> dict[str, Any]:
         wsum += weight
         acc += weight * score
     overall = round(acc / wsum, 2) if wsum else None
-    return {"overall": overall, "axes": axes, "used_mock": False}
+    flags = [f for f in (data.get("review_flags") or []) if isinstance(f, dict)][:5]
+    return {"overall": overall, "axes": axes, "used_mock": False, "flags": flags}
 
 
 def judge(content: dict[str, Any], context: dict[str, Any], sources=None) -> dict[str, Any]:
@@ -428,6 +437,146 @@ def judge(content: dict[str, Any], context: dict[str, Any], sources=None) -> dic
 
 
 # --------------------------------------------------------------------------- #
+# Tầng 3 — "Cần rà soát": RỌI chỗ rủi ro cao cho GV kiểm, KHÔNG phán đúng/sai.
+#
+# Triết lý: model chưa đủ giỏi để VERIFY reasoning Hóa, nhưng ĐỊNH VỊ chỗ đáng rà thì
+# làm được. Tầng deterministic (free) gánh phần 'high' chắc tay; LLM annotator (gập vào
+# judge, 0 call mới) bù thêm 'med'. Đây là tín hiệu tư vấn — KHÔNG chặn xuất.
+# --------------------------------------------------------------------------- #
+
+# Hóa chất/thao tác rõ ràng nguy hiểm -> nâng rà soát an toàn. Cố ý HẸP (axit đặc, khí độc,
+# kim loại kiềm) để không nổ trên mọi bài có "đun" — tránh nhiễu khi chưa có nhãn để hiệu chỉnh.
+_DANGER_RE = re.compile(
+    r"axit\s+đặc|đậm\s*đặc|pha\s*loãng\s+axit|(h₂so₄|h2so4|hno₃|hno3|hcl)\s*đặc|"
+    r"khí\s+(clo|độc|cl₂|cl2)|kim\s*loại\s*kiềm",
+    re.IGNORECASE,
+)
+# Số có đơn vị (nhiệt độ/nồng độ/khối lượng…) — dấu hiệu "claim định lượng" cần soát.
+_NUM_UNIT_RE = re.compile(
+    r"\d+([.,]\d+)?\s?(°c|mol|ml|kg|atm|kpa|kj|gam|lít|%)\b", re.IGNORECASE
+)
+_SEVERITY_ORDER = {"high": 0, "med": 1, "low": 2}
+_ALLOWED_KINDS = {"pthh", "so_lieu", "an_toan", "dieu_kien", "kien_thuc", "dap_an"}
+_FLAG_CAP = 7
+
+
+def _flag(location, kind, severity, reason, evidence="", source="auto"):
+    fid = re.sub(r"[^a-z0-9]+", "-", f"{source}-{location}-{kind}".lower()).strip("-")
+    return {
+        "id": fid,
+        "location": location,
+        "kind": kind,
+        "severity": severity,
+        "reason": reason,
+        "evidence": evidence,
+        "source": source,
+    }
+
+
+def _deterministic_flags(content: dict[str, Any], context: dict[str, Any]) -> list[dict[str, Any]]:
+    """Flag tất định (không LLM) — phần 'high' đáng tin nhất."""
+    flags: list[dict[str, Any]] = []
+
+    # 1) Phương trình — dùng tri-state của _equation_unbalanced:
+    #    True (lệch) -> high; None (không tự kiểm được) -> low; False (cân) -> bỏ qua.
+    for i, raw in enumerate(content.get("chemical_equations") or []):
+        eq = str(raw).strip()
+        if not eq:
+            continue
+        verdict = _equation_unbalanced(eq)
+        if verdict is True:
+            flags.append(_flag(
+                f"chemical_equations[{i}]", "pthh", "high",
+                "Hai vế chưa cân bằng số nguyên tử (tự động phát hiện, có thể nhầm).", _short(eq)))
+        elif verdict is None:
+            flags.append(_flag(
+                f"chemical_equations[{i}]", "pthh", "low",
+                "Không tự kiểm cân bằng được — GV xác nhận lại.", _short(eq)))
+
+    # 2) Quiz — thiếu đáp án/lựa chọn -> high; câu có số liệu/tính toán -> med (soát đáp án).
+    answer_ids = {a.get("id") for a in (content.get("answer_key") or [])}
+    for q in content.get("quiz") or []:
+        qid = q.get("id")
+        question = str(q.get("question") or "")
+        if qid not in answer_ids or len(q.get("options") or []) < 2:
+            flags.append(_flag(
+                f"quiz#{qid}", "dap_an", "high",
+                "Câu hỏi thiếu đáp án hoặc dưới 2 lựa chọn.", _short(question)))
+        elif _NUM_UNIT_RE.search(question):
+            flags.append(_flag(
+                f"quiz#{qid}", "dap_an", "med",
+                "Câu có số liệu/tính toán — nên kiểm lại đáp án.", _short(question)))
+
+    # 3) An toàn — bài có hóa chất thì lưu ý an toàn là chỗ "sai-là-nguy-hiểm".
+    if lesson_needs_experiment(context, content):
+        safety = content.get("safety_notes") or []
+        if safety:
+            flags.append(_flag(
+                "safety_notes", "an_toan", "high",
+                "Lưu ý an toàn — sai sót ở đây nguy hiểm, GV xác nhận kỹ trước khi cho HS thực hành.",
+                _short("; ".join(str(s) for s in safety))))
+        else:
+            flags.append(_flag(
+                "safety_notes", "an_toan", "high",
+                "Bài có thí nghiệm/hóa chất nhưng chưa có lưu ý an toàn."))
+
+    # 4) Thao tác/hóa chất nguy hiểm xuất hiện trong tiến trình.
+    for i, s in enumerate(content.get("procedure") or []):
+        blob = " ".join(plain(s.get(k)) for k in ("noi_dung", "to_chuc_thuc_hien", "san_pham"))
+        m = _DANGER_RE.search(blob)
+        if m:
+            flags.append(_flag(
+                f"procedure[{i}]", "an_toan", "high",
+                "Có thao tác/hóa chất cần thận trọng — kiểm an toàn & định lượng.", _short(m.group(0))))
+
+    return flags
+
+
+def _normalize_ai_flag(raw: dict[str, Any]) -> dict[str, Any] | None:
+    """Chuẩn hóa 1 flag do LLM annotator đề xuất. AI chỉ được 'high' cho an toàn;
+    còn lại tối đa 'med' — tầng deterministic mới là nguồn 'high' đáng tin."""
+    if not isinstance(raw, dict):
+        return None
+    reason = str(raw.get("reason") or "").strip()
+    if not reason:
+        return None
+    kind = str(raw.get("kind") or "kien_thuc").strip().lower()
+    if kind not in _ALLOWED_KINDS:
+        kind = "kien_thuc"
+    location = str(raw.get("location") or "").strip() or kind
+    severity = "high" if kind == "an_toan" else "med"
+    return _flag(location, kind, severity, reason, _short(str(raw.get("evidence") or "")), source="ai")
+
+
+def _better(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    sa, sb = _SEVERITY_ORDER.get(a["severity"], 9), _SEVERITY_ORDER.get(b["severity"], 9)
+    if sa != sb:
+        return sa < sb
+    return a["source"] == "auto" and b["source"] != "auto"
+
+
+def review_flags(
+    content: dict[str, Any], context: dict[str, Any], ai_flags: list[dict[str, Any]] | None = None
+) -> list[dict[str, Any]]:
+    """Gộp flag tất định + flag LLM annotator -> dedupe (location,kind) -> xếp severity -> cap."""
+    flags = _deterministic_flags(content, context)
+    for raw in ai_flags or []:
+        norm = _normalize_ai_flag(raw)
+        if norm:
+            flags.append(norm)
+    best: dict[tuple[str, str], dict[str, Any]] = {}
+    for f in flags:
+        key = (f["location"], f["kind"])
+        if key not in best or _better(f, best[key]):
+            best[key] = f
+    ranked = sorted(
+        best.values(),
+        key=lambda f: (_SEVERITY_ORDER.get(f["severity"], 9), 0 if f["source"] == "auto" else 1),
+    )
+    return ranked[:_FLAG_CAP]
+
+
+# --------------------------------------------------------------------------- #
 # Gộp
 # --------------------------------------------------------------------------- #
 
@@ -438,8 +587,13 @@ def evaluate(
     *,
     run_judge: bool = True,
 ) -> dict[str, Any]:
-    """Đánh giá đầy đủ: rule checks (chặn) + LLM judge (tư vấn). ``ready`` = không có fail."""
+    """Đánh giá đầy đủ: rule checks (chặn) + judge (điểm mềm) + review_flags (rọi chỗ rà).
+
+    ``ready`` = không có check fail. ``flags`` là tư vấn, KHÔNG ảnh hưởng ``ready``.
+    """
     checks = rule_checks(content, context)
     ready = not any(c["status"] == "fail" for c in checks)
     soft = judge(content, context, sources) if run_judge else _empty_soft(False)
-    return {"ready": ready, "checks": checks, "soft": soft}
+    ai_flags = soft.pop("flags", [])  # tách flag annotator khỏi soft (soft chỉ giữ điểm 3 trục)
+    flags = review_flags(content, context, ai_flags)
+    return {"ready": ready, "checks": checks, "soft": soft, "flags": flags}

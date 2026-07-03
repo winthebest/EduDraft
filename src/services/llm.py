@@ -43,12 +43,40 @@ _TRANSIENT_MARKERS = (
 )
 _BACKOFF_BASE_S = 2.0  # chờ ~2s, 4s, 8s... giữa các lần thử khi lỗi transient
 _BACKOFF_CAP_S = 20.0
+_RETRY_AFTER_CAP_S = 60.0  # tôn trọng Retry-After của server nhưng không chờ quá lâu
+
+# Nhà cung cấp gợi ý thời gian chờ: header HTTP `Retry-After` hoặc, với Gemini, trường
+# `"retryDelay": "12s"` trong body lỗi 429. Bắt cả hai dạng để chờ ĐÚNG thay vì đoán.
+_RETRY_AFTER_RE = re.compile(
+    r'retry[-_ ]?(?:after|delay)"?\s*[:=]?\s*"?(\d+(?:\.\d+)?)s?|try again in\s+(\d+(?:\.\d+)?)',
+    re.IGNORECASE,
+)
 
 
 def _is_transient(exc: Exception) -> bool:
     """True nếu lỗi tạm thời (rate-limit/quota 429 hoặc quá tải 503) -> nên backoff rồi thử
     lại. Lỗi khác (parse JSON, sai prompt) -> retry ngay vô ích, để raise sớm."""
     return any(m in str(exc).lower() for m in _TRANSIENT_MARKERS)
+
+
+def _retry_after_seconds(exc: Exception) -> float | None:
+    """Lấy thời gian chờ nhà cung cấp đề nghị (giây) nếu có: ưu tiên header `Retry-After`
+    của response, fallback dò trong message lỗi (vd Gemini `"retryDelay": "12s"`)."""
+    resp = getattr(exc, "response", None)
+    headers = getattr(resp, "headers", None)
+    if headers:
+        raw = headers.get("retry-after") or headers.get("Retry-After")
+        if raw:
+            try:
+                return float(raw)
+            except (TypeError, ValueError):
+                pass
+    m = _RETRY_AFTER_RE.search(str(exc))
+    if m:
+        val = m.group(1) or m.group(2)
+        if val:
+            return float(val)
+    return None
 
 
 def llm_available() -> bool:
@@ -76,6 +104,11 @@ def get_llm(temperature: float | None = None, model: str | None = None):
     if s.openai_base_url.strip():
         kwargs["base_url"] = s.openai_base_url.strip()
 
+    # Model thinking chạy nhánh streaming (xem _invoke_collecting) -> yêu cầu trả usage trong
+    # chunk cuối để vẫn đếm được token thật thay vì ước lượng.
+    if _is_thinking_model(kwargs["model"]):
+        kwargs["stream_usage"] = True
+
     # Tùy chọn opt-in cho model lạ (vd Qwen3.5 trên NVIDIA NIM).
     if s.llm_max_tokens > 0:
         kwargs["max_tokens"] = s.llm_max_tokens  # NIM mặc định ~128 -> JSON bị cắt
@@ -89,6 +122,32 @@ def get_llm(temperature: float | None = None, model: str | None = None):
             "chat_template_kwargs": {"thinking": False, "enable_thinking": False}
         }
     return ChatOpenAI(**kwargs)
+
+
+def _is_thinking_model(model_name: str | None) -> bool:
+    """True nếu là model 'thinking' chuyên biệt (Qwen3 *-thinking, QwQ). Các provider này
+    (DashScope) BẮT BUỘC stream mode — không stream sẽ trả lỗi 'only supports stream mode'.
+    Dùng tên model để tự nhận diện -> chỉ những call này mới đi nhánh streaming."""
+    name = (model_name or "").lower()
+    return "thinking" in name or "qwq" in name
+
+
+def _invoke_collecting(llm, messages, model_name: str | None):
+    """Gọi LLM trả về 1 message hoàn chỉnh.
+
+    - Model thường: ``invoke`` (non-streaming) như cũ.
+    - Model thinking: ``stream`` rồi gom các chunk lại (DashScope ép stream). Nội dung suy
+      luận đi ở ``reasoning_content`` (additional_kwargs), KHÔNG nằm trong ``.content`` — nên
+      ``.content`` gom được chính là câu trả lời cuối, ``_extract_json`` parse bình thường.
+    """
+    if not _is_thinking_model(model_name):
+        return llm.invoke(messages)
+    acc = None
+    for chunk in llm.stream(messages):
+        acc = chunk if acc is None else acc + chunk
+    if acc is None:
+        raise LLMError("Model thinking không trả nội dung nào qua streaming")
+    return acc
 
 
 def _extract_json(text: str) -> dict:
@@ -111,7 +170,7 @@ def _extract_json(text: str) -> dict:
 def call_vision(prompt: str, images_b64: list[str], system: str | None = None) -> str:
     """Gọi model vision (FR-02 OCR). Trả text thuần (không ép JSON).
 
-    Dùng VISION_MODEL (mặc định gpt-4o) — gpt-4o-mini không đủ cho SGK scan.
+    Dùng VISION_MODEL (mặc định qwen-vl-max qua DashScope) — model nhẹ không đủ cho SGK scan.
     Raise LLMError nếu không có key thật.
     """
     if not llm_available():
@@ -183,7 +242,7 @@ def call_json(
             from src.services.rate_limit import llm_slot
 
             with llm_slot():  # xếp hàng theo RPM + giới hạn đồng thời (no-op nếu .env tắt)
-                resp = llm.invoke(messages)
+                resp = _invoke_collecting(llm, messages, used_model)
             content = resp.content if isinstance(resp.content, str) else str(resp.content)
             data = _extract_json(content)
             if not isinstance(data, dict):
@@ -225,9 +284,16 @@ def call_json(
             )
             # Còn lượt + lỗi transient (429/503) -> chờ backoff (retry ngay vô ích vì vẫn lỗi).
             if attempt < max_retries and transient:
-                delay = min(_BACKOFF_BASE_S * (2**attempt) + random.uniform(0, 0.5), _BACKOFF_CAP_S)
+                retry_after = _retry_after_seconds(exc)
+                if retry_after is not None:
+                    delay = min(retry_after, _RETRY_AFTER_CAP_S)
+                    reason = f"Retry-After={retry_after:.0f}s"
+                else:
+                    delay = min(_BACKOFF_BASE_S * (2**attempt) + random.uniform(0, 0.5), _BACKOFF_CAP_S)
+                    reason = "backoff lũy thừa"
                 logger.info(
-                    "LLM lỗi transient model=%s -> backoff %.1fs rồi thử lại", used_model, delay
+                    "LLM lỗi transient model=%s -> chờ %.1fs (%s) rồi thử lại",
+                    used_model, delay, reason,
                 )
                 time.sleep(delay)
             continue

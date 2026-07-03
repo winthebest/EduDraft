@@ -4,13 +4,18 @@ from __future__ import annotations
 import base64
 import io
 import math
+import re
 from typing import Any
 
 from docx import Document as DocxDocument
-from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_COLOR_INDEX
+from docx.opc.constants import RELATIONSHIP_TYPE
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 from docx.shared import Cm, Inches, Pt, RGBColor
 
 from src.services.chem import formula_runs
+from src.services.rich_text import is_rich, plain
 
 # Chuẩn trình bày giáo án VN: Times New Roman 13, A4, lề 2/2/3/2 cm, heading đen đậm.
 _BODY_FONT = "Times New Roman"
@@ -51,6 +56,182 @@ def _add_chem(paragraph, text: str) -> None:
         run.font.subscript = is_sub
 
 
+# --------------------------------------------------------------------------- #
+# Rich text (RTE) -> docx: walker cho subset HTML khóa theo chuẩn 5512
+# (xem src/services/rich_text.py). Tag: p/br, strong/b, em/i, u, s/strike/del,
+# mark (tô nền vàng), sub/sup, span[style màu], ul/ol/li, a[href].
+# --------------------------------------------------------------------------- #
+
+_RT_HEX_RE = re.compile(r"#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b")
+_RT_RGB_RE = re.compile(r"rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)")
+
+
+def _rt_css_color(style: str, prop: str) -> RGBColor | None:
+    """Đọc màu từ inline style ('color'/'background-color'). Không parse được -> None."""
+    # (?<![-\w]) để 'color' không khớp nhầm vào giữa 'background-color'.
+    m = re.search(r"(?<![-\w])" + re.escape(prop) + r"\s*:\s*([^;]+)", style or "")
+    if not m:
+        return None
+    value = m.group(1).strip()
+    hx = _RT_HEX_RE.search(value)
+    if hx:
+        h = hx.group(1)
+        if len(h) == 3:
+            h = "".join(c * 2 for c in h)
+        return RGBColor(int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+    rgb = _RT_RGB_RE.search(value)
+    if rgb:
+        r, g, b = (min(255, int(x)) for x in rgb.groups())
+        return RGBColor(r, g, b)
+    return None
+
+
+def _rt_text_runs(par, text: str, marks: dict, chem: bool) -> None:
+    """1 đoạn text -> run có định dạng; vẫn tự hạ subscript công thức hóa (trừ khi
+    đoạn đó đã nằm trong sub/sup do GV tự đặt)."""
+    if chem and not (marks.get("sub") or marks.get("sup")):
+        segments = formula_runs(text)
+    else:
+        segments = [(text, False)]
+    for segment, chem_sub in segments:
+        run = par.add_run(segment)
+        font = run.font
+        if marks.get("bold"):
+            run.bold = True
+        if marks.get("italic"):
+            run.italic = True
+        if marks.get("underline"):
+            font.underline = True
+        if marks.get("strike"):
+            font.strike = True
+        if marks.get("color") is not None:
+            font.color.rgb = marks["color"]
+        if marks.get("highlight"):
+            font.highlight_color = WD_COLOR_INDEX.YELLOW
+        if marks.get("sup"):
+            font.superscript = True
+        elif marks.get("sub") or chem_sub:
+            font.subscript = True
+
+
+def _rt_add_hyperlink(par, url: str, text: str) -> None:
+    """Hyperlink thật trong docx (relationship + w:hyperlink), xanh gạch chân."""
+    if not url:
+        par.add_run(text)
+        return
+    r_id = par.part.relate_to(url, RELATIONSHIP_TYPE.HYPERLINK, is_external=True)
+    link = OxmlElement("w:hyperlink")
+    link.set(qn("r:id"), r_id)
+    r = OxmlElement("w:r")
+    rpr = OxmlElement("w:rPr")
+    color = OxmlElement("w:color")
+    color.set(qn("w:val"), "0563C1")
+    rpr.append(color)
+    u = OxmlElement("w:u")
+    u.set(qn("w:val"), "single")
+    rpr.append(u)
+    r.append(rpr)
+    t = OxmlElement("w:t")
+    t.set(qn("xml:space"), "preserve")
+    t.text = text
+    r.append(t)
+    link.append(r)
+    par._p.append(link)  # noqa: SLF001 - python-docx chưa có API hyperlink công khai
+
+
+def _rt_inline(par, node, marks: dict, chem: bool) -> None:
+    """Đệ quy phần INLINE của 1 block: text/mark lồng nhau -> run."""
+    from bs4 import NavigableString, Tag
+
+    for child in node.children:
+        if isinstance(child, NavigableString):
+            if str(child):
+                _rt_text_runs(par, str(child), marks, chem)
+            continue
+        if not isinstance(child, Tag):
+            continue
+        name = child.name
+        if name == "br":
+            par.add_run().add_break()
+            continue
+        if name == "a":
+            _rt_add_hyperlink(par, child.get("href", ""), child.get_text(""))
+            continue
+        m = dict(marks)
+        if name in ("strong", "b"):
+            m["bold"] = True
+        elif name in ("em", "i"):
+            m["italic"] = True
+        elif name == "u":
+            m["underline"] = True
+        elif name in ("s", "strike", "del"):
+            m["strike"] = True
+        elif name == "sub":
+            m["sub"] = True
+        elif name == "sup":
+            m["sup"] = True
+        elif name == "mark":
+            m["highlight"] = True
+        elif name == "span":
+            style = child.get("style", "")
+            color = _rt_css_color(style, "color")
+            if color is not None:
+                m["color"] = color
+            if _rt_css_color(style, "background-color") is not None:
+                m["highlight"] = True
+        _rt_inline(par, child, m, chem)
+
+
+def render_rich(container, html: str, *, first_paragraph=None, chem: bool = True) -> None:
+    """Đổ rich text vào Document hoặc ô bảng (_Cell).
+
+    ``first_paragraph``: paragraph có sẵn để dùng cho block đầu (ô bảng có sẵn
+    paragraphs[0]; hoặc paragraph nhãn 'a) Mục tiêu: ' để nội dung nối ngay sau nhãn).
+    """
+    from bs4 import BeautifulSoup, Tag
+
+    soup = BeautifulSoup(html, "html.parser")
+    state = {"first": first_paragraph}
+
+    def next_par(style: str | None = None):
+        par = state["first"]
+        if par is not None:
+            state["first"] = None
+            if style:
+                try:
+                    par.style = style
+                except (KeyError, ValueError):  # style thiếu trong template -> giữ Normal
+                    pass
+            return par
+        try:
+            return container.add_paragraph(style=style) if style else container.add_paragraph()
+        except (KeyError, ValueError):
+            return container.add_paragraph()
+
+    def render_list(list_tag, style: str) -> None:
+        for li in list_tag.find_all("li", recursive=False):
+            # Danh sách lồng trong li: tách ra render TIẾP SAU (docx phẳng 1 cấp).
+            nested = li.find_all(["ul", "ol"], recursive=False)
+            for n in nested:
+                n.extract()
+            _rt_inline(next_par(style), li, {}, chem)
+            for n in nested:
+                render_list(n, "List Bullet" if n.name == "ul" else "List Number")
+
+    for child in soup.children:
+        if not isinstance(child, Tag):
+            text = str(child).strip()
+            if text:  # text trần ngoài block (hiếm) -> 1 paragraph thường
+                _rt_text_runs(next_par(), text, {}, chem)
+            continue
+        if child.name == "p":
+            _rt_inline(next_par(), child, {}, chem)
+        elif child.name in ("ul", "ol"):
+            render_list(child, "List Bullet" if child.name == "ul" else "List Number")
+        else:  # tag block lạ đã bị sanitize unwrap; phòng hờ vẫn đổ text
+            _rt_inline(next_par(), child, {}, chem)
+
+
 def _heading(doc, text: str, level: int = 1) -> None:
     doc.add_heading(text, level=level)
 
@@ -68,7 +249,10 @@ def _labeled(doc, label: str, value: str, chem: bool = True) -> None:
     """Một đoạn dạng '<label>: <value>' với label in đậm."""
     p = doc.add_paragraph()
     p.add_run(f"{label}: ").bold = True
-    if chem:
+    if is_rich(value):
+        # Block đầu của rich text nối ngay sau nhãn, các block sau xuống đoạn mới.
+        render_rich(doc, str(value), first_paragraph=p, chem=chem)
+    elif chem:
         _add_chem(p, str(value))
     else:
         p.add_run(str(value))
@@ -76,6 +260,9 @@ def _labeled(doc, label: str, value: str, chem: bool = True) -> None:
 
 def _fill_cell(cell, text: str) -> None:
     """Đổ text nhiều dòng vào 1 ô bảng, mỗi dòng 1 paragraph, có subscript công thức."""
+    if is_rich(text):
+        render_rich(cell, str(text), first_paragraph=cell.paragraphs[0])
+        return
     lines = str(text).split("\n")
     para = cell.paragraphs[0]
     for i, line in enumerate(lines):
@@ -113,6 +300,13 @@ _MV_LABELS = {
     "setup": "Chuẩn bị", "quiz": "Câu hỏi trắc nghiệm", "tieu_chi": "Tiêu chí", "id": "Số",
     "image_url": "Hình minh họa", "image": "Hình minh họa",
     "video_url": "Liên kết video", "video_link": "Liên kết video", "video": "Liên kết video",
+    "huong_dan": "Hướng dẫn", "huongdan": "Hướng dẫn", "guide": "Hướng dẫn",
+    # Phân hóa (key tiếng Anh do LLM sinh ra)
+    "for_struggling_students": "Học sinh cần hỗ trợ", "struggling_students": "Học sinh cần hỗ trợ",
+    "struggling": "Học sinh cần hỗ trợ", "basic": "Học sinh cần hỗ trợ", "ho_tro": "Học sinh cần hỗ trợ",
+    "for_advanced_students": "Học sinh khá giỏi", "advanced_students": "Học sinh khá giỏi",
+    "advanced": "Học sinh khá giỏi", "mo_rong": "Học sinh khá giỏi",
+    "standard": "Học sinh đại trà", "dat_yeu_cau": "Học sinh đại trà",
 }
 
 
@@ -121,11 +315,21 @@ def _mv_label(key: Any) -> str:
     return _MV_LABELS.get(k, k.replace("_", " ").capitalize())
 
 
+# Tên môn học hiển thị tiếng Việt (dữ liệu cũ lưu "chemistry").
+_SUBJECT_VI = {"chemistry": "Hóa học", "chemical": "Hóa học"}
+
+
+def _subject_vi(subject: Any) -> str:
+    return _SUBJECT_VI.get(str(subject or "").strip().lower(), subject or "Hóa học")
+
+
 def _dict_item_line(item: dict[str, Any]) -> str:
-    """Gộp 1 object trong mảng thành 1 dòng có nhãn tiếng Việt: 'Câu hỏi: … — Lựa chọn: A, B'."""
+    """Gộp 1 object trong mảng thành 1 dòng có nhãn tiếng Việt: 'Câu hỏi: … — Lựa chọn: A, B'.
+
+    Giá trị rich text được hạ về text thuần (dòng gộp không giữ được định dạng)."""
     parts = []
     for k, v in item.items():
-        val = ", ".join(map(str, v)) if isinstance(v, list) else str(v)
+        val = ", ".join(map(plain, v)) if isinstance(v, list) else plain(v)
         if val not in ("", "None"):
             parts.append(f"{_mv_label(k)}: {val}")
     return " — ".join(parts)
@@ -137,10 +341,12 @@ def _render_value(doc, value: Any) -> None:
         for item in value:
             if isinstance(item, dict):
                 _add_chem(doc.add_paragraph(style="List Bullet"), _dict_item_line(item))
-            elif str(item).strip():
-                _add_chem(doc.add_paragraph(style="List Bullet"), str(item))
+            elif plain(item).strip():
+                _add_chem(doc.add_paragraph(style="List Bullet"), plain(item))
     elif isinstance(value, dict):
         _render_view(doc, value)
+    elif is_rich(value):
+        render_rich(doc, str(value))
     elif value not in (None, ""):
         _add_chem(doc.add_paragraph(), str(value))
 
@@ -216,7 +422,7 @@ def build_docx(
     title.alignment = WD_ALIGN_PARAGRAPH.CENTER
     info = doc.add_paragraph()
     info.add_run(
-        f"Môn học/Hoạt động giáo dục: {project.get('subject', 'Hóa học')}; "
+        f"Môn học/Hoạt động giáo dục: {_subject_vi(project.get('subject'))}; "
         f"Lớp: {project.get('grade_level', '')}\n"
         f"Thời gian thực hiện: {_periods(project)} tiết"
     )
@@ -228,8 +434,11 @@ def build_docx(
     ).bold = True
 
     if draft.get("lesson_overview"):
-        ov = doc.add_paragraph()
-        ov.add_run(draft["lesson_overview"]).italic = True
+        if is_rich(draft["lesson_overview"]):
+            render_rich(doc, draft["lesson_overview"])
+        else:
+            ov = doc.add_paragraph()
+            ov.add_run(draft["lesson_overview"]).italic = True
 
     # --- I. MỤC TIÊU ---
     objs = _objectives_dict(draft.get("objectives"))
@@ -289,7 +498,7 @@ def build_docx(
         if to_chuc or san_pham:
             doc.add_paragraph("d) Tổ chức thực hiện:").runs[0].bold = True
             _activity_table(doc, to_chuc or "", san_pham or "")
-        # Phiếu học tập của hoạt động (chỉ luồng one-shot mới gắn inline; luồng flow dẫn
+        # Phiếu học tập của hoạt động (legacy inline; luồng flow dẫn
         # chiếu qua "Tổ chức thực hiện" + nội dung ở phụ lục).
         if step.get("phieu_hoc_tap"):
             doc.add_paragraph("Phiếu học tập:").runs[0].bold = True
@@ -351,7 +560,10 @@ def build_docx(
 
         if draft.get("homework"):
             _heading(doc, "Bài tập về nhà", level=2)
-            _add_chem(doc.add_paragraph(), draft["homework"])
+            if is_rich(draft["homework"]):
+                render_rich(doc, draft["homework"])
+            else:
+                _add_chem(doc.add_paragraph(), draft["homework"])
 
     # --- PHỤ LỤC — HỌC LIỆU (chuẩn CV 5512): nội dung ĐẦY ĐỦ + ảnh, đánh số khớp dẫn chiếu
     # ở mục II/III. Ưu tiên học liệu đã duyệt (có appendix_no); chưa sync -> đánh số tạm.
