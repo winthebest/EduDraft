@@ -12,6 +12,8 @@ import Settings from "./pages/Settings.jsx";
 import Support from "./pages/Support.jsx";
 import Feedback from "./pages/Feedback.jsx";
 import MyMessages from "./pages/MyMessages.jsx";
+import Groups from "./pages/Groups.jsx";
+import GroupDetail from "./pages/GroupDetail.jsx";
 import AdminDashboard from "./pages/AdminDashboard.jsx";
 import AdminUsers from "./pages/AdminUsers.jsx";
 import AdminLessons from "./pages/AdminLessons.jsx";
@@ -89,6 +91,8 @@ export default function App() {
       {/* Everything else lives inside the sidebar + topbar shell. */}
       <Route element={<ProtectedLayout />}>
         <Route path="/app" element={<Dashboard />} />
+        <Route path="/app/groups" element={<Groups />} />
+        <Route path="/app/groups/:id" element={<GroupDetail />} />
         <Route path="/my-messages" element={<MyMessages />} />
         <Route path="/projects/new" element={<LessonForm />} />
         <Route path="/projects/:id" element={<Editor />} />

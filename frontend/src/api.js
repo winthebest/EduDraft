@@ -36,93 +36,6 @@ async function request(path, { method = "GET", body, auth = true, signal } = {})
   return res.json();
 }
 
-// One-shot streaming (SSE) qua fetch + ReadableStream (POST + cookie auth, không dùng
-// EventSource vì nó chỉ GET/không gửi header). Gọi onStage cho mỗi sự kiện tiến trình,
-// trả payload 'done'. Có IDLE TIMEOUT: không nhận byte nào trong idleMs -> coi như đứt kết
-// nối và báo lỗi (chứ không treo vô hạn); mỗi lần có dữ liệu thì reset đồng hồ.
-const SSE_IDLE_MS = 180000; // 3 phút không có tín hiệu -> bỏ (1 LLM call timeout server = 120s)
-
-async function streamGenerate(id, { signal, onStage } = {}) {
-  const ctrl = new AbortController();
-  const onExtAbort = () => ctrl.abort();
-  signal?.addEventListener("abort", onExtAbort);
-  let timedOut = false;
-  let idleTimer;
-  const resetIdle = () => {
-    clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => {
-      timedOut = true;
-      ctrl.abort();
-    }, SSE_IDLE_MS);
-  };
-
-  try {
-    resetIdle();
-    const res = await fetch(`${BASE}/api/v1/projects/${id}/generate/stream`, {
-      method: "POST",
-      headers: { Accept: "text/event-stream" },
-      credentials: "include",
-      signal: ctrl.signal,
-    });
-    if (!res.ok) {
-      if (res.status === 401) handleUnauthorized();
-      let detail = `${res.status}`;
-      try {
-        const data = await res.json();
-        detail = data.detail || detail;
-      } catch {
-        /* ignore */
-      }
-      throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
-    }
-
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buf = "";
-    let result = null;
-    let errDetail = null;
-
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      resetIdle();
-      buf += decoder.decode(value, { stream: true });
-      let sep;
-      // Sự kiện SSE ngăn nhau bằng dòng trống (\n\n).
-      while ((sep = buf.indexOf("\n\n")) >= 0) {
-        const block = buf.slice(0, sep);
-        buf = buf.slice(sep + 2);
-        let event = "message";
-        let dataRaw = "";
-        for (const line of block.split("\n")) {
-          if (line.startsWith("event:")) event = line.slice(6).trim();
-          else if (line.startsWith("data:")) dataRaw += line.slice(5).trim();
-        }
-        if (!dataRaw) continue;
-        let data;
-        try {
-          data = JSON.parse(dataRaw);
-        } catch {
-          continue;
-        }
-        if (event === "stage") onStage?.(data);
-        else if (event === "done") result = data;
-        else if (event === "error") errDetail = data?.detail || "Sinh giáo án thất bại.";
-      }
-    }
-
-    if (errDetail) throw new Error(errDetail);
-    if (!result) throw new Error("Mất kết nối khi đang sinh giáo án. Vui lòng thử lại.");
-    return result;
-  } catch (e) {
-    if (timedOut) throw new Error("Quá thời gian chờ phản hồi. Vui lòng thử lại.");
-    throw e;
-  } finally {
-    clearTimeout(idleTimer);
-    signal?.removeEventListener("abort", onExtAbort);
-  }
-}
-
 export const api = {
   register: (email, password, displayName) =>
     request("/api/v1/auth/register", {
@@ -138,6 +51,9 @@ export const api = {
   logout: () => request("/api/v1/auth/logout", { method: "POST", auth: false }),
   googleLogin: (credential) =>
     request("/api/v1/auth/google", { method: "POST", body: { credential }, auth: false }),
+  // Nút "dùng thử nhanh": backend tạo acc demo mới (user | admin phụ chỉ xem) + set cookie.
+  demoLogin: (kind) =>
+    request("/api/v1/auth/demo", { method: "POST", body: { kind }, auth: false }),
   changePassword: (currentPassword, newPassword) =>
     request("/api/v1/auth/change-password", {
       method: "POST",
@@ -208,6 +124,44 @@ export const api = {
   updateProject: (id, data) => request(`/api/v1/projects/${id}`, { method: "PUT", body: data }),
   deleteProject: (id) => request(`/api/v1/projects/${id}`, { method: "DELETE" }),
 
+  // Tổ chuyên môn: nhóm GV chia sẻ giáo án nội bộ (vào bằng mã mời).
+  listGroups: () => request("/api/v1/groups"),
+  createGroup: (data) => request("/api/v1/groups", { method: "POST", body: data }),
+  joinGroup: (inviteCode) =>
+    request("/api/v1/groups/join", { method: "POST", body: { invite_code: inviteCode } }),
+  groupDetail: (id) => request(`/api/v1/groups/${id}`),
+  regenerateGroupCode: (id) =>
+    request(`/api/v1/groups/${id}/regenerate-code`, { method: "POST" }),
+  updateGroupMemberRole: (id, uid, role) =>
+    request(`/api/v1/groups/${id}/members/${uid}`, { method: "PATCH", body: { role } }),
+  removeGroupMember: (id, uid) =>
+    request(`/api/v1/groups/${id}/members/${uid}`, { method: "DELETE" }),
+  shareLessonToGroup: (id, projectId, note = "") =>
+    request(`/api/v1/groups/${id}/lessons`, {
+      method: "POST",
+      body: { project_id: projectId, note },
+    }),
+  unshareLessonFromGroup: (id, projectId) =>
+    request(`/api/v1/groups/${id}/lessons/${projectId}`, { method: "DELETE" }),
+  approveGroupLesson: (id, projectId) =>
+    request(`/api/v1/groups/${id}/lessons/${projectId}/approve`, { method: "POST" }),
+  pinGroupLesson: (id, projectId) =>
+    request(`/api/v1/groups/${id}/lessons/${projectId}/pin`, { method: "POST" }),
+  groupMessages: (id, { afterId = 0, projectId = null } = {}) => {
+    const qs = new URLSearchParams();
+    if (afterId) qs.set("after_id", afterId);
+    if (projectId != null) qs.set("project_id", projectId);
+    const s = qs.toString();
+    return request(`/api/v1/groups/${id}/messages${s ? `?${s}` : ""}`);
+  },
+  postGroupMessage: (id, content, projectId = null) =>
+    request(`/api/v1/groups/${id}/messages`, {
+      method: "POST",
+      body: { content, project_id: projectId },
+    }),
+  // Nhân bản giáo án (bài mình / bài được chia sẻ / bài trong tổ) thành bản của mình.
+  duplicateProject: (id) => request(`/api/v1/projects/${id}/duplicate`, { method: "POST" }),
+
   // Chia sẻ giáo án
   sharedWithMe: () => request("/api/v1/projects/shared-with-me"),
   listShares: (id) => request(`/api/v1/projects/${id}/shares`),
@@ -241,9 +195,6 @@ export const api = {
     return res.json();
   },
 
-  generate: (id, signal) => request(`/api/v1/projects/${id}/generate`, { method: "POST", signal }),
-  // One-shot có tiến trình THẬT (SSE). opts = { signal, onStage }. Trả payload 'done'.
-  generateStream: (id, opts) => streamGenerate(id, opts),
   // Flow Bước 2: sinh CHỈ khung giáo án (mục tiêu + thiết bị dự kiến + tiến trình).
   generateSkeleton: (id, signal) =>
     request(`/api/v1/projects/${id}/generate-skeleton`, { method: "POST", signal }),

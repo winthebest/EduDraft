@@ -24,6 +24,7 @@ from src.config import get_settings
 from src.services.checklist import lesson_needs_experiment, objectives_list, total_duration
 from src.services.llm import LLMError, call_json, llm_available
 from src.services.precheck import _has_internet_dependency
+from src.services.rich_text import plain
 
 logger = logging.getLogger(__name__)
 
@@ -101,10 +102,11 @@ def _structure_checks(content: dict[str, Any]) -> list[dict[str, Any]]:
         bad_core, miss_tc = [], []
         for i, s in enumerate(proc):
             name = s.get("phase") or f"Hoạt động {i + 1}"
-            miss = [lab for key, lab in core if not str(s.get(key) or "").strip()]
+            # plain(): ô rich text rỗng ("<p></p>") phải bị coi là THIẾU như chuỗi rỗng.
+            miss = [lab for key, lab in core if not plain(s.get(key)).strip()]
             if miss:
                 bad_core.append(f"{name} thiếu {', '.join(miss)}")
-            if not str(s.get("to_chuc_thuc_hien") or "").strip():
+            if not plain(s.get("to_chuc_thuc_hien")).strip():
                 miss_tc.append(name)
         if bad_core:
             checks.append(
@@ -328,7 +330,7 @@ _AXES = {
 }
 
 _JUDGE_SYSTEM = (
-    "Bạn là chuyên gia thẩm định giáo án Hóa học THPT Việt Nam theo Công văn 5512. "
+    "Bạn là chuyên gia thẩm định giáo án Hóa học THPT lớp 10 Việt Nam theo Công văn 5512. "
     "Chấm KHÁCH QUAN, nêu vấn đề cụ thể. Luôn trả về DUY NHẤT một object JSON hợp lệ, "
     "không kèm giải thích ngoài JSON. Viết tiếng Việt."
 )
@@ -336,13 +338,14 @@ _JUDGE_SYSTEM = (
 
 def _compact_draft(content: dict[str, Any]) -> str:
     objd = content.get("objectives")
+    # plain(): LLM judge chấm NỘI DUNG -> hạ rich text về text thuần, khỏi nhiễu tag HTML.
     procedure = [
         {
             "phase": s.get("phase"),
-            "muc_tieu": s.get("muc_tieu"),
-            "noi_dung": s.get("noi_dung"),
-            "san_pham": s.get("san_pham"),
-            "to_chuc": _short(s.get("to_chuc_thuc_hien") or "", 300),
+            "muc_tieu": plain(s.get("muc_tieu")),
+            "noi_dung": plain(s.get("noi_dung")),
+            "san_pham": plain(s.get("san_pham")),
+            "to_chuc": _short(plain(s.get("to_chuc_thuc_hien")), 300),
         }
         for s in (content.get("procedure") or [])
     ]
@@ -351,7 +354,7 @@ def _compact_draft(content: dict[str, Any]) -> str:
         for q in (content.get("quiz") or [])
     ]
     compact = {
-        "overview": content.get("lesson_overview"),
+        "overview": plain(content.get("lesson_overview")),
         "objectives": objd,
         "materials": content.get("materials"),
         "safety_notes": content.get("safety_notes"),
@@ -519,7 +522,7 @@ def _deterministic_flags(content: dict[str, Any], context: dict[str, Any]) -> li
 
     # 4) Thao tác/hóa chất nguy hiểm xuất hiện trong tiến trình.
     for i, s in enumerate(content.get("procedure") or []):
-        blob = " ".join(str(s.get(k) or "") for k in ("noi_dung", "to_chuc_thuc_hien", "san_pham"))
+        blob = " ".join(plain(s.get(k)) for k in ("noi_dung", "to_chuc_thuc_hien", "san_pham"))
         m = _DANGER_RE.search(blob)
         if m:
             flags.append(_flag(

@@ -11,7 +11,7 @@
 
 ```text
 Provider LLM:   Alibaba Qwen (qwen-max cho core, qwen-plus/turbo cho học liệu/quiz).
-1 "giáo án" =   1 lượt sinh (/generate hoặc flow) + 1 lượt kiểm tra chất lượng (LLM judge)
+1 "giáo án" =   flow từng bước + 1 lượt kiểm tra chất lượng (LLM judge)
                 + ~2 lượt chỉnh nhỏ (sinh lại field / phiếu).
 Mức dùng:       Giáo viên thường ~10–20 giáo án/tháng.
 Quy mô đầu:     ~100 user/tháng.
@@ -31,14 +31,13 @@ OCR:            Azure Document Intelligence gói Free F0 (chỉ khi nạp PDF sc
 
 | Thành phần | Model | Chi phí ước tính | Ghi chú |
 |---|---|---:|---|
-| Sinh giáo án (`/generate`) | qwen-max + plus | **$0.0242** | **Đo thực** (mẫu 2 lượt, `eval_metrics.py`) |
+| Sinh giáo án theo flow từng bước | qwen-max + plus | **TBD** | Cần đo lại sau khi gỡ one-shot |
 | Kiểm tra chất lượng (judge) | qwen-max | ~$0.006 | 1 call chấm draft |
 | 2 lượt chỉnh nhỏ (field/phiếu) | qwen-plus | ~$0.004 | sinh lại lẻ |
-| **Tổng / giáo án (đầy đủ)** | | **≈ $0.034** | làm tròn $0.035 |
+| **Tổng / giáo án (đầy đủ)** | | **TBD** | Cần đo lại trên flow từng bước |
 | Embedding RAG (nếu có upload) | Voyage | < $0.001 | embed 1 lần/project, query nhỏ |
 
-> Lưu ý: flow từng bước thường **rẻ hơn** one-shot (chỉ 1 call Pro nhẹ, phần nặng đẩy sang
-> model rẻ) — xem `docs/reference/FLOW_LLM_COST.md §D`. Lấy $0.035/giáo án làm mốc thận trọng.
+> Lưu ý: one-shot đã bị gỡ. Xem `docs/reference/FLOW_LLM_COST.md` để theo dõi chi phí flow hiện tại.
 
 ## 4. Chi phí / user / tháng
 
@@ -65,7 +64,7 @@ Cost/user/tháng = Cost/giáo án × Số giáo án/user/tháng
 
 ## 6. Tổng hợp theo quy mô
 
-Giả định trung bình **$0.70 LLM / user / tháng** (kịch bản nặng, 20 giáo án):
+Phần dưới là mô hình tính cũ, cần cập nhật lại sau khi có số đo flow từng bước. Giả định lịch sử từng dùng **$0.70 LLM / user / tháng** (kịch bản nặng, 20 giáo án):
 
 | Quy mô | LLM/tháng | Hạ tầng/tháng | Tổng/tháng | Cost / user / tháng |
 |---|---:|---:|---:|---:|

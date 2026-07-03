@@ -91,10 +91,14 @@ async def get_user_within_quota(
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> User:
-    """Chặn sinh khi user đã vượt hạn mức tháng (chỉ khi QUOTA_ENFORCE bật) -> 429."""
+    """Chặn sinh khi user đã vượt hạn mức tháng (chỉ khi QUOTA_ENFORCE bật) -> 429.
+
+    Riêng acc demo tự tạo (users.demo_token != NULL): hạn mức chặn CỨNG bất kể
+    QUOTA_ENFORCE — khách vãng lai không được đốt ngân sách LLM chung.
+    """
     from src.services import quota
 
-    message = quota.over_limit(db, user.id)
+    message = quota.over_limit(db, user.id, force=user.demo_token is not None)
     if message:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=message

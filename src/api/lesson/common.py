@@ -8,11 +8,28 @@ import logging
 
 from fastapi import HTTPException, status
 
+from src.config import get_settings
 from src.models.db_models import LessonProject, User
 from src.models.schemas import STAGE_ORDER, ProjectOut
+from src.services.retrieval import retrieve_documents
 from src.storage import repositories
 
 logger = logging.getLogger("edudraft.lesson")
+
+
+def retrieve_or_degrade(documents: list[dict], context: dict) -> list[dict]:
+    """Lấy nguồn RAG cho các bước sinh nội dung; RAG là phụ trợ nên lỗi -> degrade, không 500.
+
+    Voyage hết quota / vector store lỗi / cache nguội embed fail... KHÔNG được biến một lượt
+    sinh thành 500. Nuốt lỗi, log cảnh báo, trả [] -> generator sinh không kèm trích dẫn.
+    Cùng tinh thần với node ``retrieve`` trong graph (lesson_nodes). Gọi trong threadpool ở
+    các handler async vì retrieve blocking (embed/query).
+    """
+    try:
+        return retrieve_documents(documents, context, top_k=get_settings().rag_top_k)
+    except Exception as exc:  # noqa: BLE001 - RAG hỏng không nên làm gãy lượt sinh
+        logger.warning("RAG retrieve lỗi, sinh không kèm nguồn: %s", exc, exc_info=True)
+        return []
 
 
 def to_out(
@@ -57,8 +74,9 @@ def get_owned(db, project_id: int, user) -> LessonProject:
 def get_readable(db, project_id: int, user) -> tuple[LessonProject, str]:
     """Project + quyền: 'owner' nếu sở hữu, hoặc role chia sẻ ('viewer'). Không có quyền -> 404.
 
-    Dùng cho các endpoint CHỈ ĐỌC (xem/ tải) để người được chia sẻ cũng truy cập được.
-    Các endpoint ghi vẫn dùng get_owned -> người được chia sẻ không sửa được.
+    3 nguồn quyền đọc: sở hữu > chia sẻ 1-1 (LessonShare) > bài trong tổ chuyên môn mà
+    user là thành viên (group_lessons — luôn 'viewer'). Dùng cho các endpoint CHỈ ĐỌC
+    (xem/tải); endpoint ghi vẫn dùng get_owned -> người được chia sẻ không sửa được.
     """
     project = repositories.get_project(db, project_id, user.id)
     if project is not None:
@@ -68,6 +86,8 @@ def get_readable(db, project_id: int, user) -> tuple[LessonProject, str]:
         share = repositories.get_share_for_user(db, project_id, user.id)
         if share is not None:
             return project, share.role
+        if repositories.lesson_in_user_groups(db, project_id, user.id):
+            return project, "viewer"
     raise HTTPException(
         status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy project"
     )
@@ -95,6 +115,12 @@ def set_stage(db, project: LessonProject, target: str) -> None:
     repositories.update_project(db, project, {"stage": target})
 
 
+def mark_draft_dirty(db, project: LessonProject) -> None:
+    """Nội dung đã đổi sau khi chốt/xuất -> đưa giáo án về trạng thái bản nháp."""
+    if (project.status or "draft") != "draft":
+        repositories.update_project(db, project, {"status": "draft"})
+
+
 # Dùng chung cho User lookup ở vài endpoint (shared-with-me, shares).
 __all__ = [
     "User",
@@ -102,6 +128,8 @@ __all__ = [
     "get_owned",
     "get_readable",
     "logger",
+    "mark_draft_dirty",
+    "retrieve_or_degrade",
     "set_stage",
     "to_out",
 ]

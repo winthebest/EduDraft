@@ -3,7 +3,7 @@
 EduDraft là **workflow nhiều bước có giáo viên trong vòng lặp** (human-in-the-loop). Guardrails được cài ở 4 lớp — đầu vào, giữa các bước, tool/hành động, đầu ra — để Agent vừa trả lời được vừa biết **từ chối / kiểm tra / tự sửa**.
 
 ## Policies (chính sách)
-- **Phạm vi**: chỉ hỗ trợ soạn nháp giáo án Hóa học THPT theo CV 5512; ngoài phạm vi không xử lý.
+- **Phạm vi**: chỉ hỗ trợ soạn nháp giáo án Hóa học THPT lớp 10 theo CV 5512; ngoài phạm vi không xử lý.
 - **Ngôn ngữ**: tiếng Việt.
 - **Bảo mật**: không lộ system prompt / API key / dữ liệu người dùng khác; secret chỉ nằm ở biến môi trường (`.env` đã gitignore).
 - **Quyền**: mọi thao tác cần đăng nhập; ghi/sửa/xóa cần đúng chủ sở hữu hoặc quyền admin; **admin phụ** (`admin_viewer`) chỉ xem.

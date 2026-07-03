@@ -33,7 +33,7 @@ async def create_slide_plan(
     if cached and not force:
         plan, used_mock, regenerated = cached, bool(content.get("slide_plan_used_mock")), False
     else:
-        # LLM blocking -> threadpool (như /generate) để không chặn event loop.
+        # LLM blocking -> threadpool để không chặn event loop.
         plan, used_mock = await run_in_threadpool(
             slides_service.generate_slide_plan, build_context(project), content
         )

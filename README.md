@@ -1,13 +1,13 @@
 # 🧪 EduDraft AI
 
-> Tóm tắt 1 câu: Soạn giáo án Hóa học THPT theo CV 5512 tốn nhiều giờ thủ công → **agent LangGraph sinh nháp giáo án + học liệu + quiz** có checklist chất lượng, cho **giáo viên Hóa THPT**.
+> Tóm tắt 1 câu: Soạn giáo án Hóa học THPT lớp 10 theo CV 5512 tốn nhiều giờ thủ công → **agent LangGraph sinh nháp giáo án + học liệu + quiz** có checklist chất lượng, cho **giáo viên Hóa lớp 10**.
 
 > 🎓 Dự án thuộc **VinUni AI20K Build Phase — Cohort 2** (`AI20K-Build-Cohort-2/C2-App-019`).
 
 ## Vấn đề (Problem)
 
-Soạn một bộ giáo án Hóa học THPT đúng khung **Công văn 5512** rất tốn công:
-- **Ai gặp vấn đề:** các giáo viên, cụ thể hơn là giáo viên Hóa THPT phải soạn giáo án cho từng bài theo cấu trúc - thứ mà luôn thay đổi, cập nhật liên tục - hiện nay là CV 5512 (mục tiêu tách 3 phần · 4 hoạt động · mỗi hoạt động a/b/c/d), kèm học liệu, quiz + đáp án, lưu ý an toàn thí nghiệm.
+Soạn một bộ giáo án Hóa học THPT lớp 10 đúng khung **Công văn 5512** rất tốn công:
+- **Ai gặp vấn đề:** các giáo viên, cụ thể hơn là giáo viên Hóa lớp 10 phải soạn giáo án cho từng bài theo cấu trúc - thứ mà luôn thay đổi, cập nhật liên tục - hiện nay là CV 5512 (mục tiêu tách 3 phần · 4 hoạt động · mỗi hoạt động a/b/c/d), kèm học liệu, quiz + đáp án, lưu ý an toàn thí nghiệm.
 - **Tốn kém:** mỗi bài tốn nhiều giờ gõ tay và rà soát thủ công; làm lặp lại cho cả chương/học kỳ.
 - **Giải pháp hiện tại chưa đủ:** chatbot tổng quát không bám khung 5512, không kiểm tra chất lượng (thiếu mục tiêu, các phương trình có thể sai sót,thí nghiệm thiếu lưu ý an toàn), và đặc biệt cấu trúc file sẽ không đạt chuẩn theo giáo viên mong muốn.
 
@@ -22,7 +22,7 @@ EduDraft AI sinh tự động một bộ giáo án hoàn chỉnh và để **gi�
 
 ## Target User
 
-- **Primary:** giáo viên Hóa học THPT cần soạn nhanh giáo án đúng khung CV 5512.
+- **Primary:** giáo viên Hóa học lớp 10 cần soạn nhanh giáo án đúng khung CV 5512.
 - **Secondary:** tổ chuyên môn / sinh viên sư phạm Hóa tham khảo khung bài dạy mẫu.
 
 ## Tech Stack
@@ -105,10 +105,15 @@ cd frontend && npm install && npm run dev
 | POST | /api/v1/projects/{id}/documents | Lưu tài liệu nguồn (RAG) |
 | POST | /api/v1/documents/extract-pdf | Trích text PDF + vision OCR (FR-02) |
 | POST | /api/v1/projects/{id}/classify | Đề xuất loại bài (FR-18) |
-| POST | /api/v1/projects/{id}/generate | Sinh nháp giáo án (LangGraph) |
+| POST | /api/v1/projects/{id}/generate-skeleton | Sinh khung giáo án theo flow từng bước |
+| POST | /api/v1/projects/{id}/propose-materials | Đề xuất học liệu theo từng hoạt động |
+| POST | /api/v1/projects/{id}/generate-materials | Sinh học liệu đã chọn |
+| POST | /api/v1/projects/{id}/sync | Đồng bộ học liệu đã duyệt vào giáo án |
 | GET · PUT | /api/v1/projects/{id}/draft | Đọc / sửa draft |
 | POST | /api/v1/projects/{id}/checklist | Tính lại checklist 13 tiêu chí |
 | GET | /api/v1/projects/{id}/export.docx | Xuất giáo án ra Word |
+| POST | /api/v1/projects/{id}/duplicate | Nhân bản giáo án (bài mình / bài được chia sẻ / bài trong tổ) |
+| GET · POST | /api/v1/groups · /join · /{id}/… | Tổ chuyên môn: chia sẻ giáo án nội bộ, duyệt/ghim, thảo luận |
 | GET | /api/v1/templates | Khung CV 5512 |
 
 > Tài liệu API đầy đủ: [`docs/reference/API.md`](docs/reference/API.md).

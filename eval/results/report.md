@@ -2,7 +2,7 @@
 
 > Báo cáo đánh giá chất lượng sản phẩm theo tiêu chí BTC.
 > Số liệu vận hành/chất lượng được **đo thật** bằng `evidences/eval_metrics.py` & `evidences/eval_retrieval.py`
-> (20 lượt `/generate`, LLM Qwen-max thật, `mock rate = 0%`, ngày đo 2026-06-27).
+> (Baseline lịch sử: 20 lượt one-shot cũ, LLM Qwen-max thật, `mock rate = 0%`, ngày đo 2026-06-27).
 > Bằng chứng chi tiết: [`evidences/evaluation/`](../../../evidences/evaluation/) · [`evidences/EVAL_EVIDENCES.md`](../../../evidences/EVAL_EVIDENCES.md).
 
 ---
@@ -12,7 +12,7 @@
 | Metric | Target | Actual | Status |
 |--------|--------|--------|--------|
 | Response accuracy (checklist pass rate, 13 tiêu chí 5512) | >80% | **98.5%** | ✅ |
-| Success rate (`/generate` HTTP 200) | ≥95% | **100%** (20/20) | ✅ |
+| Success rate (baseline one-shot cũ) | ≥95% | **100%** (20/20) | ✅ |
 | Response latency end-to-end — p50 | <45s¹ | **44.7s** (avg 59.9s · p95 115.6s) | ✅ p50 / ⚠️ p95 |
 | Cost / generation (giá Qwen thật) | <$0.03 | **$0.0378** | ⚠️ |
 | Mock rate (0% = dùng LLM thật) | <5% | **0%** | ✅ |

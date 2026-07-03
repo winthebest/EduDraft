@@ -106,17 +106,27 @@ sequenceDiagram
     API->>LLM: classify_lesson_type (fallback heuristic)
     API-->>FE: lesson_type đề xuất
 
-    T->>FE: Tạo & sinh nháp
-    FE->>API: POST /projects/{id}/generate
-    API->>G: run_generator(context, documents)
-    G->>RAG: retrieve top-k (nếu có document)
-    RAG->>RAG: embed query (Voyage) → pgvector top-k
-    RAG-->>G: source chunks
-    G->>LLM: core → extras (học liệu + quiz, gộp 1 call; mock nếu lỗi)
-    G->>G: merge → checklist → regen loop
-    G-->>API: draft + checklist + sources + warnings
+    T->>FE: Tạo khung
+    FE->>API: POST /projects/{id}/generate-skeleton
+    API->>RAG: retrieve top-k (nếu có document)
+    RAG-->>API: source chunks
+    API->>LLM: skeleton
+    API->>DB: upsert draft skeleton
+
+    T->>FE: Duyệt khung + chọn học liệu
+    FE->>API: POST /projects/{id}/propose-materials
+    API->>LLM: đề xuất học liệu
+    T->>FE: Chọn/cấu hình học liệu
+    FE->>API: PUT /projects/{id}/selections
+
+    T->>FE: Sinh học liệu + đồng bộ
+    FE->>API: POST /projects/{id}/generate-materials
+    API->>LLM: sinh từng học liệu đã chọn
+    API-->>FE: GenerateMaterialsResponse
+    FE->>API: POST /projects/{id}/sync
+    API->>DB: upsert draft synced
     API->>DB: upsert drafts
-    API-->>FE: GenerateResponse
+    API-->>FE: SyncResponse
 
     Note over T,DB: Rà soát & xuất bản
     T->>FE: Sửa module

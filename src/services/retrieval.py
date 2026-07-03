@@ -83,7 +83,7 @@ def retrieve_documents(
 def ingest_project(documents: list[dict[str, Any]], *, project_id: int) -> dict[str, int]:
     """Nạp CHỦ ĐỘNG (chunk+embed) toàn bộ tài liệu của project vào kho persistent.
 
-    Tách bước ingest khỏi /generate (PERSISTENT_RAG_PLAN). Idempotent nhờ ``ensure_ingested``:
+    Tách bước ingest khỏi các bước sinh nội dung (PERSISTENT_RAG_PLAN). Idempotent nhờ ``ensure_ingested``:
     chỉ embed chunk THIẾU + dọn chunk thừa (nội dung đổi) -> gọi lại KHÔNG nhân đôi chunk.
     Truyền TOÀN BỘ tài liệu của project để dọn-thừa tính đúng. Trả ``{chunk_count}`` = số
     chunk của project trong kho sau khi nạp (để báo cáo/hiển thị). Lỗi embed -> raise cho

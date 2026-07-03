@@ -30,8 +30,16 @@ def create_user(
     email: str,
     display_name: str,
     password_hash: str,
+    role: str = "user",
+    demo_token: str | None = None,
 ) -> User:
-    user = User(email=email, display_name=display_name, password_hash=password_hash)
+    user = User(
+        email=email,
+        display_name=display_name,
+        password_hash=password_hash,
+        role=role,
+        demo_token=demo_token,
+    )
     db.add(user)
     db.commit()
     db.refresh(user)
@@ -152,8 +160,83 @@ def update_user(db: Session, user: User, data: dict) -> User:
 
 
 def delete_user(db: Session, user: User) -> None:
+    """Xóa user + dọn các dòng phụ thuộc không có cascade ORM.
+
+    Projects/documents/drafts đi theo cascade quan hệ. Còn lại phải dọn tay để Postgres
+    không vướng FK: quota + chia sẻ (2 chiều) + dấu vết trong tổ chuyên môn xóa hẳn;
+    usage_events/support_messages giữ lại cho thống kê nhưng gỡ user_id (cột nullable).
+    """
+    from sqlalchemy import update as sa_update
+
+    from src.models.db_models import (
+        Group,
+        GroupLesson,
+        GroupMember,
+        GroupMessage,
+        LessonShare,
+        SupportMessage,
+        UsageEvent,
+    )
+
+    uid = user.id
+    db.query(UserQuota).filter(UserQuota.user_id == uid).delete()
+    db.query(LessonShare).filter(
+        (LessonShare.owner_id == uid) | (LessonShare.shared_with_user_id == uid)
+    ).delete()
+    # Tổ chuyên môn: gỡ bài user chia sẻ / bài thuộc project của user (project sắp cascade
+    # nhưng group_lessons/messages tham chiếu FK không có cascade ORM), tin nhắn, tư cách
+    # thành viên. Tổ user tạo: chuyển created_by cho thành viên khác (ưu tiên tổ trưởng);
+    # tổ không còn ai -> xóa cả tổ.
+    project_ids = [p.id for p in user.projects]
+    db.query(GroupLesson).filter(
+        (GroupLesson.shared_by == uid) | (GroupLesson.project_id.in_(project_ids))
+    ).delete(synchronize_session=False)
+    db.query(GroupMessage).filter(
+        (GroupMessage.user_id == uid) | (GroupMessage.project_id.in_(project_ids))
+    ).delete(synchronize_session=False)
+    db.query(GroupMember).filter(GroupMember.user_id == uid).delete()
+    for group in db.scalars(select(Group).where(Group.created_by == uid)):
+        heir = db.scalar(
+            select(GroupMember)
+            .where(GroupMember.group_id == group.id)
+            .order_by(GroupMember.role != "to_truong", GroupMember.joined_at)
+        )
+        if heir is not None:
+            group.created_by = heir.user_id
+        else:
+            db.query(GroupLesson).filter(GroupLesson.group_id == group.id).delete()
+            db.query(GroupMessage).filter(GroupMessage.group_id == group.id).delete()
+            db.delete(group)
+    db.execute(
+        sa_update(UsageEvent).where(UsageEvent.user_id == uid).values(user_id=None)
+    )
+    db.execute(
+        sa_update(SupportMessage)
+        .where(SupportMessage.user_id == uid)
+        .values(user_id=None)
+    )
     db.delete(user)
     db.commit()
+
+
+def delete_expired_demo_users(db: Session, ttl_days: int) -> int:
+    """Dọn acc demo (users.demo_token != NULL) tạo quá ``ttl_days`` ngày. Trả số acc đã xóa.
+
+    Chạy lúc app khởi động — acc demo sinh từ nút "dùng thử" ở màn đăng nhập.
+    """
+    from datetime import UTC, datetime, timedelta
+
+    if ttl_days <= 0:
+        return 0
+    cutoff = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=ttl_days)
+    expired = list(
+        db.scalars(
+            select(User).where(User.demo_token.is_not(None), User.created_at < cutoff)
+        )
+    )
+    for user in expired:
+        delete_user(db, user)
+    return len(expired)
 
 
 # ---- quota (GĐ5) ----
@@ -521,9 +604,281 @@ def update_project(db: Session, project: LessonProject, data: dict) -> LessonPro
 
 
 def delete_project(db: Session, project: LessonProject) -> None:
-    """Xóa project + cascade documents & drafts (quan hệ đã cấu hình cascade)."""
+    """Xóa project + cascade documents & drafts (quan hệ đã cấu hình cascade).
+
+    Dọn kèm dấu vết trong tổ chuyên môn (bài đã chia sẻ vào tổ + bình luận dưới bài) —
+    2 bảng này tham chiếu FK tới lesson_projects nhưng không có cascade ORM.
+    """
+    from src.models.db_models import GroupLesson, GroupMessage
+
+    db.query(GroupLesson).filter(GroupLesson.project_id == project.id).delete()
+    db.query(GroupMessage).filter(GroupMessage.project_id == project.id).delete()
     db.delete(project)
     db.commit()
+
+
+# ---- tổ chuyên môn (groups) ----
+def _new_invite_code(db: Session) -> str:
+    """Sinh mã mời 8 ký tự A-Z0-9 (secrets), thử lại nếu trùng (xác suất cực thấp)."""
+    import secrets
+    import string
+
+    from src.models.db_models import Group
+
+    alphabet = string.ascii_uppercase + string.digits
+    for _ in range(20):
+        code = "".join(secrets.choice(alphabet) for _ in range(8))
+        if db.scalar(select(Group).where(Group.invite_code == code)) is None:
+            return code
+    raise RuntimeError("Không sinh được mã mời duy nhất")
+
+
+def create_group(
+    db: Session, *, name: str, description: str, subject: str, created_by: int
+):
+    """Tạo tổ + người tạo tự động là thành viên role to_truong."""
+    from src.models.db_models import Group, GroupMember
+
+    group = Group(
+        name=name,
+        description=description,
+        subject=subject,
+        invite_code=_new_invite_code(db),
+        created_by=created_by,
+    )
+    db.add(group)
+    db.flush()  # lấy group.id cho dòng thành viên trước khi commit chung
+    db.add(GroupMember(group_id=group.id, user_id=created_by, role="to_truong"))
+    db.commit()
+    db.refresh(group)
+    return group
+
+
+def get_group(db: Session, group_id: int):
+    from src.models.db_models import Group
+
+    return db.get(Group, group_id)
+
+
+def get_group_by_invite_code(db: Session, code: str):
+    from src.models.db_models import Group
+
+    return db.scalar(select(Group).where(Group.invite_code == code.strip().upper()))
+
+
+def regenerate_invite_code(db: Session, group) -> None:
+    group.invite_code = _new_invite_code(db)
+    db.commit()
+    db.refresh(group)
+
+
+def list_groups_for_user(db: Session, user_id: int) -> list[tuple]:
+    """[(group, role_của_mình)] các tổ user tham gia, mới vào trước."""
+    from src.models.db_models import Group, GroupMember
+
+    rows = db.execute(
+        select(Group, GroupMember.role)
+        .join(GroupMember, GroupMember.group_id == Group.id)
+        .where(GroupMember.user_id == user_id)
+        .order_by(GroupMember.joined_at.desc())
+    ).all()
+    return [(g, role) for g, role in rows]
+
+
+def get_member(db: Session, group_id: int, user_id: int):
+    """Dòng thành viên (kiểm quyền) — None nếu user không ở trong tổ."""
+    from src.models.db_models import GroupMember
+
+    return db.scalar(
+        select(GroupMember).where(
+            GroupMember.group_id == group_id, GroupMember.user_id == user_id
+        )
+    )
+
+
+def add_member(db: Session, group_id: int, user_id: int, role: str = "gv_moi"):
+    from src.models.db_models import GroupMember
+
+    member = GroupMember(group_id=group_id, user_id=user_id, role=role)
+    db.add(member)
+    db.commit()
+    db.refresh(member)
+    return member
+
+
+def list_members(db: Session, group_id: int) -> list[tuple]:
+    """[(member, user)] thành viên tổ — tổ trưởng trước, rồi theo ngày vào."""
+    from src.models.db_models import GroupMember
+
+    rows = db.execute(
+        select(GroupMember, User)
+        .join(User, User.id == GroupMember.user_id)
+        .where(GroupMember.group_id == group_id)
+        .order_by(GroupMember.role != "to_truong", GroupMember.joined_at)
+    ).all()
+    return [(m, u) for m, u in rows]
+
+
+def update_member_role(db: Session, member, role: str):
+    member.role = role
+    db.commit()
+    db.refresh(member)
+    return member
+
+
+def remove_member(db: Session, member) -> None:
+    db.delete(member)
+    db.commit()
+
+
+def count_to_truong(db: Session, group_id: int) -> int:
+    from src.models.db_models import GroupMember
+
+    return db.scalar(
+        select(func.count(GroupMember.id)).where(
+            GroupMember.group_id == group_id, GroupMember.role == "to_truong"
+        )
+    ) or 0
+
+
+def group_stats(db: Session, group_ids: list[int]) -> dict[int, dict]:
+    """{group_id: {members, lessons}} — gom 2 query cho trang danh sách tổ."""
+    from src.models.db_models import GroupLesson, GroupMember
+
+    out = {gid: {"members": 0, "lessons": 0} for gid in group_ids}
+    if not group_ids:
+        return out
+    for gid, n in db.execute(
+        select(GroupMember.group_id, func.count(GroupMember.id))
+        .where(GroupMember.group_id.in_(group_ids))
+        .group_by(GroupMember.group_id)
+    ).all():
+        out[gid]["members"] = n
+    for gid, n in db.execute(
+        select(GroupLesson.group_id, func.count(GroupLesson.id))
+        .where(GroupLesson.group_id.in_(group_ids))
+        .group_by(GroupLesson.group_id)
+    ).all():
+        out[gid]["lessons"] = n
+    return out
+
+
+def share_lesson_to_group(
+    db: Session, *, group_id: int, project_id: int, shared_by: int, note: str = ""
+):
+    from src.models.db_models import GroupLesson
+
+    row = GroupLesson(
+        group_id=group_id, project_id=project_id, shared_by=shared_by, note=note
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+def get_group_lesson(db: Session, group_id: int, project_id: int):
+    from src.models.db_models import GroupLesson
+
+    return db.scalar(
+        select(GroupLesson).where(
+            GroupLesson.group_id == group_id, GroupLesson.project_id == project_id
+        )
+    )
+
+
+def list_group_lessons(db: Session, group_id: int) -> list[tuple]:
+    """[(group_lesson, project, user_chia_sẻ)] — bài ghim trước, rồi mới nhất trước."""
+    from src.models.db_models import GroupLesson
+
+    rows = db.execute(
+        select(GroupLesson, LessonProject, User)
+        .join(LessonProject, LessonProject.id == GroupLesson.project_id)
+        .join(User, User.id == GroupLesson.shared_by)
+        .where(GroupLesson.group_id == group_id)
+        .order_by(GroupLesson.pinned.desc(), GroupLesson.created_at.desc())
+    ).all()
+    return [(gl, p, u) for gl, p, u in rows]
+
+
+def remove_group_lesson(db: Session, row) -> None:
+    from src.models.db_models import GroupMessage
+
+    # Bình luận dưới bài chỉ có nghĩa trong ngữ cảnh bài còn trong tổ -> dọn kèm.
+    db.query(GroupMessage).filter(
+        GroupMessage.group_id == row.group_id, GroupMessage.project_id == row.project_id
+    ).delete()
+    db.delete(row)
+    db.commit()
+
+
+def lesson_in_user_groups(db: Session, project_id: int, user_id: int) -> bool:
+    """Project có nằm trong tổ nào user là thành viên không (mở quyền đọc theo tổ)."""
+    from src.models.db_models import GroupLesson, GroupMember
+
+    return (
+        db.scalar(
+            select(GroupLesson.id)
+            .join(GroupMember, GroupMember.group_id == GroupLesson.group_id)
+            .where(
+                GroupLesson.project_id == project_id,
+                GroupMember.user_id == user_id,
+            )
+            .limit(1)
+        )
+        is not None
+    )
+
+
+def list_group_messages(
+    db: Session,
+    group_id: int,
+    *,
+    after_id: int = 0,
+    project_id: int | None = None,
+    limit: int = 50,
+) -> list[tuple]:
+    """[(message, user)] tin nhắn tổ (project_id=None) / bình luận 1 bài, cũ -> mới.
+
+    after_id > 0: chỉ trả tin MỚI HƠN id đó (FE polling nối thêm, không tải lại cả list).
+    Không after_id: trả ``limit`` tin gần nhất (vẫn xếp cũ -> mới để render).
+    """
+    from src.models.db_models import GroupMessage
+
+    stmt = (
+        select(GroupMessage, User)
+        .join(User, User.id == GroupMessage.user_id)
+        .where(GroupMessage.group_id == group_id)
+    )
+    stmt = (
+        stmt.where(GroupMessage.project_id == project_id)
+        if project_id is not None
+        else stmt.where(GroupMessage.project_id.is_(None))
+    )
+    limit = max(1, min(limit, 200))
+    if after_id > 0:
+        rows = db.execute(
+            stmt.where(GroupMessage.id > after_id).order_by(GroupMessage.id).limit(limit)
+        ).all()
+    else:
+        # Lấy `limit` tin MỚI NHẤT rồi đảo lại cho đúng chiều hiển thị.
+        rows = db.execute(stmt.order_by(GroupMessage.id.desc()).limit(limit)).all()
+        rows = list(reversed(rows))
+    return [(m, u) for m, u in rows]
+
+
+def post_group_message(
+    db: Session, *, group_id: int, user_id: int, content: str, project_id: int | None
+):
+    from src.models.db_models import GroupMessage
+
+    msg = GroupMessage(
+        group_id=group_id, user_id=user_id, content=content, project_id=project_id
+    )
+    db.add(msg)
+    db.commit()
+    db.refresh(msg)
+    return msg
 
 
 # ---- documents ----

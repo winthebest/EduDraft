@@ -76,7 +76,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="EduDraft AI",
-    description="Trợ lý sinh nháp giáo án Hóa học THPT — FastAPI + LangGraph",
+    description="Trợ lý sinh nháp giáo án Hóa học THPT lớp 10 — FastAPI + LangGraph",
     version="1.0.0",
     lifespan=lifespan,
 )
@@ -96,7 +96,7 @@ class ObservabilityMiddleware:
     """Pure ASGI middleware: gắn request_id + log mọi request (kèm exception/traceback).
 
     Dùng ASGI thuần (không BaseHTTPMiddleware) để contextvar request_id set ở đây LAN
-    chắc chắn xuống endpoint và ``run_in_threadpool`` (nơi /generate chạy) -> mọi dòng log
+    chắc chắn xuống endpoint và ``run_in_threadpool`` (các bước sinh/check chạy blocking) -> mọi dòng log
     của cùng request mang cùng id, trace được. Exception chưa xử lý -> log traceback (lỗi
     gì + ở file/dòng nào) rồi ném tiếp để FastAPI trả 500. Bỏ qua /health.
     """
