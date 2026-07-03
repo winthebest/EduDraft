@@ -4,6 +4,18 @@ import { api } from "../api.js";
 import ShareDialog from "../components/ShareDialog.jsx";
 import ActionMenu from "../components/ActionMenu.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
+import SelectMenu from "../components/SelectMenu.jsx";
+
+const STATUS_OPTIONS = [
+  { value: "all", label: "Tất cả trạng thái" },
+  { value: "draft", label: "Bản nháp" },
+  { value: "reviewed", label: "Đã duyệt" },
+  { value: "exported", label: "Đã xuất" },
+];
+
+const FilterIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 3H2l8 9.5V20l4-2v-5.5L22 3Z" /></svg>
+);
 import SlideInputDialog from "../components/SlideInputDialog.jsx";
 import SlidePickerDialog from "../components/SlidePickerDialog.jsx";
 import { FEATURE_SLIDES } from "../flags.js";
@@ -230,15 +242,13 @@ export default function Dashboard() {
               aria-label="Tìm bài học"
             />
           </label>
-          <div className="dash-filter">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 3H2l8 9.5V20l4-2v-5.5L22 3Z" /></svg>
-            <select value={statusF} onChange={(e) => setStatusF(e.target.value)} aria-label="Lọc theo trạng thái">
-              <option value="all">Tất cả trạng thái</option>
-              <option value="draft">Bản nháp</option>
-              <option value="reviewed">Đã duyệt</option>
-              <option value="exported">Đã xuất</option>
-            </select>
-          </div>
+          <SelectMenu
+            value={statusF}
+            onChange={setStatusF}
+            options={STATUS_OPTIONS}
+            icon={<FilterIcon />}
+            ariaLabel="Lọc theo trạng thái"
+          />
         </div>
       </div>
 

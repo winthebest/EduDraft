@@ -4,7 +4,19 @@ import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import Icon from "../components/Icon.jsx";
 import LessonCombobox from "../components/LessonCombobox.jsx";
+import SelectMenu from "../components/SelectMenu.jsx";
 import { getLessonOptions } from "../data/lessonCatalog.js";
+
+const SERIES_OPTIONS = [
+  { value: "KNTT", label: "Kết nối tri thức" },
+  { value: "CTST", label: "Chân trời sáng tạo" },
+  { value: "CanhDieu", label: "Cánh diều" },
+];
+const GRADE_OPTIONS = [
+  { value: "10", label: "Lớp 10" },
+  { value: "11", label: "Lớp 11" },
+  { value: "12", label: "Lớp 12" },
+];
 
 // Admin (xem panel debug OCR) xác định theo email allowlist — cấu hình qua
 // VITE_ADMIN_EMAILS (phân tách bằng dấu phẩy); mặc định tài khoản demo.
@@ -209,7 +221,7 @@ export default function LessonForm() {
           content: f.source_text,
         });
       }
-      // Vào thẳng Editor để giáo viên bắt đầu flow từng bước: tạo khung -> chọn học liệu.
+      // Vào thẳng Editor để giáo viên tạo khung theo flow từng bước (có duyệt giữa chừng).
       navigate(`/projects/${project.id}`);
     } catch (err) {
       setError(err.message);
@@ -268,12 +280,15 @@ export default function LessonForm() {
 
           <div className="row">
             <div className="col">
-              <label htmlFor="series">Bộ sách</label>
-              <select id="series" value={f.textbook_series} onChange={setCatalogKey("textbook_series")} disabled={lockInfo}>
-                <option value="KNTT">Kết nối tri thức</option>
-                <option value="CTST">Chân trời sáng tạo</option>
-                <option value="CanhDieu">Cánh diều</option>
-              </select>
+              <label>Bộ sách</label>
+              <SelectMenu
+                block
+                value={f.textbook_series}
+                options={SERIES_OPTIONS}
+                disabled={lockInfo}
+                ariaLabel="Bộ sách"
+                onChange={(v) => setCatalogKey("textbook_series")({ target: { value: v } })}
+              />
             </div>
             <div className="col col-narrow">
               <label htmlFor="nperiods">Số tiết</label>
@@ -290,21 +305,30 @@ export default function LessonForm() {
 
           <div className="row">
             <div className="col">
-              <label htmlFor="grade">Khối lớp</label>
-              <select id="grade" value={f.grade_level} onChange={setCatalogKey("grade_level")} disabled={lockInfo}>
-                <option value={10}>Lớp 10</option>
-              </select>
+              <label>Khối lớp</label>
+              <SelectMenu
+                block
+                value={String(f.grade_level)}
+                options={GRADE_OPTIONS}
+                disabled={lockInfo}
+                ariaLabel="Khối lớp"
+                onChange={(v) => setCatalogKey("grade_level")({ target: { value: v } })}
+              />
             </div>
             <div className="col">
-              <label htmlFor="template">Khung giáo án</label>
-              <select id="template" value={f.template_id} onChange={set("template_id")} disabled={lockInfo}>
-                {templates.length === 0 && <option value="cv5512">Khung CV 5512</option>}
-                {templates.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
+              <label>Khung giáo án</label>
+              <SelectMenu
+                block
+                value={f.template_id}
+                options={
+                  templates.length
+                    ? templates.map((t) => ({ value: t.id, label: t.name }))
+                    : [{ value: "cv5512", label: "Khung CV 5512" }]
+                }
+                disabled={lockInfo}
+                ariaLabel="Khung giáo án"
+                onChange={(v) => set("template_id")({ target: { value: v } })}
+              />
             </div>
           </div>
 

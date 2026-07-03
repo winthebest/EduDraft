@@ -56,7 +56,7 @@ def test_slide_apps_have_input_kind():
 
 async def test_slide_plan_endpoint_then_input(auth_client, sample_project):
     pid = sample_project["id"]
-    # Tạo draft trước (mock, không key) qua flow từng bước.
+    # Tạo draft trước (mock, không key) qua flow từng bước (sinh khung).
     gen = await auth_client.post(f"/api/v1/projects/{pid}/generate-skeleton")
     assert gen.status_code == 200
 

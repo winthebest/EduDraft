@@ -159,6 +159,7 @@ async def test_flow_then_draft_and_export(auth_client, sample_project, monkeypat
     )
     assert upd.status_code == 200
     assert upd.json()["draft"]["homework"] == "Làm bài 1, 2 SGK"
+    assert len(upd.json()["checklist"]) == 13  # 13 tiêu chí checklist
 
     # Export DOCX
     exp = await auth_client.get(f"/api/v1/projects/{pid}/export.docx")

@@ -607,7 +607,7 @@ export default function Editor() {
           setEvaluation(d.draft.evaluation || null);
           syncJsonText(d.draft);
         } catch {
-          // Chưa có draft: giữ màn bắt đầu flow từng bước.
+          /* Chưa có draft -> hiện màn chọn "Soạn theo từng bước". */
         }
       } catch (e) {
         showErr(e);
@@ -1092,7 +1092,7 @@ export default function Editor() {
   const canSaveDraft =
     !readOnly &&
     draft && stage !== "proposed" && stage !== "configured" && stage !== "generated";
-  // Xuất file mở khi đã có bản giáo án đồng bộ. "reviewed/exported" chỉ là trạng thái đã chốt.
+  // Đã "Hoàn tất" (chốt giáo án) -> mở khoá Xuất PDF / Word. Trạng thái reviewed hoặc exported.
   const finalized = status === "reviewed" || status === "exported";
   const canExport = Boolean(draft) && stageIdx(reached) >= stageIdx("synced");
   const canFinalize = !readOnly && !finalized && canExport;
@@ -1347,7 +1347,7 @@ export default function Editor() {
           <div className="path-head">
             <h2>Bắt đầu soạn giáo án</h2>
             <p className="muted">
-              AI sẽ dựng khung trước, rồi bạn duyệt và chọn học liệu cho từng hoạt động.
+              AI dựng khung trước, bạn duyệt và chọn học liệu từng bước — luôn chỉnh sửa lại được sau đó.
             </p>
           </div>
           <div className="path-grid">
