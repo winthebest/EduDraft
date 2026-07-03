@@ -474,15 +474,19 @@ export default function Editor() {
       return { ...sel, [phaseId]: phase };
     });
 
-  // Bước 7: duyệt / bỏ duyệt 1 học liệu.
+  // Bước 7: duyệt / bỏ duyệt 1 học liệu. Cập nhật LẠC QUAN (optimistic): đổi trạng thái
+  // checkbox ngay tức thì (không chờ round-trip mạng) -> hết giật/lag; API chạy ngầm,
+  // lỗi thì hoàn lại trạng thái cũ.
   async function approveMat(materialId, approved) {
     if (blockReadOnly()) return;
     setError("");
+    setMaterials((ms) => ms.map((m) => (m.id === materialId ? { ...m, approved } : m)));
+    markLocalDirty();
     try {
       const res = await api.approveMaterial(id, materialId, approved);
       setMaterials((ms) => ms.map((m) => (m.id === materialId ? res.material : m)));
-      markLocalDirty();
     } catch (e) {
+      setMaterials((ms) => ms.map((m) => (m.id === materialId ? { ...m, approved: !approved } : m)));
       showErr(e);
     }
   }
@@ -1293,46 +1297,58 @@ export default function Editor() {
       {(showMatStale || showSyncStale) && !readOnly && (
         <div className="stale-chips" role="status">
           {showMatStale && (
-            <span className="stale-chip">
-              <Icon name="warning" /> Học liệu đang dựa trên khung cũ
-              <button
-                type="button"
-                disabled={Boolean(busy)}
-                onClick={() => { setMatStaleDismiss(curSkelSig); setStage("proposed"); propose(); }}
-              >
-                Xem lựa chọn
-              </button>
-              <button
-                type="button"
-                disabled={Boolean(busy) || selectedCount === 0}
-                onClick={() =>
-                  setConfirmBox({
-                    title: "Tạo lại học liệu?",
-                    message:
-                      "AI sẽ tạo lại học liệu theo phần khung mới và thay thế học liệu hiện có, bao gồm cả nội dung bạn đã sửa tay hoặc đã duyệt.",
-                    confirmLabel: "Tạo lại học liệu",
-                    onConfirm: () => { setConfirmBox(null); setMatStaleDismiss(curSkelSig); setStage("proposed"); generateFromProposals(); },
-                  })
-                }
-              >
-                Tạo lại
-              </button>
-              <button type="button" onClick={() => setMatStaleDismiss(curSkelSig)}>Bỏ qua</button>
-            </span>
+            <div className="stale-chip">
+              <Icon name="info" className="stale-chip-ic" />
+              <div className="stale-chip-text">
+                <b>Khung vừa thay đổi</b>
+                <span>Học liệu đang theo khung cũ, một số chỗ có thể chưa khớp.</span>
+              </div>
+              <div className="stale-chip-actions">
+                <button
+                  type="button"
+                  disabled={Boolean(busy)}
+                  onClick={() => { setMatStaleDismiss(curSkelSig); setStage("proposed"); propose(); }}
+                >
+                  Xem lựa chọn
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(busy) || selectedCount === 0}
+                  onClick={() =>
+                    setConfirmBox({
+                      title: "Tạo lại học liệu?",
+                      message:
+                        "AI sẽ tạo lại học liệu theo phần khung mới và thay thế học liệu hiện có, bao gồm cả nội dung bạn đã sửa tay hoặc đã duyệt.",
+                      confirmLabel: "Tạo lại học liệu",
+                      onConfirm: () => { setConfirmBox(null); setMatStaleDismiss(curSkelSig); setStage("proposed"); generateFromProposals(); },
+                    })
+                  }
+                >
+                  Tạo lại
+                </button>
+                <button type="button" onClick={() => setMatStaleDismiss(curSkelSig)}>Bỏ qua</button>
+              </div>
+            </div>
           )}
           {showSyncStale && (
-            <span className="stale-chip">
-              <Icon name="warning" /> Học liệu đã đổi sau lần đồng bộ
-              <button
-                type="button"
-                className="chip-primary"
-                disabled={Boolean(busy) || approvedCount === 0}
-                onClick={() => { setSyncStaleDismiss(curSyncSig); syncGiaoAn(); }}
-              >
-                Đồng bộ lại
-              </button>
-              <button type="button" onClick={() => setSyncStaleDismiss(curSyncSig)}>Để sau</button>
-            </span>
+            <div className="stale-chip">
+              <Icon name="info" className="stale-chip-ic" />
+              <div className="stale-chip-text">
+                <b>Bản giáo án chưa cập nhật</b>
+                <span>Học liệu bạn vừa sửa chưa được đưa vào bản giáo án in.</span>
+              </div>
+              <div className="stale-chip-actions">
+                <button
+                  type="button"
+                  className="chip-primary"
+                  disabled={Boolean(busy) || approvedCount === 0}
+                  onClick={() => { setSyncStaleDismiss(curSyncSig); syncGiaoAn(); }}
+                >
+                  Đồng bộ lại
+                </button>
+                <button type="button" onClick={() => setSyncStaleDismiss(curSyncSig)}>Để sau</button>
+              </div>
+            </div>
           )}
         </div>
       )}
@@ -2430,7 +2446,7 @@ function MaterialCard({ m, busy, onApprove, onSaveEdit }) {
                 checked={Boolean(m.approved)}
                 onChange={(e) => onApprove(m.id, e.target.checked)}
               />
-              <span>{m.approved ? "Đã duyệt" : "Duyệt"}</span>
+              <span>Duyệt</span>
             </label>
           </div>
         )}
