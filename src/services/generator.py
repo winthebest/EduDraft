@@ -454,7 +454,7 @@ def _sanitize_config(config: dict[str, Any] | None) -> dict[str, Any]:
     for key, val in config.items():
         if isinstance(val, bool):
             clean[key] = val
-        elif isinstance(val, (int, float)):
+        elif isinstance(val, int | float):
             n = int(round(val))
             if n <= 0:
                 continue  # âm/0 vô nghĩa -> loại, để LLM tự quyết
