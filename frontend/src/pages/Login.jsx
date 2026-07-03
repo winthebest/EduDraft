@@ -9,15 +9,6 @@ const workspacePath = (u) => (isAnyAdmin(u) ? "/admin/dashboard" : "/app");
 // Bật nút "Đăng nhập với Google" khi có Client ID (đặt VITE_GOOGLE_CLIENT_ID ở frontend/.env).
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
 
-// Tài khoản demo gợi ý ngay tại màn đăng nhập (khớp seed ở backend database.py).
-// "Admin" ở đây trỏ tới tài khoản quyền CHỈ XEM (admin_viewer) -> an toàn để demo công khai;
-// KHÔNG quảng cáo admin toàn quyền để tránh ai cũng vào thao tác được.
-const DEMO_ACCOUNTS = [
-  { role: "Admin", email: "adminphu@edudraft.ai", password: "adminphu123" },
-];
-
-const PUBLIC_DEMO = DEMO_ACCOUNTS;
-
 const features = [
   {
     title: "Soạn bài bằng AI",
@@ -54,7 +45,7 @@ const features = [
 ];
 
 export default function Login() {
-  const { user, login, loginWithGoogle, register } = useAuth();
+  const { user, login, loginWithGoogle, demoLogin, register } = useAuth();
   const navigate = useNavigate();
   const googleBtnRef = useRef(null);
   const [mode, setMode] = useState("login");
@@ -65,6 +56,7 @@ export default function Login() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
+  const [demoBusy, setDemoBusy] = useState(""); // "user" | "admin" khi đang tạo acc dùng thử
   const [registered, setRegistered] = useState(false); // đã đăng ký xong -> hiện box + đếm ngược
   const [countdown, setCountdown] = useState(5);
   const isRegister = mode === "register";
@@ -80,12 +72,20 @@ export default function Login() {
     return () => clearTimeout(t);
   }, [registered, countdown, navigate, user]);
 
-  function fillDemo(acc) {
-    setMode("login");
+  // Nút "dùng thử nhanh": backend tự tạo acc (user / admin phụ chỉ xem) rồi đăng nhập luôn.
+  async function handleDemo(kind) {
+    if (demoBusy) return;
     setError("");
     setSuccess("");
-    setEmail(acc.email);
-    setPassword(acc.password);
+    setDemoBusy(kind);
+    try {
+      const loggedIn = await demoLogin(kind);
+      navigate(workspacePath(loggedIn));
+    } catch (err) {
+      setError(err.message || "Không tạo được tài khoản dùng thử. Vui lòng thử lại.");
+    } finally {
+      setDemoBusy("");
+    }
   }
 
   function switchMode(nextMode) {
@@ -164,22 +164,32 @@ export default function Login() {
         locale: "vi",
       });
     }
-    const existing = document.getElementById("google-gsi");
-    if (existing) {
+    // GSI sẵn sàng -> render ngay. Nếu chưa (KỂ CẢ khi thẻ <script> đã thêm ở lần mount
+    // trước nhưng chưa tải xong) -> gắn listener 'load' để render khi xong. Trước đây nhánh
+    // "existing" chỉ gọi renderBtn() một lần: nếu script chưa kịp tải là nút KẸT ẨN
+    // (lúc ẩn lúc hiện tùy mạng / lúc đổi qua tab Đăng ký).
+    let script = document.getElementById("google-gsi");
+    if (window.google?.accounts?.id) {
       renderBtn();
     } else {
-      const s = document.createElement("script");
-      s.src = "https://accounts.google.com/gsi/client";
-      s.async = true;
-      s.defer = true;
-      s.id = "google-gsi";
-      s.onload = renderBtn;
-      document.head.appendChild(s);
+      if (!script) {
+        script = document.createElement("script");
+        script.src = "https://accounts.google.com/gsi/client";
+        script.async = true;
+        script.defer = true;
+        script.id = "google-gsi";
+        document.head.appendChild(script);
+      }
+      script.addEventListener("load", renderBtn);
     }
     return () => {
       cancelled = true;
+      script?.removeEventListener("load", renderBtn);
     };
-  }, [isRegister]);
+    // Render 1 lần cho cả đăng nhập & đăng ký — KHÔNG phụ thuộc isRegister để nút khỏi bị
+    // xóa/vẽ lại (chớp tắt) mỗi lần chuyển tab.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="auth-page">
@@ -364,26 +374,47 @@ export default function Login() {
               </>
             )}
 
-            {!isRegister && PUBLIC_DEMO.length > 0 && (
-              <div className="auth-demo">
-                <div className="auth-demo-head">
-                  <span>Tài khoản dùng thử</span>
-                  <small>bấm để điền nhanh</small>
+            {!isRegister && (
+              <div className="auth-quick">
+                <div className="auth-quick-head">
+                  <span>Dùng thử nhanh</span>
+                  <small>tự tạo tài khoản, không cần đăng ký</small>
                 </div>
-                <div className="auth-demo-list">
-                  {PUBLIC_DEMO.map((acc) => (
-                    <button
-                      type="button"
-                      className="auth-demo-item"
-                      key={acc.email}
-                      onClick={() => fillDemo(acc)}
-                    >
-                      <span className="auth-demo-role">{acc.role}</span>
-                      <span className="auth-demo-cred">
-                        {acc.email} · {acc.password}
-                      </span>
-                    </button>
-                  ))}
+                <div className="auth-quick-btns">
+                  <button
+                    type="button"
+                    className="auth-quick-btn"
+                    disabled={!!demoBusy}
+                    onClick={() => handleDemo("user")}
+                  >
+                    <span className="auth-quick-ic" aria-hidden="true">
+                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                        <circle cx="12" cy="8" r="3.5" />
+                        <path d="M5 20 c0-3.5 3-5.5 7-5.5 s7 2 7 5.5" />
+                      </svg>
+                    </span>
+                    <span className="auth-quick-txt">
+                      <strong>{demoBusy === "user" ? "Đang tạo tài khoản…" : "Truy cập với tư cách User"}</strong>
+                      <small>Không gian soạn giáo án riêng để trải nghiệm</small>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="auth-quick-btn"
+                    disabled={!!demoBusy}
+                    onClick={() => handleDemo("admin")}
+                  >
+                    <span className="auth-quick-ic" aria-hidden="true">
+                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                        <path d="M12 3 L20 6 V11 C20 16 16.5 19.5 12 21 C7.5 19.5 4 16 4 11 V6 Z" />
+                        <path d="M9 12 l2 2 l4 -4" />
+                      </svg>
+                    </span>
+                    <span className="auth-quick-txt">
+                      <strong>{demoBusy === "admin" ? "Đang tạo tài khoản…" : "Truy cập với tư cách Admin"}</strong>
+                      <small>Xem bảng điều hành quản trị (chế độ chỉ xem)</small>
+                    </span>
+                  </button>
                 </div>
               </div>
             )}

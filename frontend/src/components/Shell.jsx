@@ -26,11 +26,14 @@ const ic = {
   feedback: <svg viewBox="0 0 24 24"><path d="M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5" /><path d="M18.5 2.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5Z" /></svg>,
   sliders: <svg viewBox="0 0 24 24"><line x1="4" y1="6" x2="20" y2="6" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="18" x2="20" y2="18" /><circle cx="9" cy="6" r="2" /><circle cx="15" cy="12" r="2" /><circle cx="8" cy="18" r="2" /></svg>,
   card: <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20" /></svg>,
+  users: <svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>,
 };
 
 // Nav của user thường. to=null => mục tĩnh (chưa có trang).
+// match: prefix để giữ trạng thái active ở các trang con (VD /app/groups/5).
 const USER_NAV = [
   { label: "Trang chủ", icon: ic.dashboard, to: "/app" },
+  { label: "Tổ chuyên môn", icon: ic.users, to: "/app/groups", match: "/app/groups" },
   { label: "Hỗ trợ & Góp ý", icon: ic.support, to: "/my-messages" },
 ];
 
@@ -212,12 +215,15 @@ export default function Shell({ children }) {
                   ))}
                 </div>
               ))
-            : USER_NAV.map((item) => (
-                <Link key={item.to} to={item.to} title={item.label} className={`sb-link${item.to === pathname ? " active" : ""}`}>
-                  {item.icon}
-                  <span>{item.label}</span>
-                </Link>
-              ))}
+            : USER_NAV.map((item) => {
+                const active = item.to === pathname || (item.match && pathname.startsWith(item.match));
+                return (
+                  <Link key={item.to} to={item.to} title={item.label} className={`sb-link${active ? " active" : ""}`}>
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
         </nav>
 
         <div className="sb-foot">
@@ -285,7 +291,7 @@ export default function Shell({ children }) {
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 7h18s-3 0-3-7" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></svg>
                     </span>
                     <span>Chưa có thông báo nào</span>
-                    <span className="tb-bell-empty-sub">Báo sinh bài và phản hồi sẽ hiện ở đây.</span>
+                    <span className="tb-bell-empty-sub">Báo tạo bài và phản hồi sẽ hiện ở đây.</span>
                   </div>
                 ) : (
                   <div className="tb-bell-list">
@@ -304,7 +310,7 @@ export default function Shell({ children }) {
                         </span>
                         <span className="tb-bell-body">
                           <span className="tb-bell-item-top">
-                            <span className="tb-bell-item-kind done">Đã sinh xong</span>
+                            <span className="tb-bell-item-kind done">Đã tạo xong</span>
                             <span className="tb-bell-item-time">
                               {new Date(n.time).toLocaleString("vi-VN", { hour12: false })}
                             </span>

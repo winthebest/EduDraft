@@ -196,14 +196,14 @@ sequenceDiagram
 
 > Nguồn `.mmd`: [`docs/diagrams/02-dataflow.mmd`](docs/diagrams/02-dataflow.mmd)
 
-### Chi tiết — sinh một giáo án (`/generate`)
+### Chi tiết — sinh một giáo án theo flow từng bước
 
-1. Frontend gọi `POST /api/v1/projects/{id}/generate` (kèm cookie đăng nhập).
-2. `lesson_routes.generate` xác thực chủ sở hữu (`owner_id`), gom documents, dựng `context` qua `_build_context`.
-3. Gọi `run_generator(context, documents)` → chạy LangGraph: validate → (retrieve) → core → (safety loop) → materials → quiz → merge → checklist → (regen loop).
-4. Kết quả (`draft`, `checklist`, `source_chunks`, `warnings`, `used_mock`) được **upsert vào bảng `drafts`**; nếu project đang `exported` thì hạ về `draft`.
-5. Trả `GenerateResponse` (kèm `elapsed_seconds`) về frontend; Editor hiển thị draft + checklist.
-6. Giáo viên sửa → `PUT .../draft` (tùy chọn tính lại checklist) → `GET .../export.docx` để tải Word (đặt `status = exported`).
+1. Frontend gọi `POST /api/v1/projects/{id}/generate-skeleton` để sinh khung giáo án: tổng quan, mục tiêu, thiết bị dự kiến, tiến trình a/b/c.
+2. Giáo viên rà và duyệt khung; frontend gọi `POST /api/v1/projects/{id}/propose-materials` để AI đề xuất loại học liệu theo từng hoạt động.
+3. Giáo viên chọn/cấu hình học liệu qua `PUT /api/v1/projects/{id}/selections`.
+4. Frontend gọi `POST /api/v1/projects/{id}/generate-materials` để sinh nội dung các học liệu đã chọn.
+5. Giáo viên duyệt học liệu; frontend gọi `POST /api/v1/projects/{id}/sync` để đồng bộ học liệu vào giáo án.
+6. Giáo viên kiểm tra chất lượng (`/evaluate`, `/precheck`), sửa nếu cần, rồi export DOCX/bundle.
 
 ## Deployment Architecture
 

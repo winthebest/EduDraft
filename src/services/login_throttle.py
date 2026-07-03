@@ -66,3 +66,38 @@ def reset(ip: str) -> None:
     """Xoá bộ đếm khi đăng nhập thành công."""
     with _LOCK:
         _fails.pop(ip, None)
+
+
+# ---- Trần tạo tài khoản DEMO (nút "dùng thử" ở màn đăng nhập) ----
+# Khác bộ đếm thất bại ở trên: đây đếm số acc demo ĐÃ TẠO THÀNH CÔNG mỗi IP mỗi giờ,
+# chống spam bấm nút đẻ rác DB. Cũng in-memory per-process như trên.
+_DEMO_WINDOW_S = 60 * 60
+_demo_hits: dict[str, list[float]] = {}
+
+
+def assert_demo_quota(ip: str, max_per_hour: int) -> None:
+    """Raise 429 nếu IP đã tạo đủ số acc demo trong 1 giờ gần nhất."""
+    now = time.monotonic()
+    with _LOCK:
+        cutoff = now - _DEMO_WINDOW_S
+        hits = [t for t in _demo_hits.get(ip, []) if t >= cutoff]
+        _demo_hits[ip] = hits
+        if len(hits) >= max_per_hour:
+            retry = max(1, int(_DEMO_WINDOW_S - (now - hits[0])))
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=(
+                    "Bạn đã tạo quá nhiều tài khoản dùng thử. "
+                    f"Vui lòng thử lại sau ~{max(1, retry // 60)} phút."
+                ),
+                headers={"Retry-After": str(retry)},
+            )
+
+
+def record_demo(ip: str) -> None:
+    """Ghi 1 lần tạo acc demo thành công cho IP."""
+    now = time.monotonic()
+    with _LOCK:
+        hits = [t for t in _demo_hits.get(ip, []) if t >= now - _DEMO_WINDOW_S]
+        hits.append(now)
+        _demo_hits[ip] = hits

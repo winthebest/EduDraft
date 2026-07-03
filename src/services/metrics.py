@@ -18,7 +18,7 @@ _VN_OFFSET = timedelta(hours=7)
 
 # Số baseline mục tiêu để so trên dashboard (chỉnh tùy kỳ vọng vận hành).
 BASELINES = {
-    "latency_p95_ms": 45000,   # /generate pro ~40-60s -> mốc 45s
+    "latency_p95_ms": 45000,   # bước sinh AI nặng ~40-60s -> mốc 45s
     "success_rate": 0.95,      # tỉ lệ gọi LLM thành công mong muốn
     "mock_rate": 0.05,         # rơi mock càng thấp càng tốt
     "cost_per_gen_usd": 0.03,  # chi phí mỗi lượt sinh mong muốn

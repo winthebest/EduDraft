@@ -20,7 +20,7 @@ from src.services.llm import LLMError, call_json, llm_available
 logger = logging.getLogger(__name__)
 
 _SYSTEM = (
-    "Bạn là chuyên gia thiết kế SLIDE bài giảng cho giáo viên Hóa học THPT Việt Nam. "
+    "Bạn là chuyên gia thiết kế SLIDE bài giảng cho giáo viên Hóa học THPT lớp 10 Việt Nam. "
     "Nhiệm vụ: biến giáo án thành kịch bản slide để TRÌNH CHIẾU trên lớp. "
     "Luôn trả về DUY NHẤT một object JSON hợp lệ, không kèm giải thích ngoài JSON. "
     "NGUYÊN TẮC SƯ PHẠM (bắt buộc): mỗi slide CHỈ 1 ý chính; tiêu đề ngắn; tối đa 6 bullet, "
@@ -137,11 +137,11 @@ def to_prompt(context: dict[str, Any], plan: dict[str, Any]) -> str:
     flow = " → ".join(p for p in phases if p) or "các hoạt động chính"
     return (
         f'Tạo bài giảng trình chiếu cho tiết Hóa học lớp {grade}: "{name}" '
-        f"(bộ sách {series}). Đối tượng: học sinh THPT Việt Nam. "
+        f"(bộ sách {series}). Đối tượng: học sinh lớp 10 Việt Nam. "
         f"Khoảng {n} slide, ngôn ngữ tiếng Việt. "
         f"Cấu trúc: Mục tiêu → {flow} → Củng cố → Dặn dò. "
         "Yêu cầu: mỗi slide 1 ý chính, bullet ngắn gọn (không nhồi chữ), giữ công thức hóa học "
-        "đúng (chỉ số dưới Unicode H₂SO₄, mũi tên →), phong cách sư phạm sinh động cho HS THPT."
+        "đúng (chỉ số dưới Unicode H₂SO₄, mũi tên →), phong cách sư phạm sinh động cho HS lớp 10."
     )
 
 

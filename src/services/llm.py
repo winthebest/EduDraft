@@ -170,7 +170,7 @@ def _extract_json(text: str) -> dict:
 def call_vision(prompt: str, images_b64: list[str], system: str | None = None) -> str:
     """Gọi model vision (FR-02 OCR). Trả text thuần (không ép JSON).
 
-    Dùng VISION_MODEL (mặc định gpt-4o) — gpt-4o-mini không đủ cho SGK scan.
+    Dùng VISION_MODEL (mặc định qwen-vl-max qua DashScope) — model nhẹ không đủ cho SGK scan.
     Raise LLMError nếu không có key thật.
     """
     if not llm_available():

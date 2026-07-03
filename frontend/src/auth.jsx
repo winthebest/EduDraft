@@ -40,6 +40,13 @@ export function AuthProvider({ children }) {
     return res.user;
   }
 
+  // Nút "dùng thử nhanh" ở màn đăng nhập: backend tự tạo acc demo + set cookie phiên.
+  async function demoLogin(kind) {
+    const res = await api.demoLogin(kind);
+    setUser(res.user);
+    return res.user;
+  }
+
   async function register(email, password, displayName) {
     const res = await api.register(email, password, displayName);
     setUser(res.user); // đăng ký xong đăng nhập luôn (backend đã set cookie phiên)
@@ -58,7 +65,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, setUser, loading, login, loginWithGoogle, register, logout }}>
+    <AuthContext.Provider value={{ user, setUser, loading, login, loginWithGoogle, demoLogin, register, logout }}>
       {children}
     </AuthContext.Provider>
   );

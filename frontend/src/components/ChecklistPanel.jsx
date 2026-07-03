@@ -3,7 +3,7 @@ import Icon from "./Icon.jsx";
 import ProgressBar from "./ProgressBar.jsx";
 import ChecklistItem from "./ChecklistItem.jsx";
 
-// Danh sách kiểm tra: phản ánh kết quả "Kiểm tra chất lượng".
+// Danh sách kiểm tra: phản ánh kết quả rà soát nhanh.
 //  - items rỗng (chưa chấm) -> 0%, nhắc người dùng bấm kiểm tra;
 //  - mỗi item: { id, label, done } -> done = tiêu chí đã đạt.
 export default function ChecklistPanel({ items = [], defaultOpen = true }) {
@@ -34,7 +34,7 @@ export default function ChecklistPanel({ items = [], defaultOpen = true }) {
               </p>
               <ProgressBar value={0} />
               <p className="muted small cl-empty-hint">
-                Chưa có gì — bấm <b>“Kiểm tra chất lượng”</b> bên dưới để cập nhật.
+                Chưa có gì — bấm <b>“Rà soát nhanh”</b> bên dưới để cập nhật.
               </p>
             </>
           ) : (

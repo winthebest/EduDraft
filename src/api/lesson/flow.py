@@ -1,14 +1,21 @@
 """Flow tạo giáo án theo bước: khung -> đề xuất -> chọn -> sinh học liệu -> duyệt -> đồng bộ."""
 from __future__ import annotations
 
+import re
 import time
 
 from fastapi import APIRouter, HTTPException, status
 from fastapi.concurrency import run_in_threadpool
 
 from src.api.deps import DbDep, QuotaUserDep, UserDep
-from src.api.lesson.common import build_context, get_owned, logger, set_stage
-from src.config import get_settings
+from src.api.lesson.common import (
+    build_context,
+    get_owned,
+    logger,
+    mark_draft_dirty,
+    retrieve_or_degrade,
+    set_stage,
+)
 from src.models.schemas import (
     ApproveMaterialRequest,
     GenerateMaterialsResponse,
@@ -23,7 +30,7 @@ from src.models.schemas import (
 )
 from src.services import generator
 from src.services.assemble import assemble_giaoan
-from src.services.retrieval import retrieve_documents
+from src.services.rich_text import is_rich
 from src.storage import repositories
 
 router = APIRouter(prefix="/projects", tags=["projects"])
@@ -34,6 +41,25 @@ router = APIRouter(prefix="/projects", tags=["projects"])
 # thể không còn khớp -> ta "đóng dấu" chữ ký khung tại lúc sinh học liệu, và chữ ký tập học liệu
 # đã duyệt tại lúc đồng bộ. FE tự tính lại chữ ký hiện tại bằng ĐÚNG cách dưới đây (chuỗi thường,
 # không hash) để so -> lệch thì hiện banner "cần cập nhật". Giữ định dạng đơn giản để 2 phía khớp.
+def _sig_text(value) -> str:
+    """Text để TÍNH CHỮ KÝ từ 1 ô a/b/c: ô rich text (RTE) bỏ tag + gộp khoảng trắng
+    để đổi ĐỊNH DẠNG (đậm/màu/list) không bị coi là "khung đổi"; đổi NỘI DUNG vẫn bắt được.
+
+    Thuật toán CỐ Ý đơn giản (regex bỏ tag + 6 entity + gộp space) — KHÔNG dùng
+    html_to_text/bs4 — để FE (Editor.jsx `sigText`) lặp lại được Y HỆT từng ký tự.
+    """
+    s = "" if value is None else str(value)
+    if is_rich(s):
+        s = re.sub(r"<[^>]*>", " ", s)
+        for ent, ch in (
+            ("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"),
+            ("&quot;", '"'), ("&#39;", "'"), ("&amp;", "&"),
+        ):
+            s = s.replace(ent, ch)
+        s = re.sub(r"\s+", " ", s)
+    return s.strip()
+
+
 def _skel_sig(content: dict) -> str:
     """Chữ ký khung mà nội dung học liệu phụ thuộc (phase_id + a/b/c từng hoạt động)."""
     parts = []
@@ -42,13 +68,28 @@ def _skel_sig(content: dict) -> str:
             "|".join(
                 [
                     str(s.get("phase_id", "")),
-                    (s.get("muc_tieu") or "").strip(),
-                    (s.get("noi_dung") or "").strip(),
-                    (s.get("san_pham") or "").strip(),
+                    _sig_text(s.get("muc_tieu")),
+                    _sig_text(s.get("noi_dung")),
+                    _sig_text(s.get("san_pham")),
                 ]
             )
         )
     return "§".join(parts)
+
+
+def _phase_sigs(content: dict) -> dict[str, str]:
+    """{phase_id: "id:rev,…"} của học liệu ĐÃ DUYỆT theo từng hoạt động.
+
+    Stamp vào ``draft._sync_phase_sigs`` lúc đồng bộ. Re-sync: hoạt động có chữ ký KHÔNG đổi
+    -> giữ nguyên d) hiện tại (không đè mẫu, không AI viết lại) — bảo vệ phần GV sửa tay.
+    """
+    sigs: dict[str, list[str]] = {}
+    for m in content.get("generated_materials") or []:
+        if m.get("approved"):
+            sigs.setdefault(str(m.get("phase_id", "")), []).append(
+                f"{m.get('id', '')}:{int(m.get('rev', 0) or 0)}"
+            )
+    return {pid: ",".join(sorted(v)) for pid, v in sigs.items()}
 
 
 def _sync_sig(approved: list[dict]) -> str:
@@ -77,7 +118,7 @@ async def generate_skeleton(project_id: int, db: DbDep, user: QuotaUserDep) -> S
     context = build_context(project)
 
     def _run() -> tuple[list, dict, bool]:
-        srcs = retrieve_documents(documents, context, top_k=get_settings().rag_top_k)
+        srcs = retrieve_or_degrade(documents, context)
         skel, mock = generator.generate_skeleton(context, srcs)
         return srcs, skel, mock
 
@@ -103,6 +144,7 @@ async def generate_skeleton(project_id: int, db: DbDep, user: QuotaUserDep) -> S
         checklist_json=(existing.checklist_json if existing else []),
         source_chunks_json=sources,
     )
+    mark_draft_dirty(db, project)
     set_stage(db, project, "skeleton")
 
     return SkeletonResponse(
@@ -136,7 +178,7 @@ async def propose_materials(
     context = build_context(project)
 
     def _run() -> tuple[dict, bool]:
-        srcs = retrieve_documents(documents, context, top_k=get_settings().rag_top_k)
+        srcs = retrieve_or_degrade(documents, context)
         return generator.propose_materials(context, skeleton, srcs)
 
     proposals, used_mock = await run_in_threadpool(_run)
@@ -149,6 +191,7 @@ async def propose_materials(
         checklist_json=(draft.checklist_json if draft else []),
         source_chunks_json=(draft.source_chunks_json if draft else []),
     )
+    mark_draft_dirty(db, project)
     set_stage(db, project, "proposed")
     logger.info(
         "propose-materials: project=%d (used_mock=%s, %d hoạt động có đề xuất)",
@@ -208,6 +251,7 @@ async def update_selections(
         checklist_json=draft.checklist_json,
         source_chunks_json=draft.source_chunks_json,
     )
+    mark_draft_dirty(db, project)
     if payload.stage is not None:
         set_stage(db, project, payload.stage)
     return SelectionsResponse(
@@ -250,7 +294,7 @@ async def generate_materials(
     context = build_context(project)
 
     def _run() -> tuple[list[dict], bool]:
-        srcs = retrieve_documents(documents, context, top_k=get_settings().rag_top_k)
+        srcs = retrieve_or_degrade(documents, context)
         out: list[dict] = []
         any_mock = False
         for step, prop, config in chosen:
@@ -284,6 +328,7 @@ async def generate_materials(
         checklist_json=(draft.checklist_json if draft else []),
         source_chunks_json=(draft.source_chunks_json if draft else []),
     )
+    mark_draft_dirty(db, project)
     set_stage(db, project, "generated")
     logger.info(
         "generate-materials: project=%d sinh %d học liệu trong %.2fs (used_mock=%s)",
@@ -318,6 +363,7 @@ def _find_material(content: dict, material_id: str) -> tuple[list, int]:
 
 def _save_materials(db, project_id: int, draft, content: dict, materials: list) -> None:
     content["generated_materials"] = materials
+    project = draft.project
     repositories.upsert_draft(
         db,
         project_id,
@@ -325,6 +371,7 @@ def _save_materials(db, project_id: int, draft, content: dict, materials: list) 
         checklist_json=draft.checklist_json,
         source_chunks_json=draft.source_chunks_json,
     )
+    mark_draft_dirty(db, project)
 
 
 @router.put("/{project_id}/materials/{material_id}/approve", response_model=MaterialResponse)
@@ -354,7 +401,8 @@ async def update_material(
 ) -> MaterialResponse:
     """Bước 7 (flow) — GV sửa TAY nội dung 1 học liệu (bản HS + bản GV). Không gọi LLM.
 
-    Reset approved=False vì nội dung đã đổi -> GV rà & duyệt lại cho chắc.
+    Mặc định reset approved=False (nội dung đổi -> GV rà & duyệt lại). ``keep_approved``
+    dùng cho đường sửa TẠI PHỤ LỤC màn Đồng bộ: giữ approved để bài không rơi khỏi phụ lục.
     """
     get_owned(db, project_id, user)
     draft, content = _draft_content_or_404(db, project_id)
@@ -363,7 +411,7 @@ async def update_material(
         **materials[idx],
         "student_view": payload.student_view,
         "teacher_view": payload.teacher_view,
-        "approved": False,
+        "approved": bool(materials[idx].get("approved")) if payload.keep_approved else False,
         # Tăng rev mỗi lần sửa -> giáo án đã đồng bộ sẽ "lệch" so với học liệu (cảnh báo đồng bộ lại).
         "rev": int(materials[idx].get("rev", 0) or 0) + 1,
     }
@@ -391,10 +439,25 @@ async def sync_giaoan(project_id: int, db: DbDep, user: QuotaUserDep) -> SyncRes
     documents = _project_documents(db, project_id)
     context = build_context(project)
 
+    # ĐỒNG BỘ LẠI THÔNG MINH: đã từng sync (_sync_phase_sigs có) -> hoạt động nào chữ ký
+    # học liệu không đổi VÀ d) đang có nội dung thì GIỮ NGUYÊN d) (kể cả bản GV sửa tay);
+    # chỉ hoạt động có học liệu đổi mới bị assemble + AI viết lại. Lần sync đầu: viết tất.
+    prev_phase_sigs = content.get("_sync_phase_sigs") or {}
+    cur_phase_sigs = _phase_sigs(content)
+    preserve: set[str] = set()
+    if prev_phase_sigs:
+        for s in content.get("procedure") or []:
+            pid = str(s.get("phase_id", ""))
+            if (
+                cur_phase_sigs.get(pid, "") == prev_phase_sigs.get(pid, "")
+                and (s.get("to_chuc_thuc_hien") or "").strip()
+            ):
+                preserve.add(pid)
+
     def _run() -> tuple[dict, bool]:
-        srcs = retrieve_documents(documents, context, top_k=get_settings().rag_top_k)
-        assembled = assemble_giaoan(content)
-        return generator.enrich_to_chuc(context, assembled, srcs)
+        srcs = retrieve_or_degrade(documents, context)
+        assembled = assemble_giaoan(content, preserve_phases=preserve)
+        return generator.enrich_to_chuc(context, assembled, srcs, skip_phases=preserve)
 
     synced, used_fallback = await run_in_threadpool(_run)
     # Đóng dấu lại 2 chữ ký theo trạng thái SAU đồng bộ -> ngay sau sync KHÔNG bị coi là "lệch".
@@ -402,6 +465,7 @@ async def sync_giaoan(project_id: int, db: DbDep, user: QuotaUserDep) -> SyncRes
     synced["_sync_mat_sig"] = _sync_sig(
         [m for m in (synced.get("generated_materials") or []) if m.get("approved")]
     )
+    synced["_sync_phase_sigs"] = cur_phase_sigs
     repositories.upsert_draft(
         db,
         project_id,
@@ -409,6 +473,7 @@ async def sync_giaoan(project_id: int, db: DbDep, user: QuotaUserDep) -> SyncRes
         checklist_json=draft.checklist_json,
         source_chunks_json=draft.source_chunks_json,
     )
+    mark_draft_dirty(db, project)
     set_stage(db, project, "synced")
     logger.info(
         "sync: project=%d ghép %d học liệu (to_chuc AI=%s)",

@@ -9,9 +9,9 @@ async def _register(client, email, password="secret123", name="User"):
     assert res.status_code == 201, res.text
     user = res.json()["user"]
     # Register giờ TỰ đăng nhập (đặt cookie user mới). Các test admin gọi helper này khi đang
-    # là demo (admin) rồi tiếp tục thao tác admin -> đăng nhập lại demo để giữ phiên admin.
+    # là admin chính (env test) rồi tiếp tục thao tác admin -> đăng nhập lại để giữ phiên admin.
     await client.post(
-        "/api/v1/auth/login", json={"email": "demo@edudraft.ai", "password": "demo123"}
+        "/api/v1/auth/login", json={"email": "admin@test.local", "password": "admin-test-123"}
     )
     return user
 
@@ -26,7 +26,7 @@ async def _login(client, email, password="secret123"):
 async def test_me_returns_role(auth_client):
     me = await auth_client.get("/api/v1/auth/me")
     assert me.status_code == 200
-    assert me.json()["role"] == "admin"  # demo seed là admin
+    assert me.json()["role"] == "admin"  # auth_client = admin chính seed từ env test
 
 
 async def test_non_admin_cannot_list_users(client):
@@ -41,7 +41,7 @@ async def test_admin_can_list_users(auth_client):
     res = await auth_client.get("/api/v1/admin/users")
     assert res.status_code == 200, res.text
     emails = {u["email"] for u in res.json()}
-    assert "demo@edudraft.ai" in emails
+    assert "demo@edudraft.ai" in emails  # demo vẫn được seed (giờ role user)
     assert "listed.user@example.com" in emails
 
 
@@ -90,11 +90,11 @@ async def test_admin_content_lists_users_with_projects(auth_client, sample_proje
     res = await auth_client.get("/api/v1/admin/content")
     assert res.status_code == 200, res.text
     rows = res.json()
-    demo = next(r for r in rows if r["email"] == "demo@edudraft.ai")
-    assert demo["project_count"] >= 1
-    titles = {p["title"] for p in demo["projects"]}
+    mine = next(r for r in rows if r["email"] == "admin@test.local")
+    assert mine["project_count"] >= 1
+    titles = {p["title"] for p in mine["projects"]}
     assert sample_project["title"] in titles
-    assert "material_count" in demo
+    assert "material_count" in mine
 
 
 async def test_admin_lessons_flat_list(auth_client, sample_project):
@@ -102,7 +102,7 @@ async def test_admin_lessons_flat_list(auth_client, sample_project):
     assert res.status_code == 200, res.text
     rows = res.json()
     row = next(r for r in rows if r["id"] == sample_project["id"])
-    assert row["owner_email"] == "demo@edudraft.ai"
+    assert row["owner_email"] == "admin@test.local"
     assert "material_count" in row and "status" in row
 
 
@@ -192,7 +192,7 @@ async def test_audit_log_records_user_actions(auth_client):
     actions = {it["action"] for it in logs["items"]}
     assert "user.lock" in actions
     assert "role.grant" in actions
-    assert any(it["actor_email"] == "demo@edudraft.ai" for it in logs["items"])
+    assert any(it["actor_email"] == "admin@test.local" for it in logs["items"])
 
 
 async def test_user_detail(auth_client, sample_project):
@@ -200,7 +200,7 @@ async def test_user_detail(auth_client, sample_project):
     res = await auth_client.get(f"/api/v1/admin/users/{me['id']}")
     assert res.status_code == 200, res.text
     d = res.json()
-    assert d["user"]["email"] == "demo@edudraft.ai"
+    assert d["user"]["email"] == "admin@test.local"
     assert any(le["title"] == sample_project["title"] for le in d["lessons"])
     assert "events" in d and "audit" in d
 

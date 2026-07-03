@@ -17,6 +17,10 @@ psycopg2-binary>=2.9.0
 
 # Export
 python-docx>=1.1.0
+# Rich text (RTE trong Editor): sanitize HTML whitelist (nh3 = binding ammonia/Rust,
+# thay bleach đã ngừng phát triển) + parse HTML -> run docx (beautifulsoup4)
+nh3>=0.2.0
+beautifulsoup4>=4.12.0
 
 # Document ingest (FR-02 — upload PDF nguồn)
 pypdf>=5.0.0

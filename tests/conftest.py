@@ -15,6 +15,9 @@ os.environ["LLM_MAX_CONCURRENCY"] = "0"
 # Tắt OCR engine ngoài để test không chạm mạng (Azure Document Intelligence).
 os.environ["AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT"] = ""
 os.environ["AZURE_DOCUMENT_INTELLIGENCE_KEY"] = ""
+# Admin CHÍNH seed từ env (demo@ giờ chỉ còn role user — không acc demo nào giữ admin).
+os.environ["ADMIN_EMAIL"] = "admin@test.local"
+os.environ["ADMIN_PASSWORD"] = "admin-test-123"
 
 import httpx  # noqa: E402
 import pytest_asyncio  # noqa: E402
@@ -36,10 +39,14 @@ async def client():
 
 @pytest_asyncio.fixture
 async def auth_client(client):
-    """Client đã đăng nhập demo, giữ auth bằng cookie HttpOnly."""
+    """Client đã đăng nhập ADMIN CHÍNH (seed từ ADMIN_EMAIL/ADMIN_PASSWORD ở env test).
+
+    Trước đây demo@ được seed làm admin nên fixture này vừa đóng vai user thường vừa gọi
+    được /admin. Giữ nguyên cả hai vai bằng acc admin env (demo@ giờ chỉ còn role user).
+    """
     res = await client.post(
         "/api/v1/auth/login",
-        json={"email": "demo@edudraft.ai", "password": "demo123"},
+        json={"email": "admin@test.local", "password": "admin-test-123"},
     )
     assert res.status_code == 200, res.text
     yield client

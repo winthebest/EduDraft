@@ -18,6 +18,7 @@ const FilterIcon = () => (
 );
 import SlideInputDialog from "../components/SlideInputDialog.jsx";
 import SlidePickerDialog from "../components/SlidePickerDialog.jsx";
+import { FEATURE_SLIDES } from "../flags.js";
 
 const ShareIcon = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" /></svg>
@@ -185,15 +186,17 @@ export default function Dashboard() {
           <p>Bắt đầu một giáo án mới hoặc tiếp tục với các bài học gần đây của bạn.</p>
         </div>
         <div className="dash-hero-actions">
-          <button
-            className="dash-slide-btn"
-            onClick={() => {
-              setSlideErr("");
-              setSlidePicker(true);
-            }}
-          >
-            <SlideGlyph /> Tạo slide bằng AI
-          </button>
+          {FEATURE_SLIDES && (
+            <button
+              className="dash-slide-btn"
+              onClick={() => {
+                setSlideErr("");
+                setSlidePicker(true);
+              }}
+            >
+              <SlideGlyph /> Tạo slide bằng AI
+            </button>
+          )}
           <button className="dash-create-btn" onClick={() => navigate("/projects/new")}>
             <PlusIcon /> Tạo bài học mới
           </button>

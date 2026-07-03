@@ -29,7 +29,7 @@ MAX_OCR_PAGES = 15
 OCR_RENDER_DPI = 180
 
 _OCR_SYSTEM = (
-    "Bạn là công cụ OCR cho sách giáo khoa Hóa học THPT tiếng Việt. "
+    "Bạn là công cụ OCR cho sách giáo khoa Hóa học THPT lớp 10 tiếng Việt. "
     "Trích NGUYÊN VĂN nội dung trong ảnh, giữ tiếng Việt có dấu. "
     "TUYỆT ĐỐI không sửa lỗi, không bổ sung, không diễn giải, không tóm tắt và "
     "không suy đoán chữ. Chữ mờ hoặc không đọc được thì ghi [không đọc được], "
@@ -94,7 +94,7 @@ def extract_pdf_text(data: bytes) -> PdfExtractResult:
 
 
 def ocr_pdf(data: bytes) -> PdfExtractResult:
-    """OCR PDF scan ảnh bằng vision LLM (FR-02). Render từng trang -> ảnh -> gọi gpt-4o.
+    """OCR PDF scan ảnh bằng vision LLM (FR-02). Render từng trang -> ảnh -> gọi VISION_MODEL.
 
     Raises:
         PdfIngestError: thiếu PyMuPDF hoặc PDF không render được.

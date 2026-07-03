@@ -5,8 +5,15 @@ from fastapi import APIRouter, HTTPException, status
 from fastapi.concurrency import run_in_threadpool
 
 from src.api.deps import DbDep, QuotaUserDep, UserDep
-from src.api.lesson.common import build_context, get_owned, get_readable, logger, set_stage
-from src.config import get_settings
+from src.api.lesson.common import (
+    build_context,
+    get_owned,
+    get_readable,
+    logger,
+    mark_draft_dirty,
+    retrieve_or_degrade,
+    set_stage,
+)
 from src.models.schemas import (
     DraftOut,
     DraftUpdate,
@@ -23,7 +30,7 @@ from src.models.schemas import (
 from src.services import evaluator, generator
 from src.services.checklist import run_checklist
 from src.services.precheck import run_precheck
-from src.services.retrieval import retrieve_documents
+from src.services.rich_text import sanitize_rich_leaves
 from src.storage import repositories
 
 router = APIRouter(prefix="/projects", tags=["projects"])
@@ -75,7 +82,7 @@ async def evaluate_lesson(project_id: int, db: DbDep, user: QuotaUserDep) -> Eva
     project = get_owned(db, project_id, user)
     draft, content = _draft_content_or_404(db, project_id)
     sources = draft.source_chunks_json or []
-    # judge gọi LLM (blocking) -> đẩy threadpool để không chặn event loop (như /generate).
+    # judge gọi LLM (blocking) -> đẩy threadpool để không chặn event loop.
     result = await run_in_threadpool(
         evaluator.evaluate, content, build_context(project), sources
     )
@@ -153,10 +160,13 @@ async def regenerate_field(
 
     documents = _project_documents(db, project_id)
     context = build_context(project)
-    sources = retrieve_documents(documents, context, top_k=get_settings().rag_top_k)
-    value, citation, used_mock = generator.generate_field(
-        payload.field, context, payload.draft, sources
-    )
+
+    def _run() -> tuple[str, dict | None, bool]:
+        # retrieve + LLM đều blocking -> đẩy threadpool để không chặn event loop.
+        sources = retrieve_or_degrade(documents, context)
+        return generator.generate_field(payload.field, context, payload.draft, sources)
+
+    value, citation, used_mock = await run_in_threadpool(_run)
     logger.info(
         "regenerate-field: project=%d field=%s (used_mock=%s)",
         project_id,
@@ -176,8 +186,13 @@ async def generate_phieu(
     project = get_owned(db, project_id, user)
     documents = _project_documents(db, project_id)
     context = build_context(project)
-    sources = retrieve_documents(documents, context, top_k=get_settings().rag_top_k)
-    items, used_mock = generator.generate_phieu(context, payload.model_dump(), sources)
+
+    def _run() -> tuple[list, bool]:
+        # retrieve + LLM đều blocking -> đẩy threadpool để không chặn event loop.
+        sources = retrieve_or_degrade(documents, context)
+        return generator.generate_phieu(context, payload.model_dump(), sources)
+
+    items, used_mock = await run_in_threadpool(_run)
     return GeneratePhieuResponse(items=items, used_mock=used_mock)
 
 
@@ -189,8 +204,13 @@ async def generate_phan_cap(
     project = get_owned(db, project_id, user)
     documents = _project_documents(db, project_id)
     context = build_context(project)
-    sources = retrieve_documents(documents, context, top_k=get_settings().rag_top_k)
-    phan_cap, used_mock = generator.generate_phan_cap(context, payload.model_dump(), sources)
+
+    def _run() -> tuple[list, bool]:
+        # retrieve + LLM đều blocking -> đẩy threadpool để không chặn event loop.
+        sources = retrieve_or_degrade(documents, context)
+        return generator.generate_phan_cap(context, payload.model_dump(), sources)
+
+    phan_cap, used_mock = await run_in_threadpool(_run)
     return GeneratePhanCapResponse(phan_cap=phan_cap, used_mock=used_mock)
 
 
@@ -208,7 +228,7 @@ async def get_draft(project_id: int, db: DbDep, user: UserDep) -> DraftOut:
         draft=draft.content_json,
         checklist=draft.checklist_json,
         source_chunks=draft.source_chunks_json,
-        status=draft.status,
+        status=project.status,
         stage=project.stage,
     )
 
@@ -223,8 +243,10 @@ async def update_draft(
     if draft is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chưa có draft")
 
+    # GV có thể gửi rich text (HTML subset RTE) trong các ô sửa -> sanitize whitelist
+    # trước khi lưu, chống XSS/tag lạ; text thường đi qua nguyên vẹn.
     content = dict(draft.content_json or {})
-    content.update(payload.draft or {})
+    content.update(sanitize_rich_leaves(payload.draft or {}))
 
     checklist = draft.checklist_json
     if payload.recompute_checklist:
@@ -239,6 +261,8 @@ async def update_draft(
     )
     if payload.status is not None:
         repositories.update_project(db, project, {"status": payload.status})
+    else:
+        mark_draft_dirty(db, project)
     # "Duyệt khung" và các chuyển stage khác từ editor: lưu chỉnh sửa + tiến stage 1 bước.
     if payload.stage is not None:
         set_stage(db, project, payload.stage)
@@ -248,7 +272,7 @@ async def update_draft(
         draft=content,
         checklist=checklist,
         source_chunks=draft.source_chunks_json,
-        status=payload.status or draft.status,
+        status=project.status,
         stage=project.stage,
     )
 

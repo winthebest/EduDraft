@@ -19,7 +19,7 @@ const SERIES = [
   { value: "CTST", label: "Chân trời sáng tạo" },
   { value: "CanhDieu", label: "Cánh diều" },
 ];
-const GRADES = [10, 11, 12];
+const GRADES = [10];
 
 // Tính năng gói Pro (đang phát triển — hiển thị dạng "Sắp ra mắt").
 const PRO_FEATURES = [

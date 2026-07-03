@@ -1,7 +1,7 @@
 # Evaluation Metrics — EduDraft AI (Gate 3)
 
 > Số liệu đánh giá chứng minh Agent không chỉ **"chạy được"** mà còn **"chạy tốt"** và **"sẵn sàng thực tế"**.
-> Baseline đo **thật** bằng `evidences/eval_metrics.py` — **20 lượt** `/generate` end-to-end, LLM **Qwen-max thật** (`mock rate = 0%`).
+> Baseline lịch sử đo **thật** bằng `evidences/eval_metrics.py` — **20 lượt** one-shot cũ end-to-end, LLM **Qwen-max thật** (`mock rate = 0%`).
 > Môi trường đo: localhost (cùng code production), tài khoản admin demo. Ngày đo: 2026-06-27.
 
 ---
@@ -33,10 +33,10 @@
 
 ## Công cụ sử dụng (Tools)
 
-- **LangSmith** (tracing) — auto-trace LangGraph: mỗi `/generate` = 1 trace, mỗi node = 1 span; xem latency + input/output từng bước. Bật bằng 3 biến `.env` (xem README → AI Logs). *Dùng cho tracing/latency, KHÔNG dùng cho cost (LangSmith ước theo giá OpenAI, app chạy Qwen → sai).*
+- **LangSmith** (tracing) — auto-trace các bước sinh AI; xem latency + input/output từng bước. Bật bằng 3 biến `.env` (xem README → AI Logs). *Dùng cho tracing/latency, KHÔNG dùng cho cost (LangSmith ước theo giá OpenAI, app chạy Qwen → sai).*
 - **Custom Log (`usage_events`) + Admin dashboard** — track latency / **cost (giá Qwen thật)** / token / lỗi mỗi lần gọi LLM
   (xem `src/services/usage.py`, trang Admin → AI Usage / AI Errors). Chạy **song song** LangSmith, là nguồn số cost chính xác.
-- **`evidences/eval_metrics.py`** — script đo tự động latency/success/cost/checklist trên N lượt `/generate`.
+- **`evidences/eval_metrics.py`** — script đo tự động latency/success/cost/checklist (cần cập nhật sang flow từng bước sau khi gỡ one-shot).
 - **`evidences/eval_retrieval.py`** — đo chất lượng retrieval RAG thật (vai trò tương đương Ragas/DeepEval).
 - **Rule-based checklist 13 tiêu chí** — chấm chất lượng giáo án tự động (mục tiêu, warm-up, an toàn thí nghiệm, thời lượng…).
 

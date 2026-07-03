@@ -238,7 +238,7 @@ export default function LessonForm() {
         <div className="lesson-hero-text">
           <h1>Tạo bài học mới</h1>
           <p>
-            Nhập thông tin bài học và (tùy chọn) tài liệu nguồn để AI sinh nháp giáo án.
+            Nhập thông tin bài học và (tùy chọn) tài liệu nguồn để AI tạo nháp giáo án.
           </p>
         </div>
       </div>
@@ -252,7 +252,7 @@ export default function LessonForm() {
             </span>
             <div>
               <h3 className="section-title">Thông tin bài học</h3>
-              <p className="section-sub">Bối cảnh cơ bản để AI sinh nháp đúng trọng tâm.</p>
+              <p className="section-sub">Bối cảnh cơ bản để AI tạo nháp đúng trọng tâm.</p>
             </div>
           </div>
 

@@ -51,6 +51,9 @@ export const api = {
   logout: () => request("/api/v1/auth/logout", { method: "POST", auth: false }),
   googleLogin: (credential) =>
     request("/api/v1/auth/google", { method: "POST", body: { credential }, auth: false }),
+  // Nút "dùng thử nhanh": backend tạo acc demo mới (user | admin phụ chỉ xem) + set cookie.
+  demoLogin: (kind) =>
+    request("/api/v1/auth/demo", { method: "POST", body: { kind }, auth: false }),
   changePassword: (currentPassword, newPassword) =>
     request("/api/v1/auth/change-password", {
       method: "POST",
@@ -120,6 +123,44 @@ export const api = {
   getProject: (id) => request(`/api/v1/projects/${id}`),
   updateProject: (id, data) => request(`/api/v1/projects/${id}`, { method: "PUT", body: data }),
   deleteProject: (id) => request(`/api/v1/projects/${id}`, { method: "DELETE" }),
+
+  // Tổ chuyên môn: nhóm GV chia sẻ giáo án nội bộ (vào bằng mã mời).
+  listGroups: () => request("/api/v1/groups"),
+  createGroup: (data) => request("/api/v1/groups", { method: "POST", body: data }),
+  joinGroup: (inviteCode) =>
+    request("/api/v1/groups/join", { method: "POST", body: { invite_code: inviteCode } }),
+  groupDetail: (id) => request(`/api/v1/groups/${id}`),
+  regenerateGroupCode: (id) =>
+    request(`/api/v1/groups/${id}/regenerate-code`, { method: "POST" }),
+  updateGroupMemberRole: (id, uid, role) =>
+    request(`/api/v1/groups/${id}/members/${uid}`, { method: "PATCH", body: { role } }),
+  removeGroupMember: (id, uid) =>
+    request(`/api/v1/groups/${id}/members/${uid}`, { method: "DELETE" }),
+  shareLessonToGroup: (id, projectId, note = "") =>
+    request(`/api/v1/groups/${id}/lessons`, {
+      method: "POST",
+      body: { project_id: projectId, note },
+    }),
+  unshareLessonFromGroup: (id, projectId) =>
+    request(`/api/v1/groups/${id}/lessons/${projectId}`, { method: "DELETE" }),
+  approveGroupLesson: (id, projectId) =>
+    request(`/api/v1/groups/${id}/lessons/${projectId}/approve`, { method: "POST" }),
+  pinGroupLesson: (id, projectId) =>
+    request(`/api/v1/groups/${id}/lessons/${projectId}/pin`, { method: "POST" }),
+  groupMessages: (id, { afterId = 0, projectId = null } = {}) => {
+    const qs = new URLSearchParams();
+    if (afterId) qs.set("after_id", afterId);
+    if (projectId != null) qs.set("project_id", projectId);
+    const s = qs.toString();
+    return request(`/api/v1/groups/${id}/messages${s ? `?${s}` : ""}`);
+  },
+  postGroupMessage: (id, content, projectId = null) =>
+    request(`/api/v1/groups/${id}/messages`, {
+      method: "POST",
+      body: { content, project_id: projectId },
+    }),
+  // Nhân bản giáo án (bài mình / bài được chia sẻ / bài trong tổ) thành bản của mình.
+  duplicateProject: (id) => request(`/api/v1/projects/${id}/duplicate`, { method: "POST" }),
 
   // Chia sẻ giáo án
   sharedWithMe: () => request("/api/v1/projects/shared-with-me"),

@@ -142,7 +142,7 @@ export default function AdminDashboard() {
               goodUp
             />
             <Kpi
-              label="Tỉ lệ sinh thành công"
+              label="Tỉ lệ tạo thành công"
               tip="Lượt gọi LLM thành công / tổng lượt gọi thật (loại mock)"
               value={pct(s.success_rate)}
               t={trend(s.success_rate, c.success_rate)}

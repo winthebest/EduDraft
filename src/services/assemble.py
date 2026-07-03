@@ -23,10 +23,16 @@ def _build_to_chuc(refs: str) -> str:
     )
 
 
-def assemble_giaoan(content: dict[str, Any]) -> dict[str, Any]:
+def assemble_giaoan(
+    content: dict[str, Any], preserve_phases: set[str] | None = None
+) -> dict[str, Any]:
     """Trả về ``content`` mới đã đồng bộ theo chuẩn CV 5512: cập nhật materials (mục II),
     procedure (mục III — dẫn chiếu) và đánh số phụ lục cho học liệu đã duyệt (``appendix_no``).
-    Chỉ dùng học liệu giáo viên đã duyệt (``approved``); nội dung đầy đủ để export render ở phụ lục."""
+    Chỉ dùng học liệu giáo viên đã duyệt (``approved``); nội dung đầy đủ để export render ở phụ lục.
+
+    ``preserve_phases``: phase_id GIỮ NGUYÊN d) hiện tại (GV đã sửa tay + học liệu của hoạt
+    động đó không đổi từ lần đồng bộ trước) — không đè văn bản mẫu lên."""
+    preserve_phases = preserve_phases or set()
     procedure = content.get("procedure") or []
     generated = content.get("generated_materials") or []
     approved = [m for m in generated if m.get("approved")]
@@ -46,7 +52,7 @@ def assemble_giaoan(content: dict[str, Any]) -> dict[str, Any]:
     for step in procedure:
         s = dict(step)
         mats = by_phase.get(s.get("phase_id", ""), [])
-        if mats:
+        if mats and str(s.get("phase_id", "")) not in preserve_phases:
             # Chỉ DẪN CHIẾU (Phụ lục N) — nội dung phiếu/học liệu nằm ở phụ lục, không đổ vào III.
             s["to_chuc_thuc_hien"] = _build_to_chuc(", ".join(_ref(m) for m in mats))
         new_proc.append(s)

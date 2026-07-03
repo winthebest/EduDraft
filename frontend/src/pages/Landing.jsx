@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useAuth, isAnyAdmin } from "../auth.jsx";
 import "../landing.css";
 
+// Icon inline (Lucide-style) — giữ nhất quán, không phụ thuộc lib.
 const I = {
   spark: (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
@@ -44,6 +45,32 @@ const I = {
       <circle cx="12" cy="19" r="1.3" fill="currentColor" stroke="none" />
     </svg>
   ),
+  edit: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z" />
+    </svg>
+  ),
+  grid: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+      <rect x="3" y="3" width="7" height="7" rx="1.5" />
+      <rect x="14" y="3" width="7" height="7" rx="1.5" />
+      <rect x="3" y="14" width="7" height="7" rx="1.5" />
+      <rect x="14" y="14" width="7" height="7" rx="1.5" />
+    </svg>
+  ),
+  sync: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
+      <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
+      <path d="M21 3v5h-5" /><path d="M3 21v-5h5" />
+    </svg>
+  ),
+  info: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" />
+    </svg>
+  ),
   arrow: (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M5 12 h14" /><path d="m13 6 6 6-6 6" />
@@ -54,34 +81,178 @@ const I = {
       <path d="M20 6 L9 17 l-5-5" />
     </svg>
   ),
+  play: (
+    <svg viewBox="0 0 24 24" fill="currentColor" stroke="none">
+      <path d="M8 5v14l11-7z" />
+    </svg>
+  ),
+  external: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M14 4h6v6" /><path d="M20 4 10 14" /><path d="M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6" />
+    </svg>
+  ),
 };
 
-const FEATURES = [
-  { ic: I.spark, t: "Soạn bài bằng AI", d: "Sinh giáo án có cấu trúc đầy đủ mục tiêu, tiến trình, học liệu và quiz chỉ trong vài giây." },
-  { ic: I.book, t: "Bám sách giáo khoa", d: "Truy hồi nội dung từ SGK/học liệu bạn tải lên để bám chương trình, chống nội dung bịa." },
-  { ic: I.shield, t: "Kiểm tra chất lượng", d: "Tự rà cấu trúc 5512, thời lượng tiết, cân bằng phương trình và khớp đáp án quiz trước khi xuất." },
-  { ic: I.doc, t: "Xuất Word chuẩn 5512", d: "Tải file .docx trình bày đúng mẫu Công văn 5512 — in ra là dùng được ngay." },
-  { ic: I.users, t: "Giáo viên toàn quyền", d: "Mọi bản nháp đều để bạn xem lại, chỉnh sửa và duyệt — AI hỗ trợ, bạn quyết định." },
-  { ic: I.gauge, t: "Theo dõi & kiểm soát", d: "Quản trị theo dõi mức dùng, chi phí AI và đặt hạn mức cho từng người dùng." },
+// ---- Dữ liệu section (copy chốt theo docs/LANDING_PAGE_PLAN.md) ----
+const WORKFLOW = [
+  { t: "Nhập thông tin bài học", d: "Môn, lớp, tên bài, số tiết, yêu cầu cần đạt (tùy chọn tải SGK/tài liệu nguồn).", img: "/shots/step-1.webp" },
+  { t: "Tạo khung giáo án", d: "AI dựng khung giáo án đầy đủ các mục theo chuẩn.", img: "/shots/step-2.webp" },
+  { t: "Chọn học liệu", d: "Gợi ý loại học liệu phù hợp từng hoạt động; bạn tích chọn.", img: "/shots/step-3.webp" },
+  { t: "Tạo học liệu", d: "Tạo phiếu học tập, câu hỏi, trắc nghiệm, bảng kiểm, bài tập phân hóa, hình ảnh…", img: "/shots/step-4.webp" },
+  { t: "Đồng bộ vào giáo án", d: "Đưa học liệu vào đúng vị trí (mục II, III, phụ lục).", img: "/shots/step-5.webp" },
+  { t: "Rà soát & xuất file", d: "Chỉnh bản A4 trực tiếp, kiểm tra lần cuối, xuất Word/PDF.", img: "/shots/step-6.webp" },
 ];
 
-const STEPS = [
-  { t: "Nhập thông tin bài học", d: "Chọn lớp, chủ đề, số tiết và tải SGK/học liệu (tùy chọn)." },
-  { t: "AI sinh nháp giáo án", d: "Nhận bản nháp đầy đủ mục tiêu, tiến trình hoạt động, câu hỏi và đáp án." },
-  { t: "Kiểm duyệt & xuất", d: "Xem trước, tinh chỉnh, duyệt rồi xuất file Word chuẩn để dùng trên lớp." },
+const MATERIALS = [
+  { ic: I.doc, t: "Phiếu học tập", d: "Bản cho học sinh + bản hướng dẫn cho giáo viên." },
+  { ic: I.book, t: "Bộ câu hỏi", d: "Câu hỏi theo mục tiêu và tiến trình dạy học." },
+  { ic: I.check, t: "Câu hỏi trắc nghiệm", d: "Kèm đáp án, dùng để kiểm tra nhanh." },
+  { ic: I.shield, t: "Bảng kiểm đánh giá", d: "Tiêu chí rõ ràng, dùng ngay trên lớp." },
+  { ic: I.gauge, t: "Bài tập phân hóa 3 mức", d: "Hỗ trợ · đạt yêu cầu · mở rộng." },
+  { ic: I.spark, t: "Tình huống · hình ảnh · trò chơi", d: "Học liệu tổ chức hoạt động và minh họa (kèm sơ đồ, video)." },
 ];
 
-const STATS = [
-  { k: "Nhanh hơn 10×", v: "so với soạn tay" },
-  { k: "Chuẩn 5512", v: "cấu trúc I–IV" },
-  { k: "Xuất .DOCX", v: "chỉ 1 chạm" },
-  { k: "Bám SGK", v: "chống bịa nội dung" },
+const CASES = [
+  { ic: I.users, t: "Giáo viên cá nhân", d: "Soạn nhanh bản nháp, chỉnh theo phong cách dạy, xuất Word/PDF." },
+  { ic: I.grid, t: "Tổ chuyên môn", d: "Thống nhất cấu trúc giáo án, chia sẻ học liệu, rà nội dung dễ hơn." },
+  { ic: I.shield, t: "Nhà trường", d: "Chuẩn hóa quy trình soạn, giảm thời gian chuẩn bị và quản lý tài liệu." },
 ];
+
+const PRICING = [
+  {
+    name: "EduDraft Free",
+    tag: "Dùng ngay",
+    feat: true,
+    price: "Luôn miễn phí",
+    note: "có hạn mức tạo",
+    cta: "Tạo giáo án miễn phí",
+    items: [
+      "Hạn mức tạo cho các bước lõi (khung · học liệu · đồng bộ)",
+      "Tạo giáo án đúng cấu trúc, phiếu học tập, câu hỏi, trắc nghiệm, bảng kiểm, trò chơi",
+      "Rà soát nhanh & chỉnh nội dung trong hạn mức",
+      "Chỉnh bản A4 trực tiếp · xuất Word/PDF",
+      "Ngữ cảnh đầu vào giới hạn (chủ đề, yêu cầu cần đạt, tài liệu tải lên)",
+    ],
+  },
+  {
+    name: "EduDraft Pro",
+    tag: "Đang phát triển",
+    soon: true,
+    price: "Sắp ra mắt",
+    note: "định hướng tương lai",
+    cta: "Sắp ra mắt",
+    items: [
+      "Tạo không giới hạn",
+      "Biến góp ý rà soát thành bản chỉnh tự động",
+      "Thêm rubric, hỗ trợ đọc & bản dịch cho học liệu",
+      "Tạo slide bài giảng & hình ảnh minh họa",
+      "Ngữ cảnh lớn hơn: prompt dài hơn, nhiều yêu cầu cần đạt & tài liệu hơn",
+      "Không gian Tổ chuyên môn: chia sẻ & chuẩn hóa giáo án",
+    ],
+  },
+];
+
+const REVIEW_CHECK = [
+  "Đã có mục tiêu bài học.",
+  "Đã có thiết bị dạy học và học liệu.",
+  "Các hoạt động có nhiệm vụ học tập.",
+  "Có sản phẩm học tập dự kiến.",
+  "Có nội dung đánh giá.",
+  "Có học liệu chưa đồng bộ cần xem lại.",
+  "Sẵn sàng xuất Word/PDF sau khi rà soát.",
+];
+
+const VALUES = ["Đúng cấu trúc giáo án", "Bản HS + bản GV", "Xuất Word/PDF", "Bảo vệ nội dung chỉnh tay"];
+const PROBLEMS = [
+  "Mất thời gian chuyển qua lại giữa nhiều file Word.",
+  "Học liệu và hoạt động dạy học dễ rời rạc.",
+  "Sửa một phần nhưng phải kiểm tra lại toàn bộ giáo án.",
+  "AI tạo nhanh nhưng bản cuối vẫn cần giáo viên rà soát kỹ.",
+];
+const DIFF_BULLETS = [
+  "Chỉnh trực tiếp trên bản A4 trước khi xuất.",
+  "Sửa theo từng phần: mục tiêu, hoạt động, học liệu, đánh giá.",
+  "Không tự ghi đè nội dung bạn đã chỉnh tay.",
+  "Khi học liệu thay đổi, hệ thống báo để bạn chọn cập nhật hoặc để sau.",
+];
+const SYNC_BULLETS = [
+  "Biết học liệu nào đã thay đổi sau lần đồng bộ.",
+  "Biết block nào trong giáo án bị ảnh hưởng.",
+  "Cho bạn chọn đồng bộ lại hoặc để sau.",
+  "Luôn ưu tiên bảo vệ nội dung bạn đã chỉnh tay.",
+];
+
+// Khối ảnh sản phẩm. `src` -> ảnh chụp thật (public/shots/…). `scroll` -> khung cao cố định
+// cuộn xem trọn ảnh dài. `bare` -> ảnh minh họa không khung. Không có src -> khung placeholder.
+function Shot({ tag, children, tall, src, alt, scroll, bare }) {
+  if (src) {
+    if (bare) {
+      return (
+        <figure className="lp-shot-bare">
+          <img src={src} alt={alt || ""} loading="lazy" />
+        </figure>
+      );
+    }
+    return (
+      <figure className={`lp-shot shot-img${scroll ? " shot-scroll" : ""}${tall ? " tall" : ""}`}>
+        <img src={src} alt={alt || ""} loading="lazy" />
+      </figure>
+    );
+  }
+  return (
+    <div className={`lp-shot${tall ? " tall" : ""}`} aria-hidden="true">
+      <span className="lp-shot-tag">{tag}</span>
+      <span className="lp-shot-cap">{children}</span>
+    </div>
+  );
+}
+function Bullets({ items }) {
+  return (
+    <ul className="lp-why-list">
+      {items.map((t) => (
+        <li key={t}>{I.check} {t}</li>
+      ))}
+    </ul>
+  );
+}
+
+// Gallery quy trình: bấm 1 bước -> hiện ảnh chụp thật của bước đó (cuộn xem trọn màn).
+function WorkflowGallery() {
+  const [active, setActive] = useState(0);
+  const cur = WORKFLOW[active];
+  return (
+    <div className="lp-flow">
+      <ol className="lp-flow-steps">
+        {WORKFLOW.map((s, i) => (
+          <li key={s.t}>
+            <button
+              type="button"
+              className={`lp-flow-step${i === active ? " active" : ""}`}
+              onClick={() => setActive(i)}
+              aria-current={i === active ? "true" : undefined}
+            >
+              <span className="lp-flow-num">{i + 1}</span>
+              <span className="lp-flow-tx">
+                <b>{s.t}</b>
+                <span>{s.d}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      <figure className="lp-shot shot-img shot-scroll lp-flow-shot">
+        <img key={active} src={cur.img} alt={`Bước ${active + 1} — ${cur.t}`} loading="lazy" />
+        <figcaption className="lp-flow-cap">
+          <span className="lp-flow-cap-num">Bước {active + 1}/6</span> {cur.t}
+        </figcaption>
+      </figure>
+    </div>
+  );
+}
 
 export default function Landing() {
-  const navigate = useNavigate();
   const { user } = useAuth();
-  // Người đã đăng nhập: CTA trỏ thẳng khu làm việc (admin -> bảng điều hành); khách -> /login.
+  // Đã đăng nhập -> CTA vào thẳng khu làm việc; khách -> /login (có Google + demo).
   const appHref = user ? (isAnyAdmin(user) ? "/admin/dashboard" : "/app") : "/login";
   const [scrolled, setScrolled] = useState(false);
 
@@ -93,163 +264,316 @@ export default function Landing() {
 
   return (
     <div className="lp">
-      {/* NAVBAR */}
+      {/* NAV — tối giản, tập trung 1 CTA */}
       <header className={`lp-nav${scrolled ? " scrolled" : ""}`}>
         <div className="lp-nav-inner">
           <a className="lp-logo" href="#top">
             <img src="/edudraft_icon.png" alt="" className="lp-logo-img" />
             <span>EduDraft <small>AI</small></span>
           </a>
-          <nav className="lp-nav-links" aria-label="Điều hướng">
-            <a href="#features">Tính năng</a>
-            <a href="#how">Cách hoạt động</a>
-            <a href="#why">Vì sao chọn</a>
-          </nav>
           <div className="lp-nav-cta">
-            <Link to={appHref} className="lp-btn primary">Bắt đầu miễn phí</Link>
+            <Link to="/login" className="lp-btn ghost">Đăng nhập</Link>
+            <Link to={appHref} className="lp-btn primary">Tạo giáo án miễn phí</Link>
           </div>
         </div>
       </header>
 
       <main id="top">
-        {/* HERO */}
+        {/* 1 · HERO */}
         <section className="lp-hero">
-          <div className="lp-hero-inner">
+          <div className="lp-hero-inner centered">
             <div className="lp-hero-copy">
-              <span className="lp-eyebrow">{I.spark} Trợ lý soạn giáo án Hóa học THPT</span>
+              <span className="lp-eyebrow">{I.spark} Soạn theo Công văn 5512</span>
               <h1 className="lp-h1">
-                Soạn giáo án chuẩn 5512,<br />
-                <span className="grad">nhanh gấp 10 lần</span>
+                Soạn giáo án CV 5512 nhanh hơn,<br />
+                <span className="grad">học liệu đồng bộ hơn</span>
               </h1>
               <p className="lp-lead">
-                EduDraft AI sinh bản nháp giáo án có cấu trúc, bám sách giáo khoa để bạn chỉ
-                việc xem lại, tinh chỉnh và xuất file Word. Dành cho giáo viên — tiết kiệm hàng
-                giờ mỗi tuần.
+                EduDraft AI dẫn bạn qua 6 bước: tạo khung giáo án, tạo học liệu theo từng hoạt
+                động, chỉnh bản A4 trực tiếp và xuất Word/PDF sau khi rà soát — tất cả trong một chỗ.
               </p>
               <div className="lp-cta-row">
-                <Link to={appHref} className="lp-btn primary lg">Bắt đầu miễn phí {I.arrow}</Link>
-                <a href="#how" className="lp-btn ghost lg">Xem cách hoạt động</a>
+                <Link to={appHref} className="lp-btn primary lg">Tạo giáo án miễn phí {I.arrow}</Link>
+                <a href="#workflow" className="lp-btn ghost lg">Xem quy trình 6 bước</a>
               </div>
               <ul className="lp-hero-ticks">
-                <li>{I.check} Không cần thẻ tín dụng</li>
-                <li>{I.check} Xuất .docx ngay</li>
-                <li>{I.check} Giáo viên kiểm duyệt</li>
+                <li>{I.check} Miễn phí để bắt đầu</li>
+                <li>{I.check} Không cần thẻ</li>
+                <li>{I.check} Đang mở rộng đa môn</li>
               </ul>
             </div>
-
-            {/* Faux product card */}
-            <div className="lp-hero-visual" aria-hidden="true">
-              <div className="lp-mock">
-                <div className="lp-mock-bar">
-                  <span /><span /><span />
-                  <em>Giáo án — Bài 12: Oxi</em>
-                </div>
-                <div className="lp-mock-body">
-                  <div className="lp-mock-h">I. Mục tiêu</div>
-                  <div className="lp-mock-line w90" />
-                  <div className="lp-mock-line w70" />
-                  <div className="lp-mock-h">III. Tiến trình dạy học</div>
-                  <div className="lp-mock-chip">Hoạt động 1 · Khởi động · 5'</div>
-                  <div className="lp-mock-line w80" />
-                  <div className="lp-mock-chip">Hoạt động 2 · Hình thành KT · 20'</div>
-                  <div className="lp-mock-line w85" />
-                  <div className="lp-mock-line w60" />
-                </div>
-                <div className="lp-mock-foot">
-                  <span className="lp-pill ok">{I.check} Đạt 5512</span>
-                  <span className="lp-mock-doc">{I.doc} Xuất .docx</span>
-                </div>
-              </div>
-              <div className="lp-float lp-float-a">{I.spark} AI đang soạn…</div>
-              <div className="lp-float lp-float-b">{I.shield} Đã kiểm tra chất lượng</div>
-            </div>
           </div>
         </section>
 
-        {/* TRUST / STATS */}
-        <section className="lp-trust">
-          {STATS.map((s) => (
-            <div className="lp-stat" key={s.k}>
-              <strong>{s.k}</strong>
-              <span>{s.v}</span>
-            </div>
-          ))}
+        {/* 2 · VIDEO DEMO */}
+        <section className="lp-section" id="video">
+          <div className="lp-section-head">
+            <span className="lp-kicker">Video demo</span>
+            <h2 className="lp-h2">Xem EduDraft AI tạo một giáo án hoàn chỉnh</h2>
+            <p className="lp-sub">
+              Từ thông tin bài học → khung giáo án → học liệu đi kèm → bản A4 rà soát → file Word/PDF.
+            </p>
+          </div>
+          <div className="lp-video-wrap">
+            <video
+              className="lp-video-el"
+              src="/demo-landing.mp4"
+              poster="/shots/editor-sync.webp"
+              controls
+              playsInline
+              preload="metadata"
+            >
+              Trình duyệt của bạn không hỗ trợ phát video.
+            </video>
+          </div>
         </section>
 
-        {/* FEATURES */}
-        <section className="lp-section" id="features">
+        {/* 3 · PROBLEM */}
+        <section className="lp-section alt">
+          <div className="lp-why">
+            <div className="lp-why-copy">
+              <span className="lp-kicker">Vấn đề</span>
+              <h2 className="lp-h2">Soạn giáo án không khó. Khó là sửa, đồng bộ và xuất bản cho đúng.</h2>
+              <p className="lp-sub">
+                Giáo viên thường làm nhiều việc lặp lại: viết khung, tạo phiếu học tập, soạn câu hỏi,
+                chỉnh lại bản Word, rồi ghép học liệu vào đúng hoạt động. Mỗi lần sửa học liệu, bản
+                giáo án lại dễ lệch hoặc phải rà lại từ đầu.
+              </p>
+              <Bullets items={PROBLEMS} />
+            </div>
+            <Shot
+              bare
+              src="/shots/problem-before.webp"
+              alt="Minh họa: nhiều file Word rời rạc (giáo án, phiếu học tập, đề, đáp án) chồng chéo, dễ lệch phiên bản."
+            />
+          </div>
+        </section>
+
+        {/* WHY-NOW · Số liệu OECD TALIS 2024 — đặt sát mục Vấn đề */}
+        <section className="lp-section">
           <div className="lp-section-head">
-            <span className="lp-kicker">Tính năng</span>
-            <h2 className="lp-h2">Mọi thứ để soạn một giáo án tốt</h2>
-            <p className="lp-sub">Từ ý tưởng đến file Word hoàn chỉnh — không bỏ sót bước nào.</p>
+            <span className="lp-kicker">Phát triển từ nhu cầu thật</span>
+            <h2 className="lp-h2">Được thiết kế quanh thói quen làm việc của giáo viên</h2>
+            <p className="lp-sub">
+              Soạn theo khung, chỉnh bản Word, tạo học liệu và rà soát trước khi lên lớp — EduDraft AI
+              bám sát đúng cách giáo viên đang làm.
+            </p>
+          </div>
+          {/* Số liệu — Tạp chí Giáo dục (VJE) 2025 (34.571 GV) + so sánh OECD TALIS 2024 */}
+          <div className="lp-proof">
+            <div className="lp-proof-stat">
+              <b>76%</b>
+              <span>giáo viên phổ thông Việt Nam đã dùng AI trong dạy học <em>(khảo sát 34.571 giáo viên, 6/2025)</em></span>
+            </div>
+            <div className="lp-proof-stat">
+              <b>62%</b>
+              <span>dùng AI để <strong>thiết kế hoạt động dạy học</strong>; 46% để soạn kế hoạch bài dạy — đúng việc EduDraft làm</span>
+            </div>
+            <div className="lp-proof-stat">
+              <b>84%</b>
+              <span>giáo viên <strong>THPT</strong> đã dùng AI — tỷ lệ cao nhất trong các cấp học</span>
+            </div>
+          </div>
+          <div className="lp-proof-srcwrap">
+            <a
+              className="lp-proof-src"
+              href="https://tcgd.tapchigiaoduc.edu.vn/index.php/tapchi/article/view/4379"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span className="lp-proof-src-badge">Nguồn</span>
+              <span>Tạp chí Giáo dục (VJE) · <strong>2025</strong> — Viện KHGD Việt Nam &amp; UNICEF</span>
+              {I.external}
+            </a>
+            <a
+              className="lp-proof-src2"
+              href="https://www.oecd.org/en/publications/results-from-talis-2024-country-notes_e127f9e2-en/viet-nam_2a361394-en.html"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Cao gần gấp đôi trung bình OECD · TALIS 2024 {I.external}
+            </a>
+          </div>
+          <div className="lp-values">
+            {VALUES.map((v) => (
+              <span className="lp-value" key={v}>{I.check} {v}</span>
+            ))}
+          </div>
+        </section>
+
+        {/* 4 · WORKFLOW (mục tiêu cuộn của CTA phụ) */}
+        <section className="lp-section alt" id="workflow">
+          <div className="lp-section-head">
+            <span className="lp-kicker">Quy trình</span>
+            <h2 className="lp-h2">Một quy trình liền mạch từ khung giáo án đến bản A4 cuối cùng</h2>
+            <p className="lp-sub">
+              Nhập thông tin → tạo khung → chọn học liệu → tạo học liệu → đồng bộ vào giáo án → rà soát và xuất file.
+            </p>
+          </div>
+          <WorkflowGallery />
+        </section>
+
+        {/* 5 · KEY DIFFERENTIATOR */}
+        <section className="lp-section">
+          <div className="lp-why">
+            <div className="lp-why-copy">
+              <span className="lp-kicker">Điểm khác biệt</span>
+              <h2 className="lp-h2">Chỉnh bản A4 như Word, nhưng vẫn giữ cấu trúc giáo án</h2>
+              <p className="lp-sub">
+                Ở bước cuối, bạn bấm thẳng vào bản A4 để sửa. Mỗi phần được quản lý theo block, nên
+                hệ thống biết phần nào bạn đã chỉnh tay, phần nào còn khớp học liệu và phần nào cần xem lại.
+              </p>
+              <Bullets items={DIFF_BULLETS} />
+            </div>
+            <Shot
+              scroll
+              src="/shots/editor-a4.webp"
+              alt="Bản giáo án A4 hoàn chỉnh — cuộn để xem trọn các mục và phụ lục học liệu."
+            />
+          </div>
+        </section>
+
+        {/* 6 · LEARNING MATERIALS */}
+        <section className="lp-section alt">
+          <div className="lp-section-head">
+            <span className="lp-kicker">Học liệu</span>
+            <h2 className="lp-h2">Tạo học liệu đi kèm từng hoạt động, không phải ghép thủ công</h2>
+            <p className="lp-sub">
+              Từ khung giáo án, EduDraft AI gợi ý loại học liệu phù hợp. Bạn chọn loại cần dùng, AI tạo
+              nội dung và đồng bộ vào đúng vị trí — mỗi học liệu có bản cho học sinh và bản hướng dẫn cho giáo viên.
+            </p>
           </div>
           <div className="lp-features">
-            {FEATURES.map((f) => (
-              <article className="lp-feature" key={f.t}>
-                <div className="lp-feature-ic">{f.ic}</div>
-                <h3>{f.t}</h3>
-                <p>{f.d}</p>
+            {MATERIALS.map((m) => (
+              <article className="lp-feature" key={m.t}>
+                <div className="lp-feature-ic">{m.ic}</div>
+                <h3>{m.t}</h3>
+                <p>{m.d}</p>
+              </article>
+            ))}
+          </div>
+          {/* Mock 2 cột bản HS | bản GV */}
+          <div className="lp-hsgv">
+            <div className="lp-hsgv-col">
+              <h4>{I.users} Bản học sinh</h4>
+              <div className="lp-mock-line w90" /><div className="lp-mock-line w80" /><div className="lp-mock-line w60" />
+            </div>
+            <div className="lp-hsgv-col">
+              <h4>{I.doc} Bản giáo viên</h4>
+              <div className="lp-mock-line w85" /><div className="lp-mock-line w70" /><div className="lp-mock-line w80" />
+            </div>
+          </div>
+        </section>
+
+        {/* 7 · SYNC & SAFETY */}
+        <section className="lp-section">
+          <div className="lp-why">
+            <div className="lp-why-copy">
+              <span className="lp-kicker">Đồng bộ an toàn</span>
+              <h2 className="lp-h2">Sửa học liệu sau khi đồng bộ? Hệ thống sẽ không tự ghi đè bản bạn đã chỉnh</h2>
+              <p className="lp-sub">
+                Nếu bạn đã chỉnh bản A4 rồi quay lại sửa học liệu, EduDraft AI phát hiện phần liên quan
+                và hiện lựa chọn rõ ràng — bạn quyết định cập nhật hay để sau.
+              </p>
+              <Bullets items={SYNC_BULLETS} />
+            </div>
+            {/* Minh họa UI thật của thông báo */}
+            <div className="lp-sync-demo">
+              <div className="lp-sync-note">
+                <span className="lp-sync-ic">{I.info}</span>
+                <div className="lp-sync-body">
+                  <b>Bản giáo án chưa cập nhật</b>
+                  <span>Học liệu bạn vừa sửa chưa được đưa vào bản giáo án in.</span>
+                  <div className="lp-sync-btns">
+                    <button type="button" className="b1">Đồng bộ lại</button>
+                    <button type="button" className="b2">Để sau</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 8 · REVIEW BEFORE EXPORT */}
+        <section className="lp-section alt">
+          <div className="lp-why">
+            <div className="lp-why-copy">
+              <span className="lp-kicker">Rà soát trước khi xuất</span>
+              <h2 className="lp-h2">AI hỗ trợ soạn nhanh, giáo viên vẫn là người duyệt cuối</h2>
+              <p className="lp-sub">
+                Trước khi xuất file, EduDraft AI nhắc bạn rà cấu trúc CV 5512, đáp án, phương trình,
+                nội dung thí nghiệm và các điểm chuyên môn cần kiểm tra. Bản nháp AI luôn được đánh dấu
+                để bạn chủ động xác minh.
+              </p>
+            </div>
+            <div className="lp-check-card">
+              <div className="lp-check-card-head">{I.shield} Checklist rà soát</div>
+              <ul className="lp-why-list">
+                {REVIEW_CHECK.map((t) => (
+                  <li key={t}>{I.check} {t}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        {/* 9 · USE CASES */}
+        <section className="lp-section">
+          <div className="lp-section-head">
+            <span className="lp-kicker">Đối tượng</span>
+            <h2 className="lp-h2">Dùng cho giáo viên cá nhân, tổ chuyên môn và nhà trường</h2>
+          </div>
+          <div className="lp-features">
+            {CASES.map((c) => (
+              <article className="lp-feature" key={c.t}>
+                <div className="lp-feature-ic">{c.ic}</div>
+                <h3>{c.t}</h3>
+                <p>{c.d}</p>
               </article>
             ))}
           </div>
         </section>
 
-        {/* HOW IT WORKS */}
-        <section className="lp-section alt" id="how">
+        {/* 11 · PRICING — 2 gói: Free (dùng ngay) + Pro (đang phát triển) */}
+        <section className="lp-section alt">
           <div className="lp-section-head">
-            <span className="lp-kicker">Cách hoạt động</span>
-            <h2 className="lp-h2">Ba bước, từ trống đến hoàn chỉnh</h2>
-            <p className="lp-sub">Bạn vẫn là người quyết định cuối cùng ở mọi bước.</p>
+            <span className="lp-kicker">Gói dịch vụ</span>
+            <h2 className="lp-h2">Bắt đầu miễn phí — bản Pro đang được phát triển</h2>
+            <p className="lp-sub">
+              Hiện tại EduDraft miễn phí (có hạn mức tạo). Gói Pro — không giới hạn và nhiều tính năng hơn — đang trong lộ trình phát triển.
+            </p>
           </div>
-          <div className="lp-steps">
-            {STEPS.map((s, i) => (
-              <div className="lp-step" key={s.t}>
-                <div className="lp-step-num">{i + 1}</div>
-                <h3>{s.t}</h3>
-                <p>{s.d}</p>
+          <div className="lp-pricing lp-pricing-2">
+            {PRICING.map((p) => (
+              <div className={`lp-plan${p.feat ? " feat" : ""}${p.soon ? " soon" : ""}`} key={p.name}>
+                <div className="lp-plan-head">
+                  <h3>{p.name}</h3>
+                  {p.tag && <span className={`lp-plan-tag${p.soon ? " soon" : ""}`}>{p.tag}</span>}
+                </div>
+                <div className="lp-plan-price">
+                  <b>{p.price}</b>
+                  {p.note && <span>{p.note}</span>}
+                </div>
+                <ul className="lp-plan-list">
+                  {p.items.map((it) => (
+                    <li key={it}>{I.check} {it}</li>
+                  ))}
+                </ul>
+                {p.soon ? (
+                  <span className="lp-btn ghost lp-plan-cta is-disabled" aria-disabled="true">{p.cta}</span>
+                ) : (
+                  <Link to={appHref} className="lp-btn primary lp-plan-cta">{p.cta}</Link>
+                )}
               </div>
             ))}
           </div>
         </section>
 
-        {/* WHY */}
-        <section className="lp-section" id="why">
-          <div className="lp-why">
-            <div className="lp-why-copy">
-              <span className="lp-kicker">Vì sao chọn EduDraft</span>
-              <h2 className="lp-h2">AI hỗ trợ, giáo viên kiểm duyệt</h2>
-              <p className="lp-sub">
-                Khác với công cụ sinh nội dung tùy hứng, EduDraft bám sách giáo khoa và rà soát
-                chất lượng tự động — giảm rủi ro sai kiến thức, vẫn để bạn toàn quyền chỉnh sửa.
-              </p>
-              <ul className="lp-why-list">
-                <li>{I.check} Bám chương trình &amp; Công văn 5512</li>
-                <li>{I.check} Cảnh báo phương trình chưa cân bằng, thiếu mục bắt buộc</li>
-                <li>{I.check} Xem trước trực tiếp đúng như file Word sẽ xuất</li>
-                <li>{I.check} Bạn duyệt rồi mới dùng — không có gì tự động gửi đi</li>
-              </ul>
-            </div>
-            <div className="lp-why-card">
-              <div className="lp-why-score">
-                <span className="lp-why-score-num">4.6<small>/5</small></span>
-                <span className="lp-why-score-cap">Điểm thẩm định trung bình</span>
-              </div>
-              <div className="lp-why-rows">
-                <div><span>Bám mục tiêu</span><i style={{ width: "92%" }} /></div>
-                <div><span>Đúng chuyên môn</span><i style={{ width: "88%" }} /></div>
-                <div><span>Bám SGK</span><i style={{ width: "95%" }} /></div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* CTA BAND */}
+        {/* 12 · FINAL CTA */}
         <section className="lp-cta-band">
-          <h2>Sẵn sàng tiết kiệm hàng giờ soạn bài?</h2>
-          <p>Tạo tài khoản miễn phí và soạn giáo án đầu tiên ngay hôm nay.</p>
-          <button type="button" className="lp-btn light lg" onClick={() => navigate(appHref)}>
-            Bắt đầu miễn phí {I.arrow}
-          </button>
+          <h2>Tạo giáo án đầu tiên của bạn trong vài phút</h2>
+          <p>Nhập môn học, lớp, tên bài và mục tiêu. EduDraft AI sẽ giúp bạn tạo khung giáo án, học liệu đi kèm và bản A4 sẵn sàng để rà soát.</p>
+          <Link to={appHref} className="lp-btn light lg">Bắt đầu tạo giáo án miễn phí {I.arrow}</Link>
         </section>
       </main>
 
@@ -261,11 +585,11 @@ export default function Landing() {
               <img src="/edudraft_icon.png" alt="" className="lp-logo-img" />
               <span>EduDraft <small>AI</small></span>
             </a>
-            <p>Trợ lý sinh nháp giáo án Hóa học THPT — hỗ trợ bởi AI, giáo viên kiểm duyệt.</p>
+            <p>Trợ lý soạn giáo án — AI hỗ trợ, giáo viên kiểm duyệt.</p>
           </div>
           <nav className="lp-footer-links" aria-label="Liên kết chân trang">
-            <a href="#features">Tính năng</a>
-            <a href="#how">Cách hoạt động</a>
+            <a href="#workflow">Quy trình</a>
+            <a href="#video">Video demo</a>
             <a href="#" onClick={(e) => e.preventDefault()}>Chính sách bảo mật</a>
             <a href="#" onClick={(e) => e.preventDefault()}>Liên hệ</a>
           </nav>

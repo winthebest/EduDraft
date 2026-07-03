@@ -25,6 +25,7 @@ from src.config import get_settings
 from src.models.schemas import LessonTemplate
 from src.services import exemplars, mock_data
 from src.services.llm import LLMError, call_json, llm_available
+from src.services.rich_text import plain_if_rich
 from src.services.templates import get_template
 
 logger = logging.getLogger(__name__)
@@ -60,7 +61,7 @@ def _llm_json(
         return on_error_fn(), True
 
 _SYSTEM = (
-    "Bạn là trợ lý soạn giáo án cho giáo viên Hóa học THPT (lớp 10-12) tại Việt Nam. "
+    "Bạn là trợ lý soạn giáo án cho giáo viên Hóa học THPT lớp 10 tại Việt Nam. "
     "Luôn trả về DUY NHẤT một object JSON hợp lệ, không kèm giải thích ngoài JSON. "
     "Viết tiếng Việt. Công thức và phương trình hóa học PHẢI dùng chỉ số dưới Unicode "
     "(ví dụ H₂SO₄, Fe₃O₄, CuSO₄), mũi tên phản ứng dùng ký tự →. "
@@ -203,7 +204,7 @@ def review_skeleton(
         logger.info("review_skeleton: chưa có API key thật -> bỏ qua (fail-open)")
         return True, []
     proc = [
-        {k: s.get(k) for k in ("phase", "muc_tieu", "noi_dung", "san_pham")}
+        {k: plain_if_rich(s.get(k)) for k in ("phase", "muc_tieu", "noi_dung", "san_pham")}
         for s in (skeleton.get("procedure") or [])
     ]
     payload = {
@@ -322,7 +323,7 @@ def propose_materials(
     # Đưa CẢ c) Sản phẩm vào để AI gợi ý học liệu sát "đầu ra" mong đợi, không chỉ a)+b).
     phases_block = json.dumps(
         [
-            {k: s.get(k) for k in ("phase_id", "phase", "muc_tieu", "noi_dung", "san_pham")}
+            {k: plain_if_rich(s.get(k)) for k in ("phase_id", "phase", "muc_tieu", "noi_dung", "san_pham")}
             for s in procedure
         ],
         ensure_ascii=False,
@@ -481,7 +482,7 @@ def generate_material(
     label = MATERIAL_TYPES.get(mtype, "Học liệu")
     config = _sanitize_config(config)
     activity_block = json.dumps(
-        {k: activity.get(k) for k in ("phase", "muc_tieu", "noi_dung", "san_pham")},
+        {k: plain_if_rich(activity.get(k)) for k in ("phase", "muc_tieu", "noi_dung", "san_pham")},
         ensure_ascii=False,
     )
     config_block = (
@@ -524,13 +525,22 @@ def enrich_to_chuc(
     context: dict[str, Any],
     content: dict[str, Any],
     sources: list[dict[str, Any]] | None = None,
+    skip_phases: set[str] | None = None,
 ) -> tuple[dict[str, Any], bool]:
     """Bước 8 (flow) — AI viết d) TỔ CHỨC THỰC HIỆN cho từng hoạt động, BÁM a/b/c + học liệu.
 
     Gộp 1 call cho cả procedure (đỡ RPM). Trả ``(content_mới, used_fallback)``: lỗi/không key
     -> trả content NGUYÊN VẸN (giữ văn bản mẫu rule-based của assemble) + True.
+
+    ``skip_phases``: phase_id KHÔNG viết lại (đồng bộ lại thông minh — học liệu của hoạt động
+    đó không đổi nên giữ d) hiện tại, kể cả phần GV đã sửa tay). Bỏ khỏi prompt luôn cho rẻ.
     """
-    procedure = content.get("procedure") or []
+    skip_phases = skip_phases or set()
+    procedure = [
+        s
+        for s in (content.get("procedure") or [])
+        if str(s.get("phase_id", "")) not in skip_phases
+    ]
     if not procedure:
         return content, False
 
@@ -548,9 +558,9 @@ def enrich_to_chuc(
         {
             "phase_id": s.get("phase_id"),
             "phase": s.get("phase"),
-            "muc_tieu": s.get("muc_tieu"),
-            "noi_dung": s.get("noi_dung"),
-            "san_pham": s.get("san_pham"),
+            "muc_tieu": plain_if_rich(s.get("muc_tieu")),
+            "noi_dung": plain_if_rich(s.get("noi_dung")),
+            "san_pham": plain_if_rich(s.get("san_pham")),
             "hoc_lieu": refs_by_phase.get(s.get("phase_id", ""), []),
         }
         for s in procedure
@@ -578,10 +588,16 @@ def enrich_to_chuc(
 
     mapping = data.get("to_chuc") or {}
     new_proc: list[dict[str, Any]] = []
-    for s in procedure:
+    # Lặp trên procedure ĐẦY ĐỦ (content) chứ không phải danh sách đã lọc — hoạt động skip
+    # giữ nguyên vị trí + nội dung d) hiện tại.
+    for s in content.get("procedure") or []:
         s2 = dict(s)
         txt = mapping.get(s.get("phase_id", ""))
-        if isinstance(txt, str) and txt.strip():
+        if (
+            str(s.get("phase_id", "")) not in skip_phases
+            and isinstance(txt, str)
+            and txt.strip()
+        ):
             s2["to_chuc_thuc_hien"] = txt.strip()
         new_proc.append(s2)
     out = dict(content)
@@ -720,7 +736,7 @@ def generate_phieu(
         _context_block(context, sources)
         + "\n\nHOẠT ĐỘNG CẦN SOẠN PHIẾU HỌC TẬP:\n"
         + json.dumps(
-            {k: step.get(k) for k in ("phase", "muc_tieu", "noi_dung", "san_pham")},
+            {k: plain_if_rich(step.get(k)) for k in ("phase", "muc_tieu", "noi_dung", "san_pham")},
             ensure_ascii=False,
         )
         + "\n\nTạo PHIẾU HỌC TẬP cho hoạt động trên. Trả JSON đúng dạng:\n"
@@ -754,7 +770,7 @@ def generate_phan_cap(
         _context_block(context, sources)
         + "\n\nHOẠT ĐỘNG LUYỆN TẬP CẦN PHÂN CẤP BÀI TẬP:\n"
         + json.dumps(
-            {k: step.get(k) for k in ("phase", "muc_tieu", "noi_dung", "san_pham")},
+            {k: plain_if_rich(step.get(k)) for k in ("phase", "muc_tieu", "noi_dung", "san_pham")},
             ensure_ascii=False,
         )
         + "\n\nTạo PHÂN CẤP 3 MỨC bài tập phân hóa cho hoạt động trên, bám nội dung + nguồn "

@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     model_name: str = "gpt-4o-mini"
     default_model: str = ""  # đọc DEFAULT_MODEL từ .env nếu có
     # Model vision để OCR PDF scan ảnh (FR-02). gpt-4o-mini không đủ -> mặc định gpt-4o.
-    vision_model: str = "gpt-4o"
+    vision_model: str = "qwen-vl-max"
     # Số trang OCR gọi vision song song cùng lúc. >1 để giảm độ trễ với PDF nhiều
     # trang; giữ thấp để tránh rate-limit của nhà cung cấp.
     ocr_max_concurrency: int = Field(default=5, ge=1, le=20)
@@ -60,9 +60,8 @@ class Settings(BaseSettings):
     # CLASSIFY_MODEL=gemini-2.5-flash, GENERATOR_MODEL=gemini-2.5-pro.
     classify_model: str = ""
     generator_model: str = ""
-    # Model cho call CORE one-shot (Call 1 — prompt nặng nhất ~8k ký tự, mặc định chạy trên
-    # generator "pro"). Tách riêng để có thể đẩy core sang model nhẹ/rẻ (vd gemini-2.5-flash)
-    # -> giảm tải Pro, bớt 429/503 khi "Sinh nhanh toàn bộ". Trống -> dùng generator_model.
+    # Model cho call CORE đầy đủ (legacy/internal graph). Flow chính dùng skeleton/materials
+    # để giảm tải Pro. Trống -> dùng generator_model.
     core_model: str = ""
     # Model cho học liệu (Call 2) và quiz (Call 3) — nhẹ hơn core nên có thể dùng model
     # nhanh/rẻ (vd gemini-2.5-flash) để giảm độ trễ. Trống -> dùng generator_model.
@@ -81,8 +80,8 @@ class Settings(BaseSettings):
     # Số lần tối đa graph regenerate khi checklist còn fail sửa được
     max_regenerate: int = 2
     # Trần RIÊNG cho regenerate nhóm CORE (Call 1 trên "pro" — nặng nhất). Giữ thấp để vòng
-    # lặp checklist KHÔNG bắn nhiều call Pro liên tiếp (nguyên nhân chính gây 429/503 ở
-    # one-shot). Materials/quiz (flash, rẻ) vẫn regen tới max_regenerate.
+    # lặp checklist KHÔNG bắn nhiều call Pro liên tiếp. Materials/quiz (flash, rẻ) vẫn
+    # regen tới max_regenerate.
     max_core_regenerate: int = 1
 
     # Rate limit GLOBAL (per-process) cho lời gọi LLM — chống 429 khi NHIỀU user dùng CHUNG
@@ -129,6 +128,13 @@ class Settings(BaseSettings):
     voyage_api_key: str = ""
     voyage_model: str = "voyage-4"
     embedding_dimension: int = 1024
+    # Retry+backoff cho lỗi Voyage THOÁNG QUA (429/timeout/5xx): thử lại vài lần với chờ
+    # tăng dần thay vì degrade ngay -> giữ được citation cho phần lớn ca lỗi tạm thời. Lỗi
+    # vĩnh viễn (key sai) không retry. Cap max_delay để request không đợi quá lâu rồi mới
+    # degrade. Chạy trong threadpool (retrieve/ingest) nên sleep không chặn event loop.
+    voyage_max_retries: int = 2
+    voyage_retry_base_delay: float = 0.75
+    voyage_retry_max_delay: float = 4.0
     rag_top_k: int = 4
     rag_chunk_size: int = 800
     rag_chunk_overlap: int = 120
@@ -136,7 +142,25 @@ class Settings(BaseSettings):
     # Đăng nhập Google (OAuth) — đặt Client ID web ở .env để bật. Trống = tắt nút Google.
     google_client_id: str = ""
 
-    # Auth demo
+    # Admin CHÍNH (toàn quyền) — CHỈ chủ hệ thống dùng. Seed lúc boot khi cả 2 biến được
+    # đặt; production BẮT BUỘC (init_db fail-fast) vì các acc demo bên dưới phát công khai
+    # cho beta user (demo/giaovien = role user, adminphu = admin_viewer chỉ xem).
+    admin_email: str = ""
+    admin_password: str = ""
+
+    # Nút "dùng thử nhanh" ở màn đăng nhập: POST /auth/demo TỰ TẠO acc mới + đăng nhập luôn
+    # (thay cho việc in email/mật khẩu demo lên UI). Tắt bằng DEMO_LOGIN_ENABLED=false khi
+    # hết giai đoạn showcase. Acc demo đánh dấu bằng cột users.demo_token -> dọn định kỳ.
+    demo_login_enabled: bool = True
+    # Hạn mức SỐ GIÁO ÁN/tháng cho acc demo tự tạo — chặn CỨNG (bất kể QUOTA_ENFORCE)
+    # để khách vãng lai không đốt ngân sách LLM. 0 = không giới hạn.
+    demo_lesson_limit: int = Field(default=3, ge=0)
+    # Acc demo quá số ngày này sẽ bị xóa (kèm giáo án) lúc app khởi động. 0 = không dọn.
+    demo_account_ttl_days: int = Field(default=7, ge=0)
+    # Trần số acc demo mỗi IP được tạo mỗi giờ (chống spam bấm nút).
+    demo_accounts_per_ip_hour: int = Field(default=5, ge=1)
+
+    # Auth demo — acc PHÁT CHO BETA USER (mật khẩu công khai, KHÔNG acc nào giữ quyền admin).
     demo_email: str = "demo@edudraft.ai"
     demo_password: str = "demo123"
     # Tài khoản giáo viên demo (role thường) — để thử luồng người dùng, tách khỏi admin.
@@ -178,7 +202,7 @@ class Settings(BaseSettings):
 
     @property
     def resolved_core_model(self) -> str:
-        """Model cho call core one-shot (Call 1); trống -> dùng resolved_generator_model."""
+        """Model cho call core đầy đủ; trống -> dùng resolved_generator_model."""
         return self.core_model.strip() or self.resolved_generator_model
 
     @property

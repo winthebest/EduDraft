@@ -148,7 +148,7 @@ def regen_node(state: GenState) -> dict[str, Any]:
 
     if "core" in groups:
         # CORE chạy trên "pro" (nặng) -> giới hạn số lần regen riêng để không bắn nhiều call
-        # Pro liên tiếp (nguyên nhân chính gây 429/503 ở one-shot). Materials/quiz vẫn regen.
+        # Pro liên tiếp dễ gây 429/503. Materials/quiz vẫn regen.
         core_regen = state.get("core_regen_count", 0)
         if core_regen < get_settings().max_core_regenerate:
             core, used_mock = generator.generate_core(context, state.get("sources"))

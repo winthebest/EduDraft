@@ -15,6 +15,7 @@ from src.models.db_models import User
 from src.models.schemas import (
     AuthResponse,
     ChangePasswordRequest,
+    DemoLoginRequest,
     GoogleLoginRequest,
     LoginRequest,
     RegisterRequest,
@@ -137,6 +138,63 @@ async def login(
             detail="Tài khoản đã bị khóa",
         )
     login_throttle.reset(ip)  # đăng nhập đúng -> xoá bộ đếm thất bại
+    _set_auth_cookie(response, _create_user_token(user))
+    return _auth_response(user)
+
+
+@router.post("/demo", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
+async def demo_login(
+    payload: DemoLoginRequest, request: Request, response: Response, db: DbDep
+) -> AuthResponse:
+    """Nút 'dùng thử nhanh': tạo acc demo MỚI mỗi click rồi đăng nhập luôn (set cookie).
+
+    - kind='user'  -> role user, workspace riêng, hạn mức giáo án/tháng chặn CỨNG.
+    - kind='admin' -> role admin_viewer (admin phụ CHỈ XEM — backend chặn 403 mọi thao
+      tác ghi ở deps.get_current_admin_write).
+    Acc đánh dấu qua users.demo_token -> dọn tự động sau demo_account_ttl_days.
+    """
+    settings = get_settings()
+    if not settings.demo_login_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Chế độ dùng thử nhanh đang tắt",
+        )
+    ip = login_throttle.client_ip(request)
+    login_throttle.assert_demo_quota(ip, settings.demo_accounts_per_ip_hour)
+
+    is_admin = payload.kind == "admin"
+    # Thử lại vài lần phòng trùng email (token 8 hex ~ xác suất trùng không đáng kể).
+    user = None
+    for _ in range(3):
+        token = secrets.token_hex(4)
+        prefix = "adminphu" if is_admin else "dungthu"
+        email = f"{prefix}-{token}@demo.edudraft.ai"
+        try:
+            user = repositories.create_user(
+                db,
+                email=email,
+                display_name="Quản trị dùng thử (chỉ xem)" if is_admin else "Giáo viên dùng thử",
+                # Mật khẩu ngẫu nhiên không ai biết -> acc chỉ vào được qua phiên cookie này.
+                password_hash=hash_password(secrets.token_urlsafe(32)),
+                role="admin_viewer" if is_admin else "user",
+                demo_token=token,
+            )
+            break
+        except IntegrityError:
+            db.rollback()
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Không tạo được tài khoản dùng thử, vui lòng thử lại",
+        )
+
+    # Hạn mức cứng cho acc demo role user (admin_viewer không sinh giáo án).
+    if not is_admin and settings.demo_lesson_limit > 0:
+        repositories.upsert_quota(
+            db, user.id, {"monthly_lesson_limit": settings.demo_lesson_limit}
+        )
+
+    login_throttle.record_demo(ip)
     _set_auth_cookie(response, _create_user_token(user))
     return _auth_response(user)
 
