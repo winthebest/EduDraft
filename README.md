@@ -83,7 +83,7 @@ cd frontend && npm install && npm run dev
 ├── frontend/            # React + Vite (Dashboard / LessonForm / Editor)
 ├── input_test/          # Chứa file pdf là các SGK hoá lớp 10 bao gồm ch2,4,7
 ├── tests/               # pytest (test_api, test_agents, test_services, test_rag)
-├── docs/                # ARCHITECTURE diagram, reference/ (API, RAG, PRD…), guide/, wireframe
+├── docs/                # architecture_diagram, Diagrams/ (mmd), reference/ (API, RAG, PRD, LLM_JUDGE, FLOW_LLM_COST)
 ├── eval/results/        # Evaluation deliverable (report, metrics, cost, guardrails)
 ├── evidences/           # Eval scripts + manual test evidences + screenshots
 ├── sample_data/         # Bài mẫu + mock outputs (chạy không cần API key)
