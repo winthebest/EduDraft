@@ -42,3 +42,17 @@ services:
         sync: false
       - key: AZURE_DOCUMENT_INTELLIGENCE_KEY
         sync: false
+      # Rate-limit LLM toàn tiến trình — beta nhiều GV dùng chung quota + Render free 1 worker.
+      # Chống 429/OOM/502 khi đông người: chỉ 2 lệnh LLM chạy cùng lúc, còn lại xếp hàng.
+      - key: LLM_MAX_CONCURRENCY
+        value: "2"
+      - key: LLM_MAX_RPM
+        value: "8"
+      - key: LLM_SLOT_ACQUIRE_TIMEOUT
+        value: "90"          # chờ tới lượt tối đa 90s (queue mượt thay vì fail ngay)
+      # Admin CHÍNH (toàn quyền) — BẮT BUỘC ở production (fail-fast lúc boot nếu thiếu).
+      # sync:false -> nhập giá trị TAY trên Dashboard, KHÔNG commit secret vào repo.
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
