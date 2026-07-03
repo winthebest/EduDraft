@@ -209,8 +209,7 @@ export default function LessonForm() {
           content: f.source_text,
         });
       }
-      // Vào thẳng Editor để giáo viên CHỌN: tạo khung theo flow từng bước (có
-      // duyệt giữa chừng) hoặc "Sinh nhanh toàn bộ". KHÔNG tự sinh one-shot.
+      // Vào thẳng Editor để giáo viên bắt đầu flow từng bước: tạo khung -> chọn học liệu.
       navigate(`/projects/${project.id}`);
     } catch (err) {
       setError(err.message);
@@ -227,7 +226,7 @@ export default function LessonForm() {
         <div className="lesson-hero-text">
           <h1>Tạo bài học mới</h1>
           <p>
-            Nhập thông tin bài học và (tùy chọn) tài liệu nguồn để AI sinh nháp giáo án.
+            Nhập thông tin bài học và (tùy chọn) tài liệu nguồn để AI tạo nháp giáo án.
           </p>
         </div>
       </div>
@@ -241,7 +240,7 @@ export default function LessonForm() {
             </span>
             <div>
               <h3 className="section-title">Thông tin bài học</h3>
-              <p className="section-sub">Bối cảnh cơ bản để AI sinh nháp đúng trọng tâm.</p>
+              <p className="section-sub">Bối cảnh cơ bản để AI tạo nháp đúng trọng tâm.</p>
             </div>
           </div>
 
@@ -294,8 +293,6 @@ export default function LessonForm() {
               <label htmlFor="grade">Khối lớp</label>
               <select id="grade" value={f.grade_level} onChange={setCatalogKey("grade_level")} disabled={lockInfo}>
                 <option value={10}>Lớp 10</option>
-                <option value={11}>Lớp 11</option>
-                <option value={12}>Lớp 12</option>
               </select>
             </div>
             <div className="col">

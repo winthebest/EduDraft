@@ -6,7 +6,7 @@ const STEPS = [
   { key: "info", label: "Thông tin" },
   { key: "skeleton", label: "Khung" },
   { key: "proposed", label: "Chọn học liệu" },
-  { key: "generated", label: "Sinh học liệu" },
+  { key: "generated", label: "Tạo học liệu" },
   { key: "synced", label: "Đồng bộ" },
   { key: "checked", label: "Kiểm tra & Xuất" },
 ];

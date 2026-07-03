@@ -57,9 +57,9 @@ const I = {
 };
 
 const FEATURES = [
-  { ic: I.spark, t: "Soạn bài bằng AI", d: "Sinh giáo án có cấu trúc đầy đủ mục tiêu, tiến trình, học liệu và quiz chỉ trong vài giây." },
+  { ic: I.spark, t: "Soạn bài bằng AI", d: "Tạo giáo án có cấu trúc đầy đủ mục tiêu, tiến trình, học liệu và quiz chỉ trong vài giây." },
   { ic: I.book, t: "Bám sách giáo khoa", d: "Truy hồi nội dung từ SGK/học liệu bạn tải lên để bám chương trình, chống nội dung bịa." },
-  { ic: I.shield, t: "Kiểm tra chất lượng", d: "Tự rà cấu trúc 5512, thời lượng tiết, cân bằng phương trình và khớp đáp án quiz trước khi xuất." },
+  { ic: I.shield, t: "Rà soát trước khi xuất", d: "Nhắc các chỗ giáo viên nên xem lại như cấu trúc 5512, thời lượng, phương trình và đáp án quiz." },
   { ic: I.doc, t: "Xuất Word chuẩn 5512", d: "Tải file .docx trình bày đúng mẫu Công văn 5512 — in ra là dùng được ngay." },
   { ic: I.users, t: "Giáo viên toàn quyền", d: "Mọi bản nháp đều để bạn xem lại, chỉnh sửa và duyệt — AI hỗ trợ, bạn quyết định." },
   { ic: I.gauge, t: "Theo dõi & kiểm soát", d: "Quản trị theo dõi mức dùng, chi phí AI và đặt hạn mức cho từng người dùng." },
@@ -67,7 +67,7 @@ const FEATURES = [
 
 const STEPS = [
   { t: "Nhập thông tin bài học", d: "Chọn lớp, chủ đề, số tiết và tải SGK/học liệu (tùy chọn)." },
-  { t: "AI sinh nháp giáo án", d: "Nhận bản nháp đầy đủ mục tiêu, tiến trình hoạt động, câu hỏi và đáp án." },
+  { t: "AI tạo nháp giáo án", d: "Nhận bản nháp đầy đủ mục tiêu, tiến trình hoạt động, câu hỏi và đáp án." },
   { t: "Kiểm duyệt & xuất", d: "Xem trước, tinh chỉnh, duyệt rồi xuất file Word chuẩn để dùng trên lớp." },
 ];
 
@@ -116,13 +116,13 @@ export default function Landing() {
         <section className="lp-hero">
           <div className="lp-hero-inner">
             <div className="lp-hero-copy">
-              <span className="lp-eyebrow">{I.spark} Trợ lý soạn giáo án Hóa học THPT</span>
+              <span className="lp-eyebrow">{I.spark} Trợ lý soạn giáo án Hóa học lớp 10</span>
               <h1 className="lp-h1">
                 Soạn giáo án chuẩn 5512,<br />
                 <span className="grad">nhanh gấp 10 lần</span>
               </h1>
               <p className="lp-lead">
-                EduDraft AI sinh bản nháp giáo án có cấu trúc, bám sách giáo khoa để bạn chỉ
+                EduDraft AI tạo bản nháp giáo án có cấu trúc, bám sách giáo khoa để bạn chỉ
                 việc xem lại, tinh chỉnh và xuất file Word. Dành cho giáo viên — tiết kiệm hàng
                 giờ mỗi tuần.
               </p>
@@ -219,7 +219,7 @@ export default function Landing() {
               <span className="lp-kicker">Vì sao chọn EduDraft</span>
               <h2 className="lp-h2">AI hỗ trợ, giáo viên kiểm duyệt</h2>
               <p className="lp-sub">
-                Khác với công cụ sinh nội dung tùy hứng, EduDraft bám sách giáo khoa và rà soát
+                Khác với công cụ tạo nội dung tùy hứng, EduDraft bám sách giáo khoa và rà soát
                 chất lượng tự động — giảm rủi ro sai kiến thức, vẫn để bạn toàn quyền chỉnh sửa.
               </p>
               <ul className="lp-why-list">
@@ -261,7 +261,7 @@ export default function Landing() {
               <img src="/edudraft_icon.png" alt="" className="lp-logo-img" />
               <span>EduDraft <small>AI</small></span>
             </a>
-            <p>Trợ lý sinh nháp giáo án Hóa học THPT — hỗ trợ bởi AI, giáo viên kiểm duyệt.</p>
+            <p>Trợ lý tạo nháp giáo án Hóa học lớp 10 — hỗ trợ bởi AI, giáo viên kiểm duyệt.</p>
           </div>
           <nav className="lp-footer-links" aria-label="Liên kết chân trang">
             <a href="#features">Tính năng</a>

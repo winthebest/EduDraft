@@ -46,7 +46,7 @@ export function GenerationProvider({ children }) {
   const seqRef = useRef(0);
 
   const startGen = useCallback((projectId, label, cancelFn) => {
-    setGen({ projectId: String(projectId), label: label || "Đang sinh bài…" });
+    setGen({ projectId: String(projectId), label: label || "Đang tạo bài…" });
     setMinimized(false);
     cancelRef.current = typeof cancelFn === "function" ? cancelFn : null;
   }, []);
@@ -67,7 +67,7 @@ export function GenerationProvider({ children }) {
     const item = {
       id: `gen-${seqRef.current}`,
       projectId: String(projectId),
-      label: label || "Đã sinh xong",
+      label: label || "Đã tạo xong",
       time: new Date().toISOString(),
     };
     setDoneNotifs((list) => [item, ...list].slice(0, 20));
@@ -123,7 +123,7 @@ export function GenerationPill() {
   };
 
   return (
-    <button type="button" className="gen-pill" onClick={open} title={gen.label || "Mở bài đang sinh"}>
+    <button type="button" className="gen-pill" onClick={open} title={gen.label || "Mở bài đang tạo"}>
       <span className="gen-pill-orb" aria-hidden="true" />
       <span className="gen-pill-label">Đang soạn bài…</span>
     </button>

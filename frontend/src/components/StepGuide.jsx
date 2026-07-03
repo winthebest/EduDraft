@@ -6,18 +6,18 @@ import Icon from "./Icon.jsx";
 const CHON_HOC_LIEU = {
   step: "Bước 3",
   title: "Chọn học liệu",
-  desc: "Với mỗi hoạt động, AI gợi ý vài loại học liệu (phiếu học tập, câu hỏi, trò chơi…). Đây mới là gợi ý — chưa có nội dung. Bạn tích chọn loại muốn dùng, chỉnh nhanh số câu hỏi / số nhiệm vụ nếu cần, rồi bấm “Sinh học liệu”.",
+  desc: "Với mỗi hoạt động, AI gợi ý vài loại học liệu (phiếu học tập, câu hỏi, trò chơi…). Đây mới là gợi ý — chưa có nội dung. Bạn tích chọn loại muốn dùng, chỉnh nhanh số câu hỏi / số nhiệm vụ nếu cần, rồi bấm “Tạo học liệu”.",
 };
-// Tách bước cuối thành 2 mục hướng dẫn riêng: CHỈ kiểm tra chất lượng và Xuất file.
+// Tách bước cuối thành 2 mục hướng dẫn riêng: rà soát nhanh và xuất file.
 const KIEM_TRA = {
   step: "Bước 6",
-  title: "Kiểm tra chất lượng",
-  desc: "Bấm “Kiểm tra chất lượng” ở khung bên phải để AI rà cấu trúc CV 5512, đáp án và phương trình. Còn lỗi đỏ thì sửa rồi “Kiểm tra lại”; khi hết lỗi đỏ, nút “Hoàn tất” mới mở khoá để chốt giáo án.",
+  title: "Rà soát trước khi xuất",
+  desc: "Bạn đã có thể xuất file. Nếu muốn chắc hơn, bấm “Rà soát nhanh” ở khung bên phải để AI nhắc những chỗ nên xem lại như cấu trúc CV 5512, đáp án, phương trình và an toàn.",
 };
 const XUAT = {
   step: "Bước 6",
-  title: "Hoàn tất & Xuất",
-  desc: "Giáo án đã đạt kiểm tra. Bấm “Hoàn tất” để chốt, rồi tải về Word / PDF hoặc xuất cả bộ học liệu (giáo án + phiếu HS + đáp án GV) dưới dạng ZIP ở khung bên phải.",
+  title: "Xuất file",
+  desc: "Tải về Word / PDF hoặc xuất cả bộ học liệu (giáo án + phiếu HS + đáp án GV) dạng ZIP. Nút “Đánh dấu đã rà soát” chỉ giúp bạn chốt trạng thái bản này.",
 };
 const GUIDE = {
   skeleton: {
@@ -35,7 +35,7 @@ const GUIDE = {
   synced: {
     step: "Bước 5",
     title: "Soạn & rà chi tiết",
-    desc: "Mọi phần đã ghép thành một giáo án hoàn chỉnh. Bấm “Sửa” ở từng mục để chỉnh trực tiếp; muốn làm lại phần nào thì dùng nút “Sinh lại” của phần đó. Xong xuôi thì sang “Kiểm tra & Xuất”.",
+    desc: "Mọi phần đã ghép thành một giáo án hoàn chỉnh. Bấm “Sửa” ở từng mục để chỉnh trực tiếp; muốn làm lại phần nào thì dùng nút “Tạo lại” của phần đó. Xong xuôi thì sang “Kiểm tra & Xuất”.",
   },
   checked: KIEM_TRA,
   exported: XUAT,
