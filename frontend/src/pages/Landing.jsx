@@ -257,8 +257,9 @@ function WorkflowGallery() {
 
 export default function Landing() {
   const { user } = useAuth();
-  // Đã đăng nhập -> CTA vào thẳng khu làm việc; khách -> /login (có Google + demo).
-  const appHref = user ? (isAnyAdmin(user) ? "/admin/dashboard" : "/app") : "/login";
+  // Đã đăng nhập -> CTA vào thẳng khu làm việc; khách -> mở SẴN tab Đăng ký (?mode=register)
+  // vì "Tạo giáo án miễn phí" hàm ý tạo tài khoản mới. Nút "Đăng nhập" riêng vẫn trỏ /login.
+  const appHref = user ? (isAnyAdmin(user) ? "/admin/dashboard" : "/app") : "/login?mode=register";
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
