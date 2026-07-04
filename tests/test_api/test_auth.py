@@ -107,3 +107,51 @@ async def test_expired_jwt_is_rejected(client):
     )
 
     assert res.status_code == 401
+
+
+async def test_forgot_password_resets_and_logs_in_with_new_password(client):
+    # Có tài khoản -> đặt lại mật khẩu ngay, đăng nhập được bằng mật khẩu mới.
+    await client.post(
+        "/api/v1/auth/register",
+        json={"email": "forgot.me@example.com", "password": "oldsecret123", "display_name": "Quên Nhớ"},
+    )
+    await client.post("/api/v1/auth/logout")
+
+    res = await client.post(
+        "/api/v1/auth/forgot-password",
+        json={"email": "Forgot.Me@example.com", "new_password": "brandnew456"},
+    )
+    assert res.status_code == 200, res.text
+
+    # Mật khẩu cũ không còn dùng được...
+    old = await client.post(
+        "/api/v1/auth/login",
+        json={"email": "forgot.me@example.com", "password": "oldsecret123"},
+    )
+    assert old.status_code == 401
+    # ...mật khẩu mới đăng nhập được.
+    new = await client.post(
+        "/api/v1/auth/login",
+        json={"email": "forgot.me@example.com", "password": "brandnew456"},
+    )
+    assert new.status_code == 200, new.text
+
+
+async def test_forgot_password_unknown_email_returns_404(client):
+    res = await client.post(
+        "/api/v1/auth/forgot-password",
+        json={"email": "nobody@example.com", "new_password": "whatever123"},
+    )
+    assert res.status_code == 404, res.text
+
+
+async def test_forgot_password_short_password_returns_422(client):
+    await client.post(
+        "/api/v1/auth/register",
+        json={"email": "shorty@example.com", "password": "oldsecret123", "display_name": "Shorty Pw"},
+    )
+    res = await client.post(
+        "/api/v1/auth/forgot-password",
+        json={"email": "shorty@example.com", "new_password": "short"},
+    )
+    assert res.status_code == 422, res.text

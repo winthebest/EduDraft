@@ -53,3 +53,18 @@ async def test_export_bundle_requires_draft(auth_client):
     pid = created.json()["id"]
     res = await auth_client.get(f"/api/v1/projects/{pid}/export-bundle.zip")
     assert res.status_code == 404
+
+
+async def test_mark_exported_sets_status_and_stage(auth_client):
+    # Xuất PDF ở client -> frontend gọi mark-exported để bước cuối tích xanh.
+    pid = await _synced_project(auth_client)
+    res = await auth_client.post(f"/api/v1/projects/{pid}/mark-exported")
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["status"] == "exported"
+    assert body["stage"] == "exported"
+
+    # Giữ được qua tải lại (đã lưu backend).
+    got = await auth_client.get(f"/api/v1/projects/{pid}")
+    assert got.json()["status"] == "exported"
+    assert got.json()["stage"] == "exported"

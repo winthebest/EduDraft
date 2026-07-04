@@ -59,6 +59,13 @@ export const api = {
       method: "POST",
       body: { current_password: currentPassword, new_password: newPassword },
     }),
+  // Quên mật khẩu (chưa đăng nhập): tự đặt lại mật khẩu ngay (không xác minh).
+  resetPassword: (email, newPassword) =>
+    request("/api/v1/auth/forgot-password", {
+      method: "POST",
+      body: { email, new_password: newPassword },
+      auth: false,
+    }),
 
   // Quản trị (chỉ admin): liệt kê / đổi vai trò + khóa-mở / xóa user.
   listUsers: (q = "") =>
@@ -260,6 +267,9 @@ export const api = {
   // Flow Bước 10: tải trọn bộ ZIP (giáo án + phiếu HS + đáp án GV).
   exportBundle: (id) =>
     downloadFile(`/api/v1/projects/${id}/export-bundle.zip`, `giao_an_${id}_bo.zip`),
+  // Xuất PDF in ở trình duyệt (window.print) nên gọi endpoint này để đánh dấu đã xuất.
+  markExported: (id) =>
+    request(`/api/v1/projects/${id}/mark-exported`, { method: "POST" }),
 };
 
 // Tải file qua cookie auth: fetch blob rồi trigger download trên trình duyệt.

@@ -39,6 +39,18 @@ class ChangePasswordRequest(BaseModel):
     new_password: str = Field(..., min_length=6, max_length=255)
 
 
+class ForgotPasswordRequest(BaseModel):
+    """Quên mật khẩu: tự đặt lại mật khẩu NGAY, KHÔNG xác minh danh tính.
+
+    CẢNH BÁO BẢO MẬT: không có bước xác minh (email/OTP) -> bất kỳ ai biết email đều
+    đổi được mật khẩu của tài khoản đó (account takeover). Chấp nhận theo yêu cầu cho
+    bản demo/nội bộ; production thật nên chuyển sang xác minh qua email/OTP.
+    """
+
+    email: str = Field(..., min_length=3, max_length=255)
+    new_password: str = Field(..., min_length=8, max_length=255)
+
+
 class UpdateProfileRequest(BaseModel):
     """Cập nhật hồ sơ — hiện chỉ đổi họ và tên hiển thị."""
 
