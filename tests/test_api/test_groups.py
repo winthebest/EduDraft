@@ -57,7 +57,7 @@ async def group_with_two_members(client):
 
 async def test_join_requires_leader_approval(client):
     """Nhập mã đúng chỉ tạo yêu cầu pending; chỉ tổ trưởng duyệt mới vào được nội dung tổ."""
-    leader = await _login_as(client, "leader-approve@test.local")
+    await _login_as(client, "leader-approve@test.local")
     gid = (await client.post("/api/v1/groups", json={"name": "Tổ cần duyệt"})).json()["id"]
     code = (await client.get(f"/api/v1/groups/{gid}")).json()["invite_code"]
 
