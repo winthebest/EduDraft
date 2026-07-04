@@ -8,7 +8,9 @@ from __future__ import annotations
 import base64
 import io
 import logging
+import re
 import time
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
@@ -27,6 +29,51 @@ MIN_CHARS_PER_PAGE = 40
 MAX_OCR_PAGES = 15
 # DPI render trang PDF -> ảnh cho vision
 OCR_RENDER_DPI = 180
+
+# --- Gác cổng môn học: chặn tài liệu nguồn KHÔNG thuộc môn Hóa (vd import nhầm đề Python) ---
+# Từ khóa miền Hóa học THPT, ĐÃ BỎ DẤU để so khớp không phụ thuộc dấu. Đủ phổ biến để tài
+# liệu Hóa thật luôn trúng nhiều từ, còn tài liệu lạc môn gần như trúng 0.
+_CHEM_KEYWORDS = (
+    "hoa hoc", "phan ung", "nguyen tu", "phan tu", "nguyen to", "electron",
+    "proton", "notron", "neutron", "ion", "lien ket", "orbital", "obitan",
+    "chu ki", "chu ky", "bang tuan hoan", "hop chat", "don chat", "oxi hoa",
+    "hoa tri", "so oxi hoa", "dung dich", "kim loai", "phi kim", "axit", "acid",
+    "bazo", "muoi", "mol", "cau hinh electron", "lop vo", "hidro", "hydro",
+    "cacbon", "dong vi", "hat nhan", "do am dien", "cong thuc hoa hoc",
+    "phuong trinh hoa hoc", "nang luong ion hoa", "chat khi",
+)
+# Ký hiệu công thức/phản ứng hóa học mạnh: chỉ số dưới Unicode (H₂O), mũi tên phản ứng.
+_CHEM_SYMBOL_CHARS = "₀₁₂₃₄₅₆₇₈₉→⇌⇋"
+# Khớp theo RANH GIỚI TỪ để "ion" không ăn nhầm "function"/"option" trong đề lập trình.
+_CHEM_RE = re.compile(
+    r"\b(?:" + "|".join(re.escape(k) for k in _CHEM_KEYWORDS) + r")\b"
+)
+# Text ngắn hơn ngưỡng này (OCR hỏng / scan trắng) -> không đủ căn cứ, KHÔNG chặn.
+_TOPIC_MIN_CHARS = 200
+# Cần ít nhất bấy nhiêu tín hiệu Hóa (đếm loại khác nhau) mới coi là ĐÚNG môn.
+_TOPIC_MIN_HITS = 2
+
+
+def _strip_accents(text: str) -> str:
+    return "".join(
+        c for c in unicodedata.normalize("NFD", text) if unicodedata.category(c) != "Mn"
+    )
+
+
+def subject_off_topic(text: str) -> bool:
+    """Đoán tài liệu KHÔNG thuộc môn Hóa để chặn nguồn lạc môn.
+
+    Thận trọng để không chặn nhầm tài liệu Hóa thật: chỉ kết luận "lạc môn" khi text ĐỦ
+    DÀI (đọc được) mà gần như không có tín hiệu Hóa học nào. Text quá ngắn / OCR hỏng ->
+    trả False (không đủ căn cứ để chặn — để bước rà giáo án lo).
+    """
+    if not text or len(text.strip()) < _TOPIC_MIN_CHARS:
+        return False
+    norm = _strip_accents(text.lower())
+    hits = len(set(_CHEM_RE.findall(norm)))
+    if any(ch in text for ch in _CHEM_SYMBOL_CHARS):
+        hits += 2  # có công thức/mũi tên phản ứng -> gần như chắc là Hóa
+    return hits < _TOPIC_MIN_HITS
 
 _OCR_SYSTEM = (
     "Bạn là công cụ OCR cho sách giáo khoa Hóa học THPT lớp 10 tiếng Việt. "
