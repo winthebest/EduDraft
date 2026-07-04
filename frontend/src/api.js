@@ -141,6 +141,9 @@ export const api = {
     request(`/api/v1/groups/${id}/regenerate-code`, { method: "POST" }),
   updateGroupMemberRole: (id, uid, role) =>
     request(`/api/v1/groups/${id}/members/${uid}`, { method: "PATCH", body: { role } }),
+  // Tổ trưởng duyệt yêu cầu tham gia (pending -> thành viên chính thức).
+  approveGroupMember: (id, uid) =>
+    request(`/api/v1/groups/${id}/members/${uid}/approve`, { method: "POST" }),
   removeGroupMember: (id, uid) =>
     request(`/api/v1/groups/${id}/members/${uid}`, { method: "DELETE" }),
   shareLessonToGroup: (id, projectId, note = "") =>

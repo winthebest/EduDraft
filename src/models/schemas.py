@@ -530,7 +530,9 @@ class GroupOut(BaseModel):
     description: str = ""
     subject: str = "chemistry"
     my_role: str
+    my_status: str = "active"  # active = đã vào tổ; pending = đang chờ tổ trưởng duyệt
     member_count: int = 0
+    pending_count: int = 0  # số yêu cầu chờ duyệt (hiển thị cho tổ trưởng)
     lesson_count: int = 0
     created_at: datetime
 
@@ -570,6 +572,8 @@ class GroupDetailOut(BaseModel):
     my_role: str
     created_at: datetime
     members: list[GroupMemberRow] = Field(default_factory=list)
+    # Yêu cầu tham gia chờ duyệt — chỉ điền cho tổ trưởng (rỗng với thành viên thường).
+    pending_members: list[GroupMemberRow] = Field(default_factory=list)
     lessons: list[GroupLessonRow] = Field(default_factory=list)
 
 

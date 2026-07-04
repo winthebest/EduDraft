@@ -673,16 +673,19 @@ def regenerate_invite_code(db: Session, group) -> None:
 
 
 def list_groups_for_user(db: Session, user_id: int) -> list[tuple]:
-    """[(group, role_của_mình)] các tổ user tham gia, mới vào trước."""
+    """[(group, role, status)] các tổ user tham gia/đang chờ duyệt, mới vào trước.
+
+    status: active (thành viên chính thức) | pending (đã nhập mã, chờ tổ trưởng duyệt).
+    """
     from src.models.db_models import Group, GroupMember
 
     rows = db.execute(
-        select(Group, GroupMember.role)
+        select(Group, GroupMember.role, GroupMember.status)
         .join(GroupMember, GroupMember.group_id == Group.id)
         .where(GroupMember.user_id == user_id)
         .order_by(GroupMember.joined_at.desc())
     ).all()
-    return [(g, role) for g, role in rows]
+    return [(g, role, st) for g, role, st in rows]
 
 
 def get_member(db: Session, group_id: int, user_id: int):
@@ -696,10 +699,12 @@ def get_member(db: Session, group_id: int, user_id: int):
     )
 
 
-def add_member(db: Session, group_id: int, user_id: int, role: str = "gv_moi"):
+def add_member(
+    db: Session, group_id: int, user_id: int, role: str = "gv_moi", status: str = "active"
+):
     from src.models.db_models import GroupMember
 
-    member = GroupMember(group_id=group_id, user_id=user_id, role=role)
+    member = GroupMember(group_id=group_id, user_id=user_id, role=role, status=status)
     db.add(member)
     db.commit()
     db.refresh(member)
@@ -707,16 +712,44 @@ def add_member(db: Session, group_id: int, user_id: int, role: str = "gv_moi"):
 
 
 def list_members(db: Session, group_id: int) -> list[tuple]:
-    """[(member, user)] thành viên tổ — tổ trưởng trước, rồi theo ngày vào."""
+    """[(member, user)] thành viên CHÍNH THỨC (active) — tổ trưởng trước, rồi theo ngày vào.
+
+    Người mới nhập mã đang chờ duyệt (pending) KHÔNG nằm ở đây — xem list_pending_members.
+    """
     from src.models.db_models import GroupMember
 
     rows = db.execute(
         select(GroupMember, User)
         .join(User, User.id == GroupMember.user_id)
-        .where(GroupMember.group_id == group_id)
+        .where(GroupMember.group_id == group_id, GroupMember.status == "active")
         .order_by(GroupMember.role != "to_truong", GroupMember.joined_at)
     ).all()
     return [(m, u) for m, u in rows]
+
+
+def list_pending_members(db: Session, group_id: int) -> list[tuple]:
+    """[(member, user)] người đã nhập mã mời đang CHỜ tổ trưởng duyệt — cũ nhất trước."""
+    from src.models.db_models import GroupMember
+
+    rows = db.execute(
+        select(GroupMember, User)
+        .join(User, User.id == GroupMember.user_id)
+        .where(GroupMember.group_id == group_id, GroupMember.status == "pending")
+        .order_by(GroupMember.joined_at)
+    ).all()
+    return [(m, u) for m, u in rows]
+
+
+def approve_member(db: Session, member):
+    """Tổ trưởng duyệt: pending -> active (thành viên chính thức, tính lại joined_at)."""
+    from datetime import UTC, datetime
+
+    member.status = "active"
+    # Naive UTC khớp created_at/joined_at ở mọi nơi (xem db_models._now).
+    member.joined_at = datetime.now(UTC).replace(tzinfo=None)
+    db.commit()
+    db.refresh(member)
+    return member
 
 
 def update_member_role(db: Session, member, role: str):
@@ -742,18 +775,21 @@ def count_to_truong(db: Session, group_id: int) -> int:
 
 
 def group_stats(db: Session, group_ids: list[int]) -> dict[int, dict]:
-    """{group_id: {members, lessons}} — gom 2 query cho trang danh sách tổ."""
+    """{group_id: {members, pending, lessons}} — gom query cho trang danh sách tổ.
+
+    members = thành viên chính thức (active); pending = số yêu cầu chờ tổ trưởng duyệt.
+    """
     from src.models.db_models import GroupLesson, GroupMember
 
-    out = {gid: {"members": 0, "lessons": 0} for gid in group_ids}
+    out = {gid: {"members": 0, "pending": 0, "lessons": 0} for gid in group_ids}
     if not group_ids:
         return out
-    for gid, n in db.execute(
-        select(GroupMember.group_id, func.count(GroupMember.id))
+    for gid, st, n in db.execute(
+        select(GroupMember.group_id, GroupMember.status, func.count(GroupMember.id))
         .where(GroupMember.group_id.in_(group_ids))
-        .group_by(GroupMember.group_id)
+        .group_by(GroupMember.group_id, GroupMember.status)
     ).all():
-        out[gid]["members"] = n
+        out[gid]["pending" if st == "pending" else "members"] = n
     for gid, n in db.execute(
         select(GroupLesson.group_id, func.count(GroupLesson.id))
         .where(GroupLesson.group_id.in_(group_ids))

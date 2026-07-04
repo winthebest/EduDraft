@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api.js";
 import Icon from "../components/Icon.jsx";
+import { useAuth } from "../auth.jsx";
 
 // Nhãn tiếng Việt cho vai trò trong tổ (dùng chung với GroupDetail).
 export const GROUP_ROLES = {
@@ -17,20 +18,23 @@ const UsersGlyph = () => (
 // Trang "Tổ chuyên môn": tổ mình tham gia + tạo tổ mới + tham gia bằng mã mời.
 export default function Groups() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [groups, setGroups] = useState(null);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [joinCode, setJoinCode] = useState("");
   const [joining, setJoining] = useState(false);
   const [creating, setCreating] = useState(false); // mở modal tạo tổ
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [saving, setSaving] = useState(false);
+  const [cancelling, setCancelling] = useState(0); // group_id đang hủy yêu cầu chờ duyệt
+
+  const loadGroups = () =>
+    api.listGroups().then(setGroups).catch((e) => setError(e.message));
 
   useEffect(() => {
-    api
-      .listGroups()
-      .then(setGroups)
-      .catch((e) => setError(e.message));
+    loadGroups();
   }, []);
 
   async function join(e) {
@@ -38,13 +42,38 @@ export default function Groups() {
     if (!joinCode.trim() || joining) return;
     setJoining(true);
     setError("");
+    setNotice("");
     try {
       const g = await api.joinGroup(joinCode.trim().toUpperCase());
-      navigate(`/app/groups/${g.id}`);
+      if (g.my_status === "pending") {
+        // Tổ trưởng phải duyệt trước — chưa vào được, chỉ hiện lời chờ + làm mới danh sách.
+        setNotice(`Đã gửi yêu cầu vào tổ “${g.name}”. Chờ tổ trưởng duyệt để tham gia.`);
+        setJoinCode("");
+        await loadGroups();
+      } else {
+        navigate(`/app/groups/${g.id}`);
+      }
     } catch (err) {
       setError(err.message || "Tham gia không thành công.");
     } finally {
       setJoining(false);
+    }
+  }
+
+  async function cancelRequest(g) {
+    if (cancelling) return;
+    setCancelling(g.id);
+    setError("");
+    setNotice("");
+    try {
+      // Hủy yêu cầu = tự xóa tư cách pending của mình (uid = chính mình ở backend).
+      await api.removeGroupMember(g.id, user.id);
+      setNotice(`Đã hủy yêu cầu vào tổ “${g.name}”.`);
+      await loadGroups();
+    } catch (err) {
+      setError(err.message || "Hủy yêu cầu không thành công.");
+    } finally {
+      setCancelling(0);
     }
   }
 
@@ -81,19 +110,33 @@ export default function Groups() {
           {error}
         </p>
       )}
+      {notice && (
+        <p className="banner ok-banner" role="status">
+          {notice}
+        </p>
+      )}
 
-      <form className="grp-join" onSubmit={join}>
-        <input
-          value={joinCode}
-          onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-          placeholder="Nhập mã mời (VD: A1B2C3D4)"
-          maxLength={12}
-          aria-label="Mã mời"
-        />
-        <button type="submit" className="btn btn-primary" disabled={!joinCode.trim() || joining}>
-          {joining ? "Đang vào…" : "Tham gia tổ"}
-        </button>
-      </form>
+      <div className="grp-join-card">
+        <div className="grp-join-info">
+          <span className="grp-join-ic" aria-hidden="true"><UsersGlyph /></span>
+          <div>
+            <h3>Tham gia tổ bằng mã mời</h3>
+            <p>Nhập mã do tổ trưởng cung cấp — tổ trưởng duyệt yêu cầu thì bạn mới vào tổ.</p>
+          </div>
+        </div>
+        <form className="grp-join" onSubmit={join}>
+          <input
+            value={joinCode}
+            onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+            placeholder="VD: A1B2C3D4"
+            maxLength={12}
+            aria-label="Mã mời"
+          />
+          <button type="submit" className="btn btn-primary" disabled={!joinCode.trim() || joining}>
+            {joining ? "Đang vào…" : "Tham gia"}
+          </button>
+        </form>
+      </div>
 
       {groups === null && (
         <div className="proj-grid" aria-hidden="true">
@@ -116,6 +159,40 @@ export default function Groups() {
         <div className="proj-grid">
           {groups.map((g) => {
             const role = GROUP_ROLES[g.my_role] || GROUP_ROLES.gv_moi;
+            const isLeader = g.my_role === "to_truong";
+
+            // Đang chờ tổ trưởng duyệt: KHÔNG cho vào chi tiết (backend chặn), hiện thẻ mờ
+            // + nút hủy yêu cầu thay cho link.
+            if (g.my_status === "pending") {
+              return (
+                <div key={g.id} className="proj-card grp-card-pending" aria-disabled="true">
+                  <div className="proj-main">
+                    <div className="proj-iconbox blue">
+                      <UsersGlyph />
+                    </div>
+                    <div>
+                      <h3 className="proj-title">{g.name}</h3>
+                      <div className="proj-meta">{g.description || "Tổ chuyên môn Hóa học"}</div>
+                    </div>
+                  </div>
+                  <span className="grp-role grp-card-role grp-role-pending">⏳ Chờ duyệt</span>
+                  <div className="proj-footer">
+                    <span className="proj-clock muted small">
+                      Đang chờ tổ trưởng duyệt yêu cầu tham gia của bạn.
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-danger-ghost"
+                      disabled={cancelling === g.id}
+                      onClick={() => cancelRequest(g)}
+                    >
+                      {cancelling === g.id ? "Đang hủy…" : "Hủy yêu cầu"}
+                    </button>
+                  </div>
+                </div>
+              );
+            }
+
             return (
               <Link to={`/app/groups/${g.id}`} key={g.id} className="proj-card">
                 <div className="proj-main">
@@ -127,7 +204,12 @@ export default function Groups() {
                     <div className="proj-meta">{g.description || "Tổ chuyên môn Hóa học"}</div>
                   </div>
                 </div>
-                <span className={`grp-role ${role.cls}`}>{role.label}</span>
+                <span className={`grp-role grp-card-role ${role.cls}`}>{role.label}</span>
+                {isLeader && g.pending_count > 0 && (
+                  <span className="grp-pending-badge" title="Yêu cầu tham gia đang chờ bạn duyệt">
+                    {g.pending_count} chờ duyệt
+                  </span>
+                )}
                 <div className="proj-footer">
                   <span className="proj-clock">
                     <UsersGlyph /> {g.member_count} thành viên &nbsp;•&nbsp; {g.lesson_count} giáo án

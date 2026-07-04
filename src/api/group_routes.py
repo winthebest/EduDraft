@@ -28,10 +28,14 @@ router = APIRouter(prefix="/groups", tags=["groups"])
 
 
 def _member_or_404(db, group_id: int, user) -> tuple[Group, GroupMember]:
-    """Tổ + tư cách thành viên của user. Không phải thành viên -> 404 (không lộ tồn tại tổ)."""
+    """Tổ + tư cách thành viên CHÍNH THỨC của user.
+
+    Không phải thành viên -> 404 (không lộ tồn tại tổ). Người mới nhập mã đang CHỜ duyệt
+    (pending) cũng bị 404: chưa được vào nội dung tổ cho tới khi tổ trưởng duyệt.
+    """
     group = repositories.get_group(db, group_id)
     member = repositories.get_member(db, group_id, user.id) if group else None
-    if group is None or member is None:
+    if group is None or member is None or member.status != "active":
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tổ chuyên môn"
         )
@@ -46,14 +50,18 @@ def _require_to_truong(member: GroupMember) -> None:
         )
 
 
-def _group_out(group: Group, my_role: str, stats: dict) -> GroupOut:
+def _group_out(
+    group: Group, my_role: str, stats: dict, my_status: str = "active"
+) -> GroupOut:
     return GroupOut(
         id=group.id,
         name=group.name,
         description=group.description,
         subject=group.subject,
         my_role=my_role,
+        my_status=my_status,
         member_count=stats.get("members", 0),
+        pending_count=stats.get("pending", 0),
         lesson_count=stats.get("lessons", 0),
         created_at=group.created_at,
     )
@@ -75,13 +83,20 @@ async def create_group(payload: GroupCreate, db: DbDep, user: UserDep) -> GroupO
 @router.get("", response_model=list[GroupOut])
 async def list_my_groups(db: DbDep, user: UserDep) -> list[GroupOut]:
     rows = repositories.list_groups_for_user(db, user.id)
-    stats = repositories.group_stats(db, [g.id for g, _ in rows])
-    return [_group_out(g, role, stats.get(g.id, {})) for g, role in rows]
+    stats = repositories.group_stats(db, [g.id for g, _, _ in rows])
+    return [
+        _group_out(g, role, stats.get(g.id, {}), my_status=st) for g, role, st in rows
+    ]
 
 
 @router.post("/join", response_model=GroupOut)
 async def join_group(payload: GroupJoin, db: DbDep, user: UserDep) -> GroupOut:
-    """Tham gia tổ bằng mã mời (mặc định vai trò gv_moi). Sai mã -> 404."""
+    """Gửi yêu cầu vào tổ bằng mã mời — TỔ TRƯỞNG PHẢI DUYỆT mới vào được. Sai mã -> 404.
+
+    Nhập mã đúng chỉ tạo tư cách 'pending' (chờ duyệt); tổ trưởng duyệt ở tab Thành viên
+    thì mới thành 'active' và xem được nội dung tổ. Đã là thành viên/đã gửi yêu cầu ->
+    trả về trạng thái hiện tại (idempotent, không tạo trùng).
+    """
     group = repositories.get_group_by_invite_code(db, payload.invite_code)
     if group is None:
         raise HTTPException(
@@ -89,9 +104,11 @@ async def join_group(payload: GroupJoin, db: DbDep, user: UserDep) -> GroupOut:
         )
     member = repositories.get_member(db, group.id, user.id)
     if member is None:
-        member = repositories.add_member(db, group.id, user.id, role="gv_moi")
+        member = repositories.add_member(
+            db, group.id, user.id, role="gv_moi", status="pending"
+        )
     stats = repositories.group_stats(db, [group.id]).get(group.id, {})
-    return _group_out(group, member.role, stats)
+    return _group_out(group, member.role, stats, my_status=member.status)
 
 
 @router.get("/{group_id}", response_model=GroupDetailOut)
@@ -99,6 +116,12 @@ async def group_detail(group_id: int, db: DbDep, user: UserDep) -> GroupDetailOu
     group, member = _member_or_404(db, group_id, user)
     members = repositories.list_members(db, group_id)
     role_by_user = {u.id: m.role for m, u in members}
+    # Yêu cầu chờ duyệt chỉ hiện cho tổ trưởng (người có quyền duyệt/từ chối).
+    pending = (
+        repositories.list_pending_members(db, group_id)
+        if member.role == "to_truong"
+        else []
+    )
     lessons = [
         GroupLessonRow(
             project_id=p.id,
@@ -132,6 +155,16 @@ async def group_detail(group_id: int, db: DbDep, user: UserDep) -> GroupDetailOu
                 joined_at=m.joined_at,
             )
             for m, u in members
+        ],
+        pending_members=[
+            GroupMemberRow(
+                user_id=u.id,
+                email=u.email,
+                display_name=u.display_name,
+                role=m.role,
+                joined_at=m.joined_at,
+            )
+            for m, u in pending
         ],
         lessons=lessons,
     )
@@ -178,13 +211,48 @@ async def update_member_role(
     )
 
 
-@router.delete("/{group_id}/members/{uid}", status_code=status.HTTP_204_NO_CONTENT)
-async def remove_member(group_id: int, uid: int, db: DbDep, user: UserDep) -> Response:
-    """Xóa thành viên (tổ trưởng) hoặc TỰ rời tổ (uid = chính mình).
+@router.post("/{group_id}/members/{uid}/approve", response_model=GroupMemberRow)
+async def approve_member(
+    group_id: int, uid: int, db: DbDep, user: UserDep
+) -> GroupMemberRow:
+    """Tổ trưởng DUYỆT một yêu cầu tham gia (pending -> active). Không có yêu cầu -> 404.
 
-    Tổ trưởng duy nhất không được rời/xóa mình — bổ nhiệm người khác trước.
+    Từ chối yêu cầu = xóa thành viên pending qua DELETE /members/{uid} (dùng chung).
     """
     _, me = _member_or_404(db, group_id, user)
+    _require_to_truong(me)
+    target = repositories.get_member(db, group_id, uid)
+    if target is None or target.status != "pending":
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không có yêu cầu tham gia nào đang chờ duyệt.",
+        )
+    repositories.approve_member(db, target)
+    target_user = db.get(User, uid)
+    return GroupMemberRow(
+        user_id=uid,
+        email=target_user.email if target_user else "",
+        display_name=target_user.display_name if target_user else "",
+        role=target.role,
+        joined_at=target.joined_at,
+    )
+
+
+@router.delete("/{group_id}/members/{uid}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_member(group_id: int, uid: int, db: DbDep, user: UserDep) -> Response:
+    """Xóa/từ chối thành viên (tổ trưởng) hoặc TỰ rời tổ / hủy yêu cầu chờ duyệt (uid = mình).
+
+    Tổ trưởng duy nhất không được rời/xóa mình — bổ nhiệm người khác trước. Người đang chờ
+    duyệt (pending) tự hủy yêu cầu được (uid = mình) dù chưa là thành viên chính thức.
+    """
+    group = repositories.get_group(db, group_id)
+    me = repositories.get_member(db, group_id, user.id) if group else None
+    # Rời/hủy của chính mình: chỉ cần có dòng thành viên (active HOẶC pending).
+    # Xóa/từ chối người khác: phải là tổ trưởng chính thức (active).
+    if group is None or me is None or (uid != user.id and me.status != "active"):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tổ chuyên môn"
+        )
     if uid != user.id:
         _require_to_truong(me)
     target = repositories.get_member(db, group_id, uid)
