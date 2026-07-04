@@ -772,7 +772,7 @@ class LessonDraft(BaseModel):
 # Checklist
 # --------------------------------------------------------------------------- #
 
-CheckStatus = Literal["pass", "warn", "fail"]
+CheckStatus = Literal["pass", "warn", "fail", "info"]
 
 
 class ChecklistItem(BaseModel):

@@ -73,18 +73,20 @@ async def precheck(project_id: int, db: DbDep, user: UserDep) -> PrecheckRespons
 
 
 @router.post("/{project_id}/evaluate", response_model=EvaluateResponse)
-async def evaluate_lesson(project_id: int, db: DbDep, user: QuotaUserDep) -> EvaluateResponse:
-    """Bước Kiểm tra — chấm chất lượng giáo án sau khi sinh.
+async def evaluate_lesson(project_id: int, db: DbDep, user: UserDep) -> EvaluateResponse:
+    """Bước Kiểm tra — rà chất lượng giáo án sau khi sinh (THUẦN TẤT ĐỊNH, không LLM).
 
-    Gồm rule checks tất định (fail = chặn Hoàn tất) + LLM judge 3 trục mềm (tư vấn).
+    Gồm rule checks (fail = chặn Hoàn tất) + review_flags "rọi" chỗ cần rà (đều tất định).
+    KHÔNG gọi LLM judge -> chạy tức thì, không tốn quota (nên dùng UserDep thay QuotaUserDep).
     Lưu kết quả vào draft['evaluation'] để hiển thị lại khi tải trang.
     """
     project = get_owned(db, project_id, user)
     draft, content = _draft_content_or_404(db, project_id)
     sources = draft.source_chunks_json or []
-    # judge gọi LLM (blocking) -> đẩy threadpool để không chặn event loop.
+    context = build_context(project)
+    # Thuần rule-based (không LLM) nhưng vẫn đẩy threadpool cho nhẹ event loop.
     result = await run_in_threadpool(
-        evaluator.evaluate, content, build_context(project), sources
+        lambda: evaluator.evaluate(content, context, sources, run_judge=False)
     )
 
     # Giữ feedback "đã kiểm/bỏ qua" của GV cho các flag CÒN tồn tại sau khi chấm lại.

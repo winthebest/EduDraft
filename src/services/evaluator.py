@@ -138,11 +138,12 @@ def _assessment_checks(content: dict[str, Any]) -> list[dict[str, Any]]:
     quiz = content.get("quiz") or []
     answer_key = content.get("answer_key") or []
     if not quiz:
+        # Thiếu quiz KHÔNG phải lỗi -> để mức "info" (gợi ý bổ sung), không hiện như cảnh báo.
         return [
             _check(
-                "assessment", "Câu hỏi đánh giá", "warn",
-                "Chưa có bộ câu hỏi trắc nghiệm để đánh giá.",
-                suggestion="Cân nhắc thêm quiz/câu hỏi kiểm tra nhanh.",
+                "assessment", "Câu hỏi đánh giá", "info",
+                "Bài chưa có câu hỏi trắc nghiệm.",
+                suggestion="Có thể thêm vài câu hỏi kiểm tra nhanh để đánh giá — tuỳ chọn, không bắt buộc.",
             )
         ]
     ak_ids = {a.get("id") for a in answer_key}

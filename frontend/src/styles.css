@@ -1136,6 +1136,11 @@ textarea.json-bad { border-color: var(--fail); box-shadow: 0 0 0 2px var(--fail-
 .ql-passline { display: flex; align-items: center; gap: 0.35rem; margin: 0.55rem 0 0; }
 .ql-passline .icon { width: 0.95rem; height: 0.95rem; color: var(--pass); }
 
+/* Gợi ý mềm (info) — muted, KHÔNG phải cảnh báo (không vàng/đỏ). */
+.ql-tips { list-style: none; margin: 0.6rem 0 0; padding: 0; display: grid; gap: 0.35rem; }
+.ql-tip { display: flex; align-items: flex-start; gap: 0.4rem; color: var(--muted); font-size: 0.82rem; line-height: 1.4; }
+.ql-tip .icon { width: 0.95rem; height: 0.95rem; flex: none; margin-top: 0.12rem; opacity: 0.85; }
+
 .ql-soft {
   margin-top: 0.9rem; padding: 0.78rem 0.85rem;
   background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px;
