@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth, isAnyAdmin } from "../auth.jsx";
 import { api } from "../api.js";
 
@@ -48,8 +48,12 @@ const features = [
 export default function Login() {
   const { user, login, loginWithGoogle, demoLogin, register } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const googleBtnRef = useRef(null);
-  const [mode, setMode] = useState("login");
+  // Mở sẵn tab Đăng ký khi tới từ CTA "Tạo giáo án miễn phí" ở Landing (/login?mode=register).
+  const [mode, setMode] = useState(
+    searchParams.get("mode") === "register" ? "register" : "login",
+  );
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
