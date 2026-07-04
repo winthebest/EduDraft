@@ -7,6 +7,7 @@ import urllib.parse
 import urllib.request
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.exc import IntegrityError
 
 from src.api.deps import DbDep, UserDep
@@ -99,12 +100,14 @@ async def register(payload: RegisterRequest, response: Response, db: DbDep) -> A
         )
 
     display_name = payload.display_name.strip() or email.split("@", 1)[0]
+    # Băm PBKDF2 (CPU-bound) chạy ở threadpool để không chặn event loop (1 worker Render).
+    password_hash = await run_in_threadpool(hash_password, payload.password)
     try:
         user = repositories.create_user(
             db,
             email=email,
             display_name=display_name,
-            password_hash=hash_password(payload.password),
+            password_hash=password_hash,
         )
     except IntegrityError as exc:
         db.rollback()
@@ -126,7 +129,12 @@ async def login(
     login_throttle.assert_not_locked(ip)  # 429 nếu IP đã thất bại quá nhiều lần
     email = _normalize_email(payload.email)
     user = repositories.get_user_by_email(db, email)
-    if user is None or not verify_password(payload.password, user.password_hash):
+    # Xác minh PBKDF2 (CPU-bound) ở threadpool -> nhiều login song song không đóng băng
+    # event loop (nếu không, /health cũng treo và Render restart -> 502 khi đông người).
+    password_ok = user is not None and await run_in_threadpool(
+        verify_password, payload.password, user.password_hash
+    )
+    if not password_ok:
         login_throttle.record_failure(ip)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -169,13 +177,15 @@ async def demo_login(
         token = secrets.token_hex(4)
         prefix = "adminphu" if is_admin else "dungthu"
         email = f"{prefix}-{token}@demo.edudraft.ai"
+        # Băm ở threadpool để nhiều click "dùng thử" đồng thời không chặn event loop.
+        demo_pw_hash = await run_in_threadpool(hash_password, secrets.token_urlsafe(32))
         try:
             user = repositories.create_user(
                 db,
                 email=email,
                 display_name="Quản trị dùng thử (chỉ xem)" if is_admin else "Giáo viên dùng thử",
                 # Mật khẩu ngẫu nhiên không ai biết -> acc chỉ vào được qua phiên cookie này.
-                password_hash=hash_password(secrets.token_urlsafe(32)),
+                password_hash=demo_pw_hash,
                 role="admin_viewer" if is_admin else "user",
                 demo_token=token,
             )
@@ -222,19 +232,20 @@ async def change_password(
     payload: ChangePasswordRequest, user: UserDep, db: DbDep
 ) -> dict:
     """Đổi mật khẩu: cần mật khẩu hiện tại đúng, mật khẩu mới khác mật khẩu cũ."""
-    if not verify_password(payload.current_password, user.password_hash):
+    if not await run_in_threadpool(
+        verify_password, payload.current_password, user.password_hash
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Mật khẩu hiện tại không đúng",
         )
-    if verify_password(payload.new_password, user.password_hash):
+    if await run_in_threadpool(verify_password, payload.new_password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Mật khẩu mới phải khác mật khẩu hiện tại",
         )
-    repositories.update_user(
-        db, user, {"password_hash": hash_password(payload.new_password)}
-    )
+    new_hash = await run_in_threadpool(hash_password, payload.new_password)
+    repositories.update_user(db, user, {"password_hash": new_hash})
     return {"status": "ok"}
 
 
