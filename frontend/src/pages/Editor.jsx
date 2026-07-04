@@ -212,6 +212,9 @@ export default function Editor() {
   // Trạng thái sinh bài TOÀN CỤC (sống qua điều hướng) — xem generation.jsx.
   const { gen, startGen, endGen, cancelGen, notifyDone } = useGeneration();
   const genActive = gen?.projectId === String(id);
+  // Có 1 bài KHÁC đang sinh (kể cả ở tab khác / sau reload) -> chặn bắt đầu sinh bài này để
+  // không chạy 2 lần sinh nặng song song trên Render free 1 worker (gây 502/OOM).
+  const genBusyOther = Boolean(gen) && gen.projectId !== String(id);
   const startedHereRef = useRef(false); // instance này có TỰ bắt đầu lần sinh hiện tại không
   // Overlay "đang đợi" có đang che màn không (bước cục bộ HOẶC quay lại bài đang sinh).
   // Khi che thì hoãn coach-mark (kẻo nó mở sau lớp phủ rồi bị nuốt -> "mất hướng dẫn").
@@ -268,7 +271,7 @@ export default function Editor() {
       syncJsonText(res.draft);
       setMsg(
         res.used_mock
-          ? `Đã tạo khung giáo án (mock fallback — chưa có API key thật) trong ${res.elapsed_seconds}s.`
+          ? `Đã tạo khung giáo án (bản mẫu — AI tạm thời chưa sẵn sàng) trong ${res.elapsed_seconds}s.`
           : `Đã tạo khung giáo án trong ${res.elapsed_seconds}s. Rà soát rồi bấm “Duyệt khung”.`,
       );
       notifyDone(id, "Đã tạo xong khung giáo án");
@@ -336,7 +339,7 @@ export default function Editor() {
       setUsedMock(res.used_mock);
       setMsg(
         res.used_mock
-          ? "Đã duyệt khung & đề xuất học liệu (mock fallback — chưa có API key thật). Chọn rồi bấm “Tạo học liệu”."
+          ? "Đã duyệt khung & đề xuất học liệu (bản mẫu — AI tạm thời chưa sẵn sàng). Chọn rồi bấm “Tạo học liệu”."
           : "Đã duyệt khung. AI đã đề xuất học liệu cho từng hoạt động — chọn rồi bấm “Tạo học liệu”.",
       );
       notifyDone(id, "Đã đề xuất xong học liệu");
@@ -409,7 +412,7 @@ export default function Editor() {
       setUsedMock(res.used_mock);
       setMsg(
         res.used_mock
-          ? "Đã đề xuất học liệu (mock fallback — chưa có API key thật). Chọn rồi bấm “Tiếp tục”."
+          ? "Đã đề xuất học liệu (bản mẫu — AI tạm thời chưa sẵn sàng). Chọn rồi bấm “Tiếp tục”."
           : "Đã đề xuất học liệu cho từng hoạt động. Chọn rồi bấm “Tiếp tục”.",
       );
       notifyDone(id, "Đã đề xuất xong học liệu");
@@ -452,7 +455,7 @@ export default function Editor() {
       setUsedMock(res.used_mock);
       setMsg(
         res.used_mock
-          ? `Đã tạo ${res.materials.length} học liệu (mock fallback — chưa có API key thật).`
+          ? `Đã tạo ${res.materials.length} học liệu (bản mẫu — AI tạm thời chưa sẵn sàng).`
           : `Đã tạo ${res.materials.length} học liệu. Xem trước và duyệt.`,
       );
       notifyDone(id, "Đã tạo xong học liệu");
@@ -631,6 +634,30 @@ export default function Editor() {
     prevGenActiveRef.current = genActive;
   }, [genActive, reloadDraft]);
 
+  // Lần sinh do TAB KHÁC / khôi phục sau RELOAD giữ (khoá trong localStorage, không có fetch
+  // ở tab này để tự gọi endGen). Soát draft định kỳ: khi backend đã ghi khung xong (có draft
+  // + đã qua bước 'info') thì nhả khoá + nạp nội dung — tránh overlay treo tới khi hết TTL.
+  useEffect(() => {
+    if (!(genActive && !startedHereRef.current)) return undefined;
+    let alive = true;
+    const iv = setInterval(async () => {
+      try {
+        const d = await api.getDraft(id);
+        if (!alive) return;
+        if (d && d.draft && normStage(d.stage) !== "info") {
+          endGen(String(id)); // xoá khoá localStorage + tắt overlay
+          reloadDraft();
+        }
+      } catch {
+        /* 404: chưa có draft -> vẫn đang sinh khung, chờ nhịp sau */
+      }
+    }, 4000);
+    return () => {
+      alive = false;
+      clearInterval(iv);
+    };
+  }, [genActive, id, endGen, reloadDraft]);
+
   // Hướng dẫn BẬT MẶC ĐỊNH: mỗi lần vào một bước, coach-mark tự mở để nhắc cần làm gì
   // (chỉ 1 lần/bước, đã xem thì thôi). Người dùng có thể tắt hẳn bằng "Bỏ hướng dẫn"
   // trong popover -> khi đó isSkipAll()=true và không tự mở nữa; vẫn xem lại qua nút "Hướng dẫn".
@@ -739,7 +766,7 @@ export default function Editor() {
       }
       setMsg(
         res.used_mock
-          ? `Đã tạo lại “${label}” (mock fallback — chưa có API key thật).`
+          ? `Đã tạo lại “${label}” (bản mẫu — AI tạm thời chưa sẵn sàng).`
           : `Đã tạo lại “${label}”.`,
       );
     } catch (e) {
@@ -797,7 +824,7 @@ export default function Editor() {
       }));
       setMsg(
         res.used_mock
-          ? "Đã tạo phiếu học tập (mock fallback — chưa có API key thật)."
+          ? "Đã tạo phiếu học tập (bản mẫu — AI tạm thời chưa sẵn sàng)."
           : "Đã tạo phiếu học tập.",
       );
     } catch (e) {
@@ -828,7 +855,7 @@ export default function Editor() {
       }));
       setMsg(
         res.used_mock
-          ? "Đã tạo phân cấp bài tập (mock fallback — chưa có API key thật)."
+          ? "Đã tạo phân cấp bài tập (bản mẫu — AI tạm thời chưa sẵn sàng)."
           : "Đã tạo phân cấp bài tập 3 mức.",
       );
     } catch (e) {
@@ -901,7 +928,8 @@ export default function Editor() {
     }
   }
 
-  // Bước Rà soát: rule checks + LLM judge chỉ nhắc chỗ cần chú ý, không khóa xuất file.
+  // Bước Rà soát: rule checks + "Cần rà soát" (đều tất định, KHÔNG LLM) chỉ nhắc chỗ cần
+  // chú ý, không khóa xuất file.
   async function runEvaluate() {
     setBusy("evaluate");
     setError("");
@@ -1270,8 +1298,8 @@ export default function Editor() {
           kiểm tra trước khi dùng.
         </InfoChip>
         {usedMock && (
-          <InfoChip icon="warning" label="Dùng mock" tone="warn">
-            Một phần nội dung dùng <b>mock fallback</b> (chưa có API key thật hoặc LLM lỗi).
+          <InfoChip icon="warning" label="Bản mẫu" tone="warn">
+            Một phần nội dung là <b>bản mẫu</b> (AI tạm thời chưa sẵn sàng).
           </InfoChip>
         )}
       </div>
@@ -1390,11 +1418,17 @@ export default function Editor() {
               <button
                 className="btn btn-primary block"
                 onClick={genSkeleton}
-                disabled={Boolean(busy)}
+                disabled={Boolean(busy) || genBusyOther}
+                title={genBusyOther ? "Đang soạn một bài khác — vui lòng đợi tạo xong rồi hãy tạo khung bài này" : undefined}
               >
                 {busy === "skeleton" ? <Icon name="clock" className="spin" /> : <Icon name="sparkles" />}
                 {busy === "skeleton" ? "Đang tạo khung…" : "Tạo khung giáo án"}
               </button>
+              {genBusyOther && (
+                <p className="muted small" style={{ marginTop: 8, textAlign: "center" }}>
+                  Đang soạn một bài khác — vui lòng đợi tạo xong rồi hãy tạo khung bài này.
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -1782,9 +1816,12 @@ function badText(value, min) {
 //  - JACCARD ≥ ngưỡng: bắt khi cả 2 ô bị sửa nhẹ THEO 2 HƯỚNG khác nhau.
 //  - OVERLAP (hệ số chứa) ≥ ngưỡng: bắt khi 1 ô là "bản con" của ô kia (copy rồi XÓA/THÊM
 //    vài dòng) — Jaccard đối xứng không bắt được ca này.
-const SKEL_DUP_JACCARD = 0.7;
-const SKEL_DUP_OVERLAP = 0.85;
-const SKEL_DUP_MIN_WORDS = 5; // tối thiểu số TỪ KHÁC NHAU để xét (tránh báo nhầm cụm ngắn)
+// NỚI LỎNG (2026-07): khung do AI sinh từ SGK có a/b/c cùng hoạt động dùng chung nhiều từ
+// chuyên môn -> hay bị báo "gần giống" nhầm. Nâng ngưỡng + min-words để chỉ báo khi thực sự
+// copy-paste, giảm báo nhầm. (exact match vẫn giữ — 2 ô y hệt là lỗi thật.)
+const SKEL_DUP_JACCARD = 0.85;
+const SKEL_DUP_OVERLAP = 0.95;
+const SKEL_DUP_MIN_WORDS = 8; // tối thiểu số TỪ KHÁC NHAU để xét (tránh báo nhầm cụm/ô ngắn)
 // Chuẩn hóa để SO TRÙNG giữa các ô: thường hóa, bỏ dấu câu, gộp khoảng trắng.
 function normForDup(s) {
   return String(s || "")
@@ -1973,6 +2010,7 @@ function SkeletonStage({ draft, setField, onDuyet, onUpdate, returning = false, 
               value={draft.lesson_overview || ""}
               onChange={(v) => setField("lesson_overview", v)}
               placeholder="Bấm để soạn tổng quan bài học…"
+              live
             />
           </div>
           {touched && fe.overview && <p className="field-err">{fe.overview}</p>}
@@ -2123,6 +2161,7 @@ function SkeletonProcedureEditor({ value, onChange, max, errors }) {
                     value={s[k] || ""}
                     onChange={(v) => update(i, k, v)}
                     placeholder={`Bấm để soạn ${label}…`}
+                    live
                   />
                 </div>
                 {err[k] && <p className="field-err">{label}: {err[k]}</p>}

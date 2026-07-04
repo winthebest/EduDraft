@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import Icon from "./Icon.jsx";
 import ProgressBar from "./ProgressBar.jsx";
 
-// Bảng RÀ SOÁT TRƯỚC KHI XUẤT: rule checks + "Cần rà soát" + điểm mềm LLM đều là tư vấn.
-// evaluation = null -> chưa chấm lần nào.
+// Bảng RÀ SOÁT TRƯỚC KHI XUẤT: rule checks (chặn Hoàn tất) + "Cần rà soát" (rọi chỗ cần
+// kiểm chứng). Đều TẤT ĐỊNH — không còn chấm điểm mềm bằng LLM. evaluation = null -> chưa rà.
 const STATUS_ICON = { fail: "warning", warn: "warning", pass: "checkCircle" };
 
 // Nhãn loại flag + mức độ cho section "Cần rà soát".
@@ -108,46 +108,16 @@ function CheckRow({ c }) {
   );
 }
 
-function teacherNotes(soft) {
-  if (!soft?.axes?.length) return [];
-  const notes = [];
-  for (const axis of soft.axes) {
-    for (const issue of axis.issues || []) {
-      notes.push(issue);
-      if (notes.length >= 5) return notes;
-    }
-  }
-  if (notes.length === 0) {
-    const best = soft.axes.find((a) => a.rationale);
-    if (best) notes.push(best.rationale);
-  }
-  return notes;
-}
-
-function AxisDetail({ a }) {
-  return (
-    <li className="ql-axis-detail">
-      <b>{a.label}</b>
-      {a.rationale ? <p className="ql-rat muted small">{a.rationale}</p> : null}
-      {a.issues?.length ? (
-        <ul className="ql-issues">
-          {a.issues.map((it, i) => (
-            <li key={i}>{it}</li>
-          ))}
-        </ul>
-      ) : null}
-    </li>
-  );
-}
-
 export default function QualityPanel({ evaluation, onRun, running, onCollapse, onFlagFeedback }) {
   const checks = evaluation?.checks || [];
-  const fails = checks.filter((c) => c.status === "fail");
-  const warns = checks.filter((c) => c.status === "warn");
-  const passCount = checks.filter((c) => c.status === "pass").length;
-  const pct = checks.length ? Math.round((passCount / checks.length) * 100) : 0;
-  const soft = evaluation?.soft;
-  const notes = teacherNotes(soft);
+  // "info" = gợi ý mềm (vd chưa có quiz) -> hiện như lời khuyên bổ sung, KHÔNG tính vào
+  // danh sách kiểm / số tiêu chí đạt và KHÔNG hiện như cảnh báo.
+  const infos = checks.filter((c) => c.status === "info");
+  const gateChecks = checks.filter((c) => c.status !== "info");
+  const fails = gateChecks.filter((c) => c.status === "fail");
+  const warns = gateChecks.filter((c) => c.status === "warn");
+  const passCount = gateChecks.filter((c) => c.status === "pass").length;
+  const pct = gateChecks.length ? Math.round((passCount / gateChecks.length) * 100) : 0;
 
   // "Cần rà soát": GV đánh dấu đã kiểm / bỏ qua. Seed từ feedback đã LƯU (giữ khi tải lại),
   // cập nhật lạc quan rồi persist qua onFlagFeedback. checked/dismissed = nhãn precision cho flywheel.
@@ -187,8 +157,8 @@ export default function QualityPanel({ evaluation, onRun, running, onCollapse, o
         <div className="ql-head-text">
           <h3>Rà soát trước khi xuất</h3>
           <p className="ql-sub">
-            AI rà nhanh cấu trúc CV 5512, học liệu và vài điểm chuyên môn. Đây là gợi ý để giáo
-            viên xem lại, không khóa việc xuất file.
+            Rà nhanh cấu trúc CV 5512, học liệu và các điểm rủi ro cần kiểm chứng. Đây là gợi ý
+            để giáo viên xem lại, không khóa việc xuất file.
           </p>
         </div>
       </div>
@@ -220,8 +190,8 @@ export default function QualityPanel({ evaluation, onRun, running, onCollapse, o
                 <b>{pendingFlags.length > 0 ? `${pendingFlags.length} chỗ` : "Đã xong"}</b>
               </div>
               <p className="muted small ql-flags-sub">
-                AI không thay giáo viên thẩm định chuyên môn Hóa. Đây là những chỗ nên kiểm chứng
-                lại trước khi dùng trên lớp.
+                Công cụ chỉ định vị chỗ nên kiểm chứng, không thay giáo viên thẩm định chuyên môn
+                Hóa. Đây là những chỗ nên rà lại trước khi dùng trên lớp.
               </p>
               <ul className="ql-flag-list">
                 {flags.map((f) => (
@@ -238,17 +208,17 @@ export default function QualityPanel({ evaluation, onRun, running, onCollapse, o
             </div>
           )}
 
-          {checks.length > 0 && (
+          {gateChecks.length > 0 && (
             <div className="ql-checklist">
               <div className="ql-checklist-head">
                 <span>Danh sách kiểm tra</span>
                 <b>
-                  {passCount}/{checks.length}
+                  {passCount}/{gateChecks.length}
                 </b>
               </div>
               <ProgressBar value={pct} />
               <ul className="ql-cl-list">
-                {checks.map((c) => (
+                {gateChecks.map((c) => (
                   <li key={c.id} className={`ql-cl-item ql-cl-${c.status}`}>
                     <Icon name={c.status === "pass" ? "checkCircle" : c.status === "fail" ? "x" : "bang"} />
                     <span>{c.label}</span>
@@ -274,41 +244,16 @@ export default function QualityPanel({ evaluation, onRun, running, onCollapse, o
             </p>
           )}
 
-          {soft && (soft.axes?.length > 0 || soft.used_mock) && (
-            <div className="ql-soft">
-              <div className="ql-soft-head">
-                <span>AI gợi ý cần xem lại</span>
-              </div>
-              {soft.used_mock ? (
-              <p className="muted small">
-                  <Icon name="info" /> Chưa rà được phần chuyên môn bằng AI (chưa có API key thật
-                  hoặc LLM lỗi). Danh sách gợi ý tự động ở trên vẫn dùng được.
-                </p>
-              ) : (
-                <>
-                  {notes.length > 0 ? (
-                    <ul className="ql-ai-notes">
-                      {notes.map((note, i) => (
-                        <li key={i}>{note}</li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="muted small">AI chưa thấy điểm chuyên môn nổi bật cần nhắc.</p>
-                  )}
-                  <details className="ql-ai-details">
-                    <summary>Xem phân tích chi tiết</summary>
-                    <ul className="ql-axes">
-                      {soft.axes.map((a) => (
-                        <AxisDetail key={a.id} a={a} />
-                      ))}
-                    </ul>
-                  </details>
-                </>
-              )}
-              <p className="muted small ql-disclaimer">
-                Gợi ý AI chỉ để tham khảo. Giáo viên vẫn là người quyết định nội dung cuối cùng.
-              </p>
-            </div>
+          {/* Gợi ý mềm (info) — lời khuyên bổ sung, KHÔNG phải cảnh báo. */}
+          {infos.length > 0 && (
+            <ul className="ql-tips">
+              {infos.map((c) => (
+                <li key={c.id} className="ql-tip">
+                  <Icon name="info" />
+                  <span>{c.suggestion || c.message}</span>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
       )}

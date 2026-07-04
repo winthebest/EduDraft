@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
+import { useGeneration } from "../generation.jsx";
 import Icon from "../components/Icon.jsx";
 import LessonCombobox from "../components/LessonCombobox.jsx";
 import SelectMenu from "../components/SelectMenu.jsx";
@@ -17,6 +18,11 @@ const GRADE_OPTIONS = [
   { value: "11", label: "Lớp 11" },
   { value: "12", label: "Lớp 12" },
 ];
+
+// Giới hạn dung lượng upload — KHỚP MAX_PDF_BYTES ở backend (src/services/ingest.py = 10 MB).
+// Chặn ngay trên trình duyệt để báo liền, không phải upload hết file mới nhận 422.
+const MAX_UPLOAD_MB = 10;
+const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
 
 // Admin (xem panel debug OCR) xác định theo email allowlist — cấu hình qua
 // VITE_ADMIN_EMAILS (phân tách bằng dấu phẩy); mặc định tài khoản demo.
@@ -55,6 +61,9 @@ const SAMPLE_DOCS = [
 export default function LessonForm() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  // Đang có 1 bài khác generate chạy nền (sống qua reload/nhiều tab) -> khoá tạo bài mới:
+  // Render free 1 worker, 2 lần sinh nặng chạy song song dễ gây 502/OOM. Xem generation.jsx.
+  const { gen } = useGeneration();
   const isAdmin = Boolean(user && ADMIN_EMAILS.includes((user.email || "").toLowerCase()));
   const fileRef = useRef(null);
   const [saving, setSaving] = useState(false);
@@ -122,13 +131,23 @@ export default function LessonForm() {
     setLowConfidence(false);
     setUsedOcr(false);
 
+    // Chặn dung lượng ngay tại client (khớp giới hạn 10 MB của backend) — không gửi file
+    // quá lớn lên rồi mới nhận lỗi (đỡ chờ upload lâu + đỡ tải server free).
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setError(
+        `File quá lớn (${(file.size / 1024 / 1024).toFixed(1)} MB) — tối đa ${MAX_UPLOAD_MB} MB. ` +
+          "Vui lòng chọn file nhỏ hơn.",
+      );
+      return;
+    }
+
     // PDF: gửi backend trích text (FR-02). Nội dung dùng cho RAG, không hiển thị để rà tay.
     if (/\.pdf$/i.test(file.name)) {
       setExtracting(true);
       try {
         const res = await api.extractPdf(file);
         setF((prev) => ({ ...prev, source_text: res.text || "" }));
-        setSourceName(file.name + (res.used_ocr ? " (OCR scan)" : ""));
+        setSourceName(file.name);
         setLowConfidence(Boolean(res.low_confidence));
         setUsedOcr(Boolean(res.used_ocr));
         if (res.low_confidence) {
@@ -188,6 +207,12 @@ export default function LessonForm() {
 
   async function createProject() {
     setError("");
+    // Chặn tạo bài mới khi còn 1 bài đang sinh (kể cả sau reload / tab khác) — tránh 2 lần
+    // sinh nặng song song trên Render free 1 worker gây 502.
+    if (gen) {
+      setError("Đang soạn một bài khác — vui lòng đợi tạo xong rồi hãy tạo bài mới.");
+      return;
+    }
     const titleTrim = f.title.trim();
     if (!titleTrim) {
       setError("Vui lòng nhập tên bài học.");
@@ -344,7 +369,7 @@ export default function LessonForm() {
             </span>
             <div>
               <h3 className="section-title">Tài liệu nguồn</h3>
-              <p className="section-sub">Tùy chọn — giúp giáo án bám sát SGK qua RAG.</p>
+              <p className="section-sub">Giúp giáo án bám sát sách giáo khoa.</p>
             </div>
           </div>
 
@@ -370,7 +395,7 @@ export default function LessonForm() {
                 <div className="status-body">
                   <p className="status-title">Đã tải lên thành công</p>
                   <p className="status-sub">
-                    <b>{sourceName}</b> đã sẵn sàng dùng cho RAG.
+                    <b>{sourceName}</b>
                   </p>
                 </div>
                 <button type="button" className="status-action" onClick={clearSource}>
@@ -431,7 +456,9 @@ export default function LessonForm() {
                   Kéo-thả hoặc <b>bấm để chọn</b> file <code>.pdf</code> / <code>.txt</code> /{" "}
                   <code>.md</code>
                 </p>
-                <span className="dropzone-hint">Dùng cho RAG để giáo án bám sát SGK.</span>
+                <span className="dropzone-hint">
+                  Tối đa {MAX_UPLOAD_MB} MB · giúp giáo án bám sát sách giáo khoa.
+                </span>
                 <input
                   ref={fileRef}
                   type="file"
@@ -480,13 +507,34 @@ export default function LessonForm() {
             type="button"
             className="btn btn-cta"
             onClick={createProject}
-            disabled={saving || extracting}
+            disabled={saving || extracting || Boolean(gen)}
+            title={gen ? "Đang soạn một bài khác — vui lòng đợi tạo xong rồi hãy tạo bài mới" : undefined}
           >
             {saving ? <Icon name="clock" className="spin" /> : <Icon name="arrowRight" />}
-            {saving ? "Đang tạo…" : "Tạo bài & bắt đầu soạn"}
+            {saving ? "Đang tạo…" : "Soạn bài"}
           </button>
         </div>
       </form>
+
+      {/* Đang tạo bài -> phủ toàn màn (che cả thanh bên) KHÔNG có nút thoát: chặn bấm ra
+          Trang chủ giữa chừng (tránh lag/mất phiên như trước). Lỗi -> saving=false -> tự tắt. */}
+      {saving && (
+        <div className="step-wait-overlay" role="alertdialog" aria-busy="true" aria-live="polite">
+          <div className="step-wait-card">
+            <div className="aiwait-orb" aria-hidden="true">
+              <span className="aiwait-ring" />
+              <span className="aiwait-ring" />
+              <span className="aiwait-core">
+                <Icon name="sparkles" />
+              </span>
+            </div>
+            <h3 className="aiwait-title">
+              <span>Đang tạo bài học</span>
+            </h3>
+            <p className="muted">Đang khởi tạo bài học cho bạn — vui lòng đừng rời trang.</p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
