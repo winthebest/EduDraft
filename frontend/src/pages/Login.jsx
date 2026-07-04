@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth, isAnyAdmin } from "../auth.jsx";
+import { api } from "../api.js";
 
 // Đích sau khi đăng nhập: admin -> bảng điều hành, còn lại -> khu làm việc.
 // KHÔNG điều hướng về "/" vì trang gốc luôn là Landing.
@@ -59,6 +60,15 @@ export default function Login() {
   const [demoBusy, setDemoBusy] = useState(""); // "user" | "admin" khi đang tạo acc dùng thử
   const [registered, setRegistered] = useState(false); // đã đăng ký xong -> hiện box + đếm ngược
   const [countdown, setCountdown] = useState(5);
+  // Modal "Quên mật khẩu": tự đặt lại mật khẩu ngay (không xác minh danh tính).
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [forgotPw, setForgotPw] = useState("");
+  const [forgotPw2, setForgotPw2] = useState("");
+  const [forgotShowPw, setForgotShowPw] = useState(false);
+  const [forgotBusy, setForgotBusy] = useState(false);
+  const [forgotErr, setForgotErr] = useState("");
+  const [forgotDone, setForgotDone] = useState(false);
   const isRegister = mode === "register";
 
   // Sau khi đăng ký: đếm ngược 5s rồi chuyển đến trang chủ (dashboard).
@@ -85,6 +95,45 @@ export default function Login() {
       setError(err.message || "Không tạo được tài khoản dùng thử. Vui lòng thử lại.");
     } finally {
       setDemoBusy("");
+    }
+  }
+
+  // Mở modal quên mật khẩu, lấy sẵn email đang gõ ở ô đăng nhập cho tiện.
+  function openForgot() {
+    setForgotEmail(email.trim());
+    setForgotPw("");
+    setForgotPw2("");
+    setForgotShowPw(false);
+    setForgotErr("");
+    setForgotDone(false);
+    setForgotOpen(true);
+  }
+
+  async function handleForgotSubmit(e) {
+    e.preventDefault();
+    setForgotErr("");
+    const trimmed = forgotEmail.trim();
+    if (!trimmed || !trimmed.includes("@")) {
+      setForgotErr("Vui lòng nhập địa chỉ email hợp lệ.");
+      return;
+    }
+    if (forgotPw.length < 8) {
+      setForgotErr("Mật khẩu mới phải có ít nhất 8 ký tự.");
+      return;
+    }
+    if (forgotPw !== forgotPw2) {
+      setForgotErr("Mật khẩu xác nhận không khớp.");
+      return;
+    }
+    setForgotBusy(true);
+    try {
+      await api.resetPassword(trimmed, forgotPw);
+      setForgotDone(true);
+      setEmail(trimmed); // điền sẵn email vào ô đăng nhập để user đăng nhập lại ngay
+    } catch (err) {
+      setForgotErr(err.message || "Không đặt lại được mật khẩu. Vui lòng thử lại.");
+    } finally {
+      setForgotBusy(false);
     }
   }
 
@@ -300,7 +349,14 @@ export default function Login() {
                   Mật khẩu
                 </label>
                 {!isRegister && (
-                  <a className="auth-link" href="#" onClick={(e) => e.preventDefault()}>
+                  <a
+                    className="auth-link"
+                    href="#"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      openForgot();
+                    }}
+                  >
                     Quên mật khẩu?
                   </a>
                 )}
@@ -453,6 +509,142 @@ export default function Login() {
           <a href="#" onClick={(e) => e.preventDefault()}>Liên hệ</a>
         </div>
       </footer>
+
+      {forgotOpen && (
+        <div
+          className="auth-success-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Quên mật khẩu"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !forgotBusy) setForgotOpen(false);
+          }}
+        >
+          <div className="auth-success-box">
+            {forgotDone ? (
+              <>
+                <div className="auth-success-ic">
+                  <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="m5 12 4 4L19 7" />
+                  </svg>
+                </div>
+                <h3 className="auth-success-title">Đã đặt lại mật khẩu!</h3>
+                <p className="auth-success-sub">
+                  Mật khẩu mới đã được cập nhật. Bạn có thể đăng nhập ngay bằng mật khẩu vừa đặt.
+                </p>
+                <button
+                  type="button"
+                  className="auth-submit"
+                  onClick={() => setForgotOpen(false)}
+                >
+                  Đăng nhập
+                </button>
+              </>
+            ) : (
+              <form onSubmit={handleForgotSubmit} noValidate>
+                <h3 className="auth-success-title">Đặt lại mật khẩu</h3>
+                <p className="auth-success-sub">
+                  Nhập email tài khoản và mật khẩu mới của bạn.
+                </p>
+                <label className="auth-label" htmlFor="forgotEmail">
+                  Địa chỉ email
+                </label>
+                <div className="auth-field">
+                  <svg className="auth-field-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                    <rect x="2.5" y="4.5" width="19" height="15" rx="2.5" />
+                    <path d="M3 6 L12 13 L21 6" />
+                  </svg>
+                  <input
+                    id="forgotEmail"
+                    type="email"
+                    value={forgotEmail}
+                    onChange={(e) => setForgotEmail(e.target.value)}
+                    placeholder="Nhập email của bạn"
+                    autoComplete="username"
+                    spellCheck={false}
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    required
+                  />
+                </div>
+                <label className="auth-label" htmlFor="forgotPw">
+                  Mật khẩu mới
+                </label>
+                <div className="auth-field">
+                  <svg className="auth-field-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                    <rect x="4.5" y="10.5" width="15" height="10" rx="2.5" />
+                    <path d="M8 10.5 V7.5 a4 4 0 0 1 8 0 V10.5" />
+                  </svg>
+                  <input
+                    id="forgotPw"
+                    type={forgotShowPw ? "text" : "password"}
+                    value={forgotPw}
+                    onChange={(e) => setForgotPw(e.target.value)}
+                    placeholder="Ít nhất 8 ký tự"
+                    autoComplete="new-password"
+                    minLength={8}
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="auth-pw-toggle"
+                    onClick={() => setForgotShowPw((v) => !v)}
+                    aria-label={forgotShowPw ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                  >
+                    {forgotShowPw ? (
+                      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                        <path d="M2 12 C4 7 8 4.5 12 4.5 C16 4.5 20 7 22 12 C20 17 16 19.5 12 19.5 C8 19.5 4 17 2 12 Z" />
+                        <circle cx="12" cy="12" r="3" />
+                        <line x1="4" y1="4" x2="20" y2="20" />
+                      </svg>
+                    ) : (
+                      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                        <path d="M2 12 C4 7 8 4.5 12 4.5 C16 4.5 20 7 22 12 C20 17 16 19.5 12 19.5 C8 19.5 4 17 2 12 Z" />
+                        <circle cx="12" cy="12" r="3" />
+                      </svg>
+                    )}
+                  </button>
+                </div>
+                <label className="auth-label" htmlFor="forgotPw2">
+                  Xác nhận mật khẩu mới
+                </label>
+                <div className="auth-field">
+                  <svg className="auth-field-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                    <rect x="4.5" y="10.5" width="15" height="10" rx="2.5" />
+                    <path d="M8 10.5 V7.5 a4 4 0 0 1 8 0 V10.5" />
+                  </svg>
+                  <input
+                    id="forgotPw2"
+                    type={forgotShowPw ? "text" : "password"}
+                    value={forgotPw2}
+                    onChange={(e) => setForgotPw2(e.target.value)}
+                    placeholder="Nhập lại mật khẩu mới"
+                    autoComplete="new-password"
+                    minLength={8}
+                    required
+                  />
+                </div>
+                {forgotErr && (
+                  <p className="auth-error" role="alert">
+                    {forgotErr}
+                  </p>
+                )}
+                <button className="auth-submit" type="submit" disabled={forgotBusy}>
+                  {forgotBusy ? "Đang đặt lại…" : "Đặt lại mật khẩu"}
+                </button>
+                <button
+                  type="button"
+                  className="auth-link"
+                  style={{ display: "block", margin: "12px auto 0", background: "none", border: "none", cursor: "pointer" }}
+                  onClick={() => !forgotBusy && setForgotOpen(false)}
+                >
+                  Huỷ
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
 
       {registered && (
         <div className="auth-success-overlay" role="status" aria-live="polite">

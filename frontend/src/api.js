@@ -59,6 +59,13 @@ export const api = {
       method: "POST",
       body: { current_password: currentPassword, new_password: newPassword },
     }),
+  // Quên mật khẩu (chưa đăng nhập): tự đặt lại mật khẩu ngay (không xác minh).
+  resetPassword: (email, newPassword) =>
+    request("/api/v1/auth/forgot-password", {
+      method: "POST",
+      body: { email, new_password: newPassword },
+      auth: false,
+    }),
 
   // Quản trị (chỉ admin): liệt kê / đổi vai trò + khóa-mở / xóa user.
   listUsers: (q = "") =>
