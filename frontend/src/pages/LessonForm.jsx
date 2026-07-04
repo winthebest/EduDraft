@@ -283,6 +283,10 @@ export default function LessonForm() {
 
           <div className="field">
             <label htmlFor="title">Tên bài *</label>
+            {/* Tên bài là trường BẮT BUỘC và do GV tự nhập (không suy từ file) -> KHÔNG khóa
+                theo nguồn như bộ sách/khối lớp; chỉ chặn trong lúc đang OCR. Nếu khóa theo
+                lockInfo, ai upload PDF TRƯỚC khi nhập tên sẽ bị nhốt: tên rỗng mà không sửa
+                được -> không "Soạn bài" được (phải Đổi file mới mở, nhưng thao tác đó xóa nguồn). */}
             {lessonOptions.length > 0 ? (
               <LessonCombobox
                 id="title"
@@ -290,7 +294,7 @@ export default function LessonForm() {
                 onChange={(v) => setF((prev) => ({ ...prev, title: v }))}
                 options={lessonOptions}
                 placeholder="Chọn bài trong danh sách hoặc gõ tên bài"
-                disabled={lockInfo}
+                disabled={extracting}
               />
             ) : (
               <input
@@ -298,7 +302,7 @@ export default function LessonForm() {
                 value={f.title}
                 onChange={set("title")}
                 placeholder="VD: Phản ứng hóa học"
-                disabled={lockInfo}
+                disabled={extracting}
               />
             )}
           </div>

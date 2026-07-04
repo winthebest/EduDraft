@@ -12,7 +12,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile, status
 
 from src.api.deps import UserDep
 from src.models.schemas import PdfExtractOut
-from src.services.ingest import PdfIngestError, extract_pdf_smart
+from src.services.ingest import PdfIngestError, extract_pdf_smart, subject_off_topic
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +46,18 @@ async def extract_pdf(user: UserDep, file: UploadFile = File(...)) -> PdfExtract
         elapsed,
         result.used_ocr,
     )
+
+    # Gác cổng môn học: nếu đọc được text mà KHÔNG phải nội dung Hóa -> chặn cứng, không
+    # nhận làm nguồn (vd lỡ import đề Python). Scan hỏng/text quá ngắn không bị chặn.
+    if subject_off_topic(result.text):
+        logger.info("extract-pdf: từ chối '%s' — không phải tài liệu môn Hóa", name)
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=(
+                "Tài liệu này không giống nội dung môn Hóa học nên không dùng làm nguồn. "
+                "Vui lòng tải lên SGK/tài liệu Hóa học phù hợp."
+            ),
+        )
 
     return PdfExtractOut(
         filename=name,
