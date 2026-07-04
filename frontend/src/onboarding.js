@@ -196,7 +196,7 @@ export function stopTour() {
 // Chạy tour cho 1 stage. force=true để xem lại (bỏ mọi bộ nhớ/skip). Lọc bỏ:
 //  - bước có element không tồn tại trên DOM (vd preview đang mở -> nút sidebar biến mất);
 //  - mục đã giới thiệu rồi (có id & đã thấy) -> KHÔNG lặp lại ở bước sau.
-export function runTour(stage, { force = false } = {}) {
+export function runTour(stage, { force = false, onSkipAll } = {}) {
   if (tourActive) return;
   if (!force && (isSkipAll() || hasSeenTour(stage))) return;
 
@@ -238,6 +238,9 @@ export function runTour(stage, { force = false } = {}) {
       skip.textContent = "Bỏ hướng dẫn";
       skip.addEventListener("click", () => {
         setSkipAll(true);
+        // Báo cho React (Editor) ẩn NGAY các hướng dẫn luôn-hiển-thị (StepGuide/chip),
+        // không chỉ dừng coach-mark. Từ giờ mọi bước im lặng cho tới khi bấm "Hướng dẫn".
+        onSkipAll?.();
         d.destroy();
       });
       footer.insertBefore(skip, footer.firstChild);

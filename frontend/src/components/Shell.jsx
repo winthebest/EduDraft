@@ -257,6 +257,9 @@ export default function Shell({ children }) {
             </>
           )}
 
+          {/* Chuông thông báo là kênh NGƯỜI DÙNG (báo tạo bài xong + admin trả lời hỗ trợ/góp ý).
+              Ẩn ở phía admin cho nhất quán với Hỗ trợ/Góp ý phía trên (admin đọc ở /admin/messages). */}
+          {!isAdmin && (
           <div className="sb-bell-wrap" ref={bellRef}>
             <button
               type="button"
@@ -354,6 +357,7 @@ export default function Shell({ children }) {
               </div>
             )}
           </div>
+          )}
 
           <div className="sb-account" ref={accountRef}>
             {menuOpen && (

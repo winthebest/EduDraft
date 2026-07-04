@@ -24,6 +24,57 @@ const GRADE_OPTIONS = [
 const MAX_UPLOAD_MB = 10;
 const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
 
+// Rút gọn tên khung để không tràn ô chọn: bỏ phần chú thích trong ngoặc.
+// "Khung CV 5512 (Phụ lục IV - Bộ GD&ĐT)" -> "Khung CV 5512".
+const shortTemplateName = (name) => (name || "").replace(/\s*\(.*\)\s*$/, "").trim();
+
+// --- Khớp TÊN BÀI đã gõ với TIÊU ĐỀ BÀI in trong nội dung OCR (không so tên file, không so
+//     toàn thân tài liệu). SGK in "BÀI n: <tên bài>" ở đầu -> trích đúng dòng đó rồi đối chiếu. ---
+const _stripAccents = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "");
+// Từ nối/hư từ tiếng Việt — bỏ khi rút "từ khóa" của tên bài để so khớp.
+const _TITLE_STOPWORDS = new Set([
+  "bai", "cua", "va", "cac", "mot", "trong", "ve", "cho", "voi", "la", "co",
+  "theo", "den", "nhung", "cung", "hoac", "khi", "tai", "tren", "duoi",
+]);
+const _titleKeywords = (title) => [
+  ...new Set(
+    _stripAccents(String(title).toLowerCase())
+      .replace(/[^a-z0-9\s]/g, " ")
+      .split(/\s+/)
+      .filter((w) => w.length >= 3 && !_TITLE_STOPWORDS.has(w)),
+  ),
+];
+// Số bài (vd "Bài 7" -> "7") — dùng để so nhanh: hai số khác nhau là lệch chắc chắn.
+const _baiNumber = (s) => {
+  const m = _stripAccents(String(s).toLowerCase()).match(/\bbai\s*(\d{1,2})\b/);
+  return m ? m[1] : null;
+};
+// Trích DÒNG TIÊU ĐỀ BÀI trong nội dung OCR: từ "bài n" tới hết dòng (tối đa 120 ký tự).
+// Lấy lần xuất hiện đầu — với PDF 1 bài, đó là tiêu đề ở đầu tài liệu.
+const _ocrLessonTitle = (source) => {
+  const m = _stripAccents(String(source).toLowerCase()).match(
+    /\bbai\s*\d{1,2}\s*[:.\-–]?\s*[^\n]{0,120}/,
+  );
+  return m ? m[0] : "";
+};
+const _TITLE_MATCH_RATIO = 0.5;
+// True nếu tên bài đã gõ KHỚP tiêu đề bài trong OCR. Không đủ căn cứ (tài liệu ngắn/không
+// đọc được, hoặc OCR không có dòng "Bài n:") -> coi như khớp, KHÔNG chặn.
+function titleMatchesSource(title, source) {
+  if (!source || source.trim().length < 200) return true;
+  const ocrTitle = _ocrLessonTitle(source);
+  if (!ocrTitle) return true;
+  // 1) So SỐ BÀI: cả hai đều ghi số mà khác nhau -> lệch chắc chắn (gõ Bài 7 / OCR Bài 2).
+  const a = _baiNumber(title);
+  const b = _baiNumber(ocrTitle);
+  if (a && b && a !== b) return false;
+  // 2) So TỪ KHÓA tên bài với DÒNG TIÊU ĐỀ (không phải toàn thân) -> chặt và ít nhiễu hơn.
+  const kws = _titleKeywords(title);
+  if (kws.length === 0) return true;
+  const hits = kws.filter((w) => ocrTitle.includes(w)).length;
+  return hits / kws.length >= _TITLE_MATCH_RATIO;
+}
+
 // Admin (xem panel debug OCR) xác định theo email allowlist — cấu hình qua
 // VITE_ADMIN_EMAILS (phân tách bằng dấu phẩy); mặc định tài khoản demo.
 const ADMIN_EMAILS = (import.meta.env.VITE_ADMIN_EMAILS || "demo@edudraft.ai")
@@ -224,6 +275,15 @@ export default function LessonForm() {
       fileRef.current?.focus?.();
       return;
     }
+    // Chặn khi tên bài KHÔNG khớp tài liệu nguồn (vd gõ "Bài 7…" nhưng upload PDF Bài 2)
+    // -> tránh giáo án bám nhầm nguồn. Tài liệu ngắn/không đọc được thì không chặn.
+    if (f.source_text.trim() && !titleMatchesSource(titleTrim, f.source_text)) {
+      setError(
+        'Tên bài không khớp với tài liệu nguồn đã tải lên. Hãy kiểm tra lại tên bài, ' +
+          'hoặc bấm "Đổi file" để chọn đúng tài liệu của bài này.',
+      );
+      return;
+    }
     setSaving(true);
     try {
       const numPeriods = Math.max(1, Number(f.num_periods) || 1);
@@ -351,7 +411,7 @@ export default function LessonForm() {
                 value={f.template_id}
                 options={
                   templates.length
-                    ? templates.map((t) => ({ value: t.id, label: t.name }))
+                    ? templates.map((t) => ({ value: t.id, label: shortTemplateName(t.name) }))
                     : [{ value: "cv5512", label: "Khung CV 5512" }]
                 }
                 disabled={lockInfo}
