@@ -3,6 +3,11 @@ import { Link } from "react-router-dom";
 import { useAuth, isAnyAdmin } from "../auth.jsx";
 import "../landing.css";
 
+// Video demo YouTube: dán ID clip của bạn vào đây (đoạn sau "watch?v=" trong link,
+// hoặc phần cuối link youtu.be/XXXX). VD link https://youtu.be/abc123XYZ -> "abc123XYZ".
+// Dùng youtube-nocookie để đỡ gắn cookie theo dõi khách vào trang.
+const YOUTUBE_ID = "gqLVuOZsKQk";
+
 // Icon inline (Lucide-style) — giữ nhất quán, không phụ thuộc lib.
 const I = {
   spark: (
@@ -146,7 +151,7 @@ const PRICING = [
       "Biến góp ý rà soát thành bản chỉnh tự động",
       "Thêm rubric, hỗ trợ đọc & bản dịch cho học liệu",
       "Tạo slide bài giảng & hình ảnh minh họa",
-      "Ngữ cảnh lớn hơn: prompt dài hơn, nhiều yêu cầu cần đạt & tài liệu hơn",
+      "Xử lý bài dài & nhiều tài liệu hơn, bám sát nhiều yêu cầu cần đạt hơn",
       "Không gian Tổ chuyên môn: chia sẻ & chuẩn hóa giáo án",
     ],
   },
@@ -315,16 +320,14 @@ export default function Landing() {
             </p>
           </div>
           <div className="lp-video-wrap">
-            <video
+            <iframe
               className="lp-video-el"
-              src="/demo-landing.mp4"
-              poster="/shots/editor-sync.webp"
-              controls
-              playsInline
-              preload="metadata"
-            >
-              Trình duyệt của bạn không hỗ trợ phát video.
-            </video>
+              src={`https://www.youtube-nocookie.com/embed/${YOUTUBE_ID}`}
+              title="Video demo EduDraft AI"
+              loading="lazy"
+              allow="encrypted-media; picture-in-picture; fullscreen"
+              allowFullScreen
+            />
           </div>
         </section>
 

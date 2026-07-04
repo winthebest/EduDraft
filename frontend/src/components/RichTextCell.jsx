@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Color, TextStyle } from "@tiptap/extension-text-style";
@@ -43,11 +43,18 @@ function ToolBtn({ active, title, onClick, children, disabled }) {
   );
 }
 
-function RichTextEditorInner({ initialValue, placeholder, onDone }) {
+function RichTextEditorInner({ initialValue, placeholder, onDone, onLive }) {
   const wrapRef = useRef(null);
   const [colorOpen, setColorOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
+
+  // Cập nhật SONG SONG (live) ra ngoài NGAY khi đang gõ -> bản xem trước không phải đợi
+  // Esc/blur mới cập nhật. Dùng ref cho callback (tránh closure cũ) + debounce nhẹ để
+  // không đẩy state (và re-render preview) trên từng phím.
+  const onLiveRef = useRef(onLive);
+  onLiveRef.current = onLive;
+  const liveTimer = useRef(null);
 
   const initialHtml = isRichText(initialValue)
     ? sanitizeRich(initialValue)
@@ -74,10 +81,21 @@ function RichTextEditorInner({ initialValue, placeholder, onDone }) {
     autofocus: "end",
     // Editor nhỏ, cần isActive cập nhật theo con trỏ -> cho phép re-render mỗi transaction.
     shouldRerenderOnTransaction: true,
+    onUpdate: ({ editor: ed }) => {
+      if (!onLiveRef.current) return;
+      if (liveTimer.current) clearTimeout(liveTimer.current);
+      liveTimer.current = setTimeout(() => {
+        onLiveRef.current?.(ed.isEmpty ? "" : sanitizeRich(ed.getHTML()));
+      }, 150);
+    },
   });
+
+  // Dọn timer live khi tháo editor (blur/đóng) để không đẩy state sau khi đã unmount.
+  useEffect(() => () => { if (liveTimer.current) clearTimeout(liveTimer.current); }, []);
 
   function commit() {
     if (!editor) return;
+    if (liveTimer.current) clearTimeout(liveTimer.current); // huỷ live đang chờ -> commit chốt giá trị
     const html = editor.isEmpty ? "" : sanitizeRich(editor.getHTML());
     // Không đổi gì -> giữ NGUYÊN giá trị cũ (text thuần không bị ép thành HTML).
     onDone(html === initialHtml ? initialValue ?? "" : html);
@@ -218,7 +236,12 @@ function RichTextEditorInner({ initialValue, placeholder, onDone }) {
   );
 }
 
-export default function RichTextCell({ value, onChange, placeholder = "Bấm để soạn nội dung…" }) {
+export default function RichTextCell({
+  value,
+  onChange,
+  placeholder = "Bấm để soạn nội dung…",
+  live = false, // true -> đẩy giá trị ra ngoài NGAY khi gõ (cho bản xem trước cập nhật song song)
+}) {
   const [editing, setEditing] = useState(false);
 
   if (editing) {
@@ -226,6 +249,7 @@ export default function RichTextCell({ value, onChange, placeholder = "Bấm đ�
       <RichTextEditorInner
         initialValue={value}
         placeholder={placeholder}
+        onLive={live ? onChange : undefined}
         onDone={(next) => {
           setEditing(false);
           if (next !== (value ?? "")) onChange(next);
