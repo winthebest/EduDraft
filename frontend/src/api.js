@@ -257,6 +257,9 @@ export const api = {
   // Flow Bước 10: tải trọn bộ ZIP (giáo án + phiếu HS + đáp án GV).
   exportBundle: (id) =>
     downloadFile(`/api/v1/projects/${id}/export-bundle.zip`, `giao_an_${id}_bo.zip`),
+  // Xuất PDF in ở trình duyệt (window.print) nên gọi endpoint này để đánh dấu đã xuất.
+  markExported: (id) =>
+    request(`/api/v1/projects/${id}/mark-exported`, { method: "POST" }),
 };
 
 // Tải file qua cookie auth: fetch blob rồi trigger download trên trình duyệt.
