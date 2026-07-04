@@ -7,7 +7,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 # --------------------------------------------------------------------------- #
 # Auth
@@ -746,10 +746,38 @@ class Differentiation(BaseModel):
     advanced: str = ""
 
 
+# Field kiểu list trong draft. Frontend (ô trống) hoặc LLM đôi khi gửi "" thay vì [];
+# pydantic v2 KHÔNG tự ép "" -> [] nên validate response ném 500 (vd draft.safety_notes="").
+_DRAFT_LIST_FIELDS = (
+    "key_concepts", "chemical_equations", "procedure", "materials", "safety_notes",
+    "low_confidence_sections", "worksheet", "quiz", "answer_key", "slide_outline", "appendix",
+)
+# Field kiểu object; "" -> để về default (LessonObjectives / Differentiation rỗng).
+_DRAFT_OBJECT_FIELDS = ("objectives", "differentiation")
+
+
 class LessonDraft(BaseModel):
     """Output gộp sau khi merge 3 call. Cho phép extra để không vỡ khi LLM thêm field."""
 
     model_config = ConfigDict(extra="allow")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _coerce_empty_collections(cls, data):
+        """Ép "" / None -> [] (list) hoặc {} (object) trước validate.
+
+        Chữa cả draft CŨ đã lưu "" trong DB lẫn dữ liệu mới -> mọi response nhúng draft
+        (skeleton/draft/sync...) không còn 500 vì lệch kiểu list/object.
+        """
+        if isinstance(data, dict):
+            data = dict(data)  # không mutate dict gốc của caller
+            for key in _DRAFT_LIST_FIELDS:
+                if data.get(key) in ("", None):
+                    data[key] = []
+            for key in _DRAFT_OBJECT_FIELDS:
+                if data.get(key) in ("", None):
+                    data[key] = {}
+        return data
 
     lesson_overview: str = ""
     objectives: LessonObjectives | list[str] = Field(default_factory=LessonObjectives)
