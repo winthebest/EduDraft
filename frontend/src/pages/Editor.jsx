@@ -1023,6 +1023,13 @@ export default function Editor() {
     setMsg('Mở hộp thoại in — chọn "Lưu thành PDF / Save as PDF" để xuất PDF.');
     window.print();
     setTimeout(restore, 1000); // phòng trình duyệt không bắn afterprint
+    // Lạc quan: coi như đã xuất ngay khi mở hộp thoại in (window.print không cho biết
+    // người dùng đã lưu hay hủy) -> bước cuối tích xanh + lưu status/stage xuống backend
+    // để giữ qua tải lại. Word/ZIP tự set 'exported' server-side; PDF in ở client nên cần
+    // gọi endpoint riêng. Lỗi mạng chỉ bỏ qua (UI đã cập nhật lạc quan).
+    setStatus("exported");
+    advanceStage("exported");
+    api.markExported(id).catch(() => {});
   }
 
   // Bước 10: tải trọn bộ ZIP (giáo án + phiếu HS + đáp án GV) -> stage exported.
