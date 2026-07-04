@@ -17,6 +17,7 @@ from src.models.schemas import (
     AuthResponse,
     ChangePasswordRequest,
     DemoLoginRequest,
+    ForgotPasswordRequest,
     GoogleLoginRequest,
     LoginRequest,
     RegisterRequest,
@@ -246,6 +247,36 @@ async def change_password(
         )
     new_hash = await run_in_threadpool(hash_password, payload.new_password)
     repositories.update_user(db, user, {"password_hash": new_hash})
+    return {"status": "ok"}
+
+
+@router.post("/forgot-password")
+async def forgot_password(
+    payload: ForgotPasswordRequest, request: Request, db: DbDep
+) -> dict:
+    """Quên mật khẩu (công khai): tự đặt lại mật khẩu NGAY, KHÔNG xác minh danh tính.
+
+    CẢNH BÁO BẢO MẬT: không có bước xác minh (email/OTP) nên ai biết email cũng đổi
+    được mật khẩu tài khoản đó. Làm theo yêu cầu cho bản demo/nội bộ; production thật
+    nên chuyển sang OTP/link qua email. Giới hạn tần suất theo IP để giảm lạm dụng.
+    """
+    ip = login_throttle.client_ip(request)
+    login_throttle.assert_forgot_quota(ip)  # 429 nếu 1 IP đổi mật khẩu quá nhiều lần
+    email = _normalize_email(payload.email)
+    user = repositories.get_user_by_email(db, email)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Email chưa được đăng ký",
+        )
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tài khoản đã bị khóa",
+        )
+    new_hash = await run_in_threadpool(hash_password, payload.new_password)
+    repositories.update_user(db, user, {"password_hash": new_hash})
+    login_throttle.record_forgot(ip)
     return {"status": "ok"}
 
 
