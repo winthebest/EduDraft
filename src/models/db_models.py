@@ -227,7 +227,11 @@ class Group(Base):
 
 
 class GroupMember(Base):
-    """Thành viên tổ. role: to_truong | gv_lau_nam | gv_moi — quyền quản trị chỉ tổ trưởng."""
+    """Thành viên tổ. role: to_truong | gv_lau_nam | gv_moi — quyền quản trị chỉ tổ trưởng.
+
+    status: active = thành viên chính thức; pending = đã nhập mã mời, đang CHỜ tổ trưởng
+    duyệt (chưa vào được nội dung tổ). Chỉ khi tổ trưởng duyệt mới chuyển sang active.
+    """
 
     __tablename__ = "group_members"
     __table_args__ = (
@@ -238,6 +242,7 @@ class GroupMember(Base):
     group_id: Mapped[int] = mapped_column(ForeignKey("groups.id"), index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     role: Mapped[str] = mapped_column(String(20), default="gv_moi")
+    status: Mapped[str] = mapped_column(String(20), default="active", index=True)
     joined_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 
 

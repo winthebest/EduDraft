@@ -27,7 +27,11 @@ async def _create_project(client, title="Bài học nguyên tử và bảng tu�
 
 @pytest.fixture
 async def group_with_two_members(client):
-    """Tổ do totruong@ tạo + gvmoi@ join bằng mã. Trả (group_id, invite_code)."""
+    """Tổ do totruong@ tạo + gvmoi@ join bằng mã VÀ ĐÃ ĐƯỢC TỔ TRƯỞNG DUYỆT.
+
+    Trả (group_id, invite_code). Sau khi có duyệt tham gia, join chỉ tạo tư cách pending;
+    fixture này duyệt luôn để các test phía sau có 2 thành viên chính thức như trước.
+    """
     await _login_as(client, "totruong@test.local")
     res = await client.post("/api/v1/groups", json={"name": "Tổ Hóa 10"})
     assert res.status_code == 201, res.text
@@ -37,21 +41,95 @@ async def group_with_two_members(client):
     detail = await client.get(f"/api/v1/groups/{group['id']}")
     code = detail.json()["invite_code"]
 
-    await _login_as(client, "gvmoi@test.local")
+    gvmoi = await _login_as(client, "gvmoi@test.local")
     res = await client.post("/api/v1/groups/join", json={"invite_code": code})
     assert res.status_code == 200, res.text
-    assert res.json()["my_role"] == "gv_moi"
+    assert res.json()["my_status"] == "pending"  # chưa vào được, chờ tổ trưởng duyệt
+
+    # Tổ trưởng duyệt -> gvmoi thành thành viên chính thức.
+    await _login_as(client, "totruong@test.local")
+    res = await client.post(
+        f"/api/v1/groups/{group['id']}/members/{gvmoi['id']}/approve"
+    )
+    assert res.status_code == 200, res.text
     return group["id"], code
+
+
+async def test_join_requires_leader_approval(client):
+    """Nhập mã đúng chỉ tạo yêu cầu pending; chỉ tổ trưởng duyệt mới vào được nội dung tổ."""
+    leader = await _login_as(client, "leader-approve@test.local")
+    gid = (await client.post("/api/v1/groups", json={"name": "Tổ cần duyệt"})).json()["id"]
+    code = (await client.get(f"/api/v1/groups/{gid}")).json()["invite_code"]
+
+    # Người xin vào: join -> pending, CHƯA phải thành viên (xem chi tiết tổ -> 404).
+    applicant = await _login_as(client, "xin-vao@test.local")
+    res = await client.post("/api/v1/groups/join", json={"invite_code": code})
+    assert res.status_code == 200 and res.json()["my_status"] == "pending"
+    assert (await client.get(f"/api/v1/groups/{gid}")).status_code == 404
+    # Tổ hiện trong danh sách của tôi nhưng mang trạng thái pending.
+    mine = (await client.get("/api/v1/groups")).json()
+    assert mine[0]["my_status"] == "pending"
+
+    # Thành viên thường chưa thấy yêu cầu; tổ trưởng thì thấy trong pending_members.
+    await _login_as(client, "leader-approve@test.local")
+    detail = (await client.get(f"/api/v1/groups/{gid}")).json()
+    assert len(detail["members"]) == 1  # mới chỉ có tổ trưởng
+    assert [m["email"] for m in detail["pending_members"]] == ["xin-vao@test.local"]
+    groups = (await client.get("/api/v1/groups")).json()
+    assert groups[0]["pending_count"] == 1
+
+    # Người chưa được duyệt không được duyệt hộ (không phải thành viên) -> 404.
+    await _login_as(client, "xin-vao@test.local")
+    assert (
+        await client.post(f"/api/v1/groups/{gid}/members/{applicant['id']}/approve")
+    ).status_code == 404
+
+    # Tổ trưởng duyệt -> pending thành active; giờ applicant vào được nội dung tổ.
+    await _login_as(client, "leader-approve@test.local")
+    res = await client.post(f"/api/v1/groups/{gid}/members/{applicant['id']}/approve")
+    assert res.status_code == 200
+    # Duyệt lại yêu cầu đã hết pending -> 404.
+    assert (
+        await client.post(f"/api/v1/groups/{gid}/members/{applicant['id']}/approve")
+    ).status_code == 404
+
+    await _login_as(client, "xin-vao@test.local")
+    detail = (await client.get(f"/api/v1/groups/{gid}")).json()
+    assert detail["my_role"] == "gv_moi"
+    assert {m["email"] for m in detail["members"]} == {
+        "leader-approve@test.local",
+        "xin-vao@test.local",
+    }
+    assert detail["pending_members"] == []  # thành viên thường không nhận danh sách chờ
+
+
+async def test_pending_applicant_can_cancel_request(client):
+    """Người đang chờ duyệt tự hủy yêu cầu (rời) được dù chưa là thành viên chính thức."""
+    await _login_as(client, "leader-cancel@test.local")
+    gid = (await client.post("/api/v1/groups", json={"name": "Tổ hủy yêu cầu"})).json()["id"]
+    code = (await client.get(f"/api/v1/groups/{gid}")).json()["invite_code"]
+
+    applicant = await _login_as(client, "xin-roi@test.local")
+    await client.post("/api/v1/groups/join", json={"invite_code": code})
+    res = await client.delete(f"/api/v1/groups/{gid}/members/{applicant['id']}")
+    assert res.status_code == 204
+    assert (await client.get("/api/v1/groups")).json() == []  # không còn tổ nào
+
+    # Tổ trưởng không còn yêu cầu nào chờ duyệt.
+    await _login_as(client, "leader-cancel@test.local")
+    detail = (await client.get(f"/api/v1/groups/{gid}")).json()
+    assert detail["pending_members"] == []
 
 
 async def test_create_and_join_by_code(client, group_with_two_members):
     gid, code = group_with_two_members
 
-    # Sai mã -> 404; join lại mã đúng -> idempotent (không nhân đôi thành viên).
+    # Sai mã -> 404; join lại mã đúng khi ĐÃ là thành viên -> idempotent (giữ active).
     res = await client.post("/api/v1/groups/join", json={"invite_code": "SAIMA123"})
     assert res.status_code == 404
     res = await client.post("/api/v1/groups/join", json={"invite_code": code})
     assert res.status_code == 200
+    assert res.json()["my_status"] == "active"  # đã được duyệt -> không rớt về pending
 
     detail = (await client.get(f"/api/v1/groups/{gid}")).json()
     assert len(detail["members"]) == 2

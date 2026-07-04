@@ -172,6 +172,25 @@ def _migrate_support_messages_schema(bind=engine) -> None:
             conn.execute(text(f"ALTER TABLE support_messages ADD COLUMN {name} {ddl}"))
 
 
+def _migrate_group_members_schema(bind=engine) -> None:
+    """Thêm cột status (active/pending) cho group_members có sẵn trước khi có duyệt tham gia.
+
+    Dòng cũ mặc định 'active' — họ đã là thành viên chính thức trước khi có luồng chờ duyệt.
+    """
+    inspector = inspect(bind)
+    if not inspector.has_table("group_members"):
+        return
+
+    existing = {column["name"] for column in inspector.get_columns("group_members")}
+    if "status" in existing:
+        return
+
+    with bind.begin() as conn:
+        conn.execute(
+            text("ALTER TABLE group_members ADD COLUMN status VARCHAR(20) DEFAULT 'active'")
+        )
+
+
 def init_db() -> None:
     """Tạo bảng và seed demo account (idempotent)."""
     # Fail-fast: chặn cấu hình production làm mất dữ liệu/mất phiên (SQLite ephemeral hoặc
@@ -207,6 +226,7 @@ def init_db() -> None:
     _migrate_user_schema()
     _migrate_usage_events_schema()
     _migrate_support_messages_schema()
+    _migrate_group_members_schema()
     with SessionLocal() as db:
         # Admin CHÍNH (toàn quyền) — seed từ ADMIN_EMAIL/ADMIN_PASSWORD, chỉ chủ hệ thống
         # biết mật khẩu. KHÔNG ghi đè mật khẩu nếu acc đã tồn tại (đổi qua UI Cài đặt).

@@ -180,6 +180,7 @@ export default function GroupDetail() {
   const [confirm, setConfirm] = useState(null); // {title, message, action}
 
   const isLeader = detail?.my_role === "to_truong";
+  const pendingMembers = detail?.pending_members || []; // chờ duyệt (chỉ tổ trưởng nhận được)
   // Số liệu tổng quan cho panel phải (đều tính từ dữ liệu đã có, không gọi thêm API).
   const approvedCount = detail?.lessons.filter((l) => l.status === "approved").length || 0;
   const pinnedCount = detail?.lessons.filter((l) => l.pinned).length || 0;
@@ -269,6 +270,11 @@ export default function GroupDetail() {
         </button>
         <button role="tab" aria-selected={tab === "members"} className={tab === "members" ? "active" : ""} onClick={() => setTab("members")}>
           Thành viên ({detail.members.length})
+          {isLeader && pendingMembers.length > 0 && (
+            <span className="grp-tab-badge" title="Yêu cầu tham gia đang chờ duyệt">
+              {pendingMembers.length}
+            </span>
+          )}
         </button>
       </div>
 
@@ -380,6 +386,62 @@ export default function GroupDetail() {
 
       {tab === "members" && (
         <div className="grp-members">
+          {isLeader && pendingMembers.length > 0 && (
+            <div className="grp-pending-list">
+              <h4 className="grp-pending-head">
+                ⏳ Yêu cầu tham gia ({pendingMembers.length})
+                <span className="muted small"> — nhập mã mời, chờ bạn duyệt</span>
+              </h4>
+              {pendingMembers.map((m) => (
+                <div key={m.user_id} className="share-row grp-pending-row">
+                  <div className="share-who">
+                    <span className="share-avatar" aria-hidden="true">
+                      {(m.display_name || m.email || "?").slice(0, 1).toUpperCase()}
+                    </span>
+                    <div>
+                      <strong>{m.display_name || m.email}</strong>
+                      <span className="muted small">{m.email}</span>
+                    </div>
+                  </div>
+                  <div className="grp-pending-actions">
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-approve"
+                      disabled={busy === `approve-mem-${m.user_id}`}
+                      onClick={() =>
+                        run(
+                          `approve-mem-${m.user_id}`,
+                          () => api.approveGroupMember(gid, m.user_id),
+                          `Đã duyệt ${m.display_name || m.email} vào tổ.`,
+                        )
+                      }
+                    >
+                      <Icon name="check" /> Duyệt
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-danger-ghost"
+                      disabled={busy === `reject-mem-${m.user_id}`}
+                      onClick={() =>
+                        setConfirm({
+                          title: "Từ chối yêu cầu",
+                          message: `Từ chối yêu cầu tham gia của ${m.display_name || m.email}?`,
+                          action: () =>
+                            run(
+                              `reject-mem-${m.user_id}`,
+                              () => api.removeGroupMember(gid, m.user_id),
+                              "Đã từ chối yêu cầu tham gia.",
+                            ),
+                        })
+                      }
+                    >
+                      <Icon name="userMinus" /> Từ chối
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
           {detail.members.map((m) => (
             <div key={m.user_id} className="share-row">
               <div className="share-who">

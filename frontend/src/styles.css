@@ -2608,6 +2608,21 @@ button.toast-err:hover > .icon { opacity: 0.9; transform: translateX(2px); }
 .grp-role-lead { background: #fef3c7; color: #92400e; }
 .grp-role-senior { background: #dbeafe; color: #1e40af; }
 .grp-role-new { background: #dcfce7; color: #166534; }
+.grp-role-pending { background: #fef3c7; color: #92400e; }
+/* Thẻ tổ đang CHỜ tổ trưởng duyệt: làm mờ + gạch chéo con trỏ (không phải link vào được). */
+.grp-card-pending { opacity: 0.82; cursor: default; border-style: dashed; }
+.grp-card-pending .proj-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+/* Badge "N chờ duyệt" ở thẻ tổ của tổ trưởng + badge số trên tab Thành viên. */
+.grp-pending-badge { position: absolute; top: 16px; left: 16px; background: #fef3c7; color: #92400e; border-radius: 999px; padding: 2px 9px; font-size: 11.5px; font-weight: 800; }
+.grp-tab-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px; background: #f59e0b; color: #fff; border-radius: 999px; font-size: 11px; font-weight: 800; }
+/* Khối "Yêu cầu tham gia" (tổ trưởng) trên đầu tab Thành viên. */
+.grp-pending-list { border: 1px solid #fcd34d; background: #fffbeb; border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
+.grp-pending-head { margin: 0 0 8px; font-size: 14px; color: #92400e; }
+.grp-pending-row { border-top: 1px dashed #fcd34d; padding-top: 10px; margin-top: 8px; }
+.grp-pending-row:first-of-type { border-top: 0; padding-top: 0; margin-top: 0; }
+.grp-pending-actions { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; }
+.grp-pending-actions .btn-approve { background: var(--pass-bg, #dcfce7); border-color: var(--pass, #16a34a); color: var(--pass-d, #166534); font-weight: 700; }
+.grp-pending-actions .btn-approve:hover:not(:disabled) { background: #bbf7d0; border-color: var(--pass, #16a34a); color: #14532d; }
 .grp-head { margin-bottom: 14px; }
 .grp-title { display: flex; align-items: center; gap: 10px; margin: 4px 0 6px; font-size: 24px; }
 .grp-lessons { display: flex; flex-direction: column; gap: 12px; }
