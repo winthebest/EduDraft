@@ -1235,9 +1235,13 @@ export default function Editor() {
         >
           {busy === "finalize" ? spin : <Icon name="check" />} {finalized ? "Đã rà soát" : "Đánh dấu đã rà"}
         </button>
-        <button className="btn btn-sm" onClick={() => save()} disabled={busy === "save"}>
-          {busy === "save" ? spin : <Icon name="save" />} Lưu bản nháp
-        </button>
+        {/* Giáo án Flow (synced trở đi) sửa tại chỗ tự lưu ngay -> ẩn "Lưu bản nháp" (thừa).
+            Giáo án kiểu cũ (không học liệu) vẫn dùng ô setField không autosave -> giữ nút. */}
+        {!inSyncReview && (
+          <button className="btn btn-sm" onClick={() => save()} disabled={busy === "save"}>
+            {busy === "save" ? spin : <Icon name="save" />} Lưu bản nháp
+          </button>
+        )}
         {canExport && (
           <button className="btn btn-sm btn-cta" onClick={exportDocx} disabled={busy === "export"}>
             {busy === "export" ? spin : <Icon name="download" />} Xuất Word
@@ -1656,9 +1660,13 @@ export default function Editor() {
                   {busy === "finalize" ? spin : <Icon name="check" />}
                   {finalized ? "Đã rà soát" : "Đánh dấu đã rà soát"}
                 </button>
-                <button className="btn block" onClick={() => save()} disabled={busy === "save"}>
-                  {busy === "save" ? spin : <Icon name="save" />} Lưu bản nháp
-                </button>
+                {/* Flow (synced trở đi) sửa tại chỗ tự lưu -> ẩn "Lưu bản nháp"; giáo án kiểu
+                    cũ (không học liệu, dùng setField không autosave) vẫn giữ nút để lưu. */}
+                {!inSyncReview && (
+                  <button className="btn block" onClick={() => save()} disabled={busy === "save"}>
+                    {busy === "save" ? spin : <Icon name="save" />} Lưu bản nháp
+                  </button>
+                )}
               </div>
             </div>
 
