@@ -82,18 +82,27 @@ export default function Groups() {
         </p>
       )}
 
-      <form className="grp-join" onSubmit={join}>
-        <input
-          value={joinCode}
-          onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-          placeholder="Nhập mã mời (VD: A1B2C3D4)"
-          maxLength={12}
-          aria-label="Mã mời"
-        />
-        <button type="submit" className="btn btn-primary" disabled={!joinCode.trim() || joining}>
-          {joining ? "Đang vào…" : "Tham gia tổ"}
-        </button>
-      </form>
+      <div className="grp-join-card">
+        <div className="grp-join-info">
+          <span className="grp-join-ic" aria-hidden="true"><UsersGlyph /></span>
+          <div>
+            <h3>Tham gia tổ bằng mã mời</h3>
+            <p>Nhập mã do tổ trưởng cung cấp để vào tổ (vai trò GV mới).</p>
+          </div>
+        </div>
+        <form className="grp-join" onSubmit={join}>
+          <input
+            value={joinCode}
+            onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+            placeholder="VD: A1B2C3D4"
+            maxLength={12}
+            aria-label="Mã mời"
+          />
+          <button type="submit" className="btn btn-primary" disabled={!joinCode.trim() || joining}>
+            {joining ? "Đang vào…" : "Tham gia"}
+          </button>
+        </form>
+      </div>
 
       {groups === null && (
         <div className="proj-grid" aria-hidden="true">
@@ -127,7 +136,7 @@ export default function Groups() {
                     <div className="proj-meta">{g.description || "Tổ chuyên môn Hóa học"}</div>
                   </div>
                 </div>
-                <span className={`grp-role ${role.cls}`}>{role.label}</span>
+                <span className={`grp-role grp-card-role ${role.cls}`}>{role.label}</span>
                 <div className="proj-footer">
                   <span className="proj-clock">
                     <UsersGlyph /> {g.member_count} thành viên &nbsp;•&nbsp; {g.lesson_count} giáo án

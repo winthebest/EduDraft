@@ -2592,8 +2592,18 @@ button.toast-err:hover > .icon { opacity: 0.9; transform: translateX(2px); }
 }
 
 /* ---- Tổ chuyên môn (Groups / GroupDetail / ShareDialog tab tổ) ---- */
-.grp-join { display: flex; gap: 10px; margin: 0 0 18px; max-width: 460px; }
-.grp-join input { flex: 1; padding: 10px 13px; border: 1px solid var(--line-strong, #cbd5e1); border-radius: 9px; font-family: inherit; font-size: 14px; letter-spacing: 1px; text-transform: uppercase; }
+/* Khu vực THAM GIA TỔ: card mời có icon + tiêu đề + ô nhập mã bên phải. */
+.grp-join-card { display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--d-soft-shadow); padding: 16px 18px; margin: 0 0 22px; }
+.grp-join-info { display: flex; align-items: center; gap: 14px; flex: 1 1 260px; min-width: 0; }
+.grp-join-ic { flex: none; width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; background: var(--pastel-peach-bg); color: var(--pastel-peach-ink); }
+.grp-join-ic svg { width: 24px; height: 24px; }
+.grp-join-info h3 { margin: 0; font-size: 15.5px; }
+.grp-join-info p { margin: 3px 0 0; color: var(--muted); font-size: 13px; }
+.grp-join { display: flex; gap: 10px; margin: 0; flex: 1 1 300px; max-width: 440px; }
+.grp-join input { flex: 1; min-width: 0; padding: 10px 13px; border: 1px solid var(--line-strong, #cbd5e1); border-radius: 10px; font-family: inherit; font-size: 15px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; text-align: center; }
+.grp-join input:focus { border-color: var(--primary); box-shadow: var(--ring); outline: none; }
+/* Badge vai trò ở GÓC PHẢI thẻ tổ (thay vì lửng giữa thân). */
+.grp-card-role { position: absolute; top: 16px; right: 16px; }
 .grp-role { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.2px; }
 .grp-role-lead { background: #fef3c7; color: #92400e; }
 .grp-role-senior { background: #dbeafe; color: #1e40af; }
@@ -2608,24 +2618,105 @@ button.toast-err:hover > .icon { opacity: 0.9; transform: translateX(2px); }
 .grp-lesson-meta { margin-top: 4px; }
 .grp-lesson-note { margin: 8px 0 0; font-style: italic; color: var(--muted); font-size: 13.5px; }
 .grp-lesson-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+/* Nút hành động trong tổ: ghost trước đây quá phẳng (trong suốt) -> khó thấy là nút.
+   Cho viền + nền nhẹ để đọc rõ, hover nổi bật màu thương hiệu. */
+.grp-lesson-actions .btn-ghost {
+  background: var(--surface); border-color: var(--line-strong); color: var(--ink-soft); font-weight: 700;
+}
+.grp-lesson-actions .btn-ghost:hover {
+  background: var(--primary-fade); border-color: var(--primary); color: var(--primary-d);
+}
+/* Nút Duyệt (tổ trưởng) là hành động tích cực -> tô xanh lá cho nổi bật khỏi nhóm nút. */
+.grp-lesson-actions .btn-approve {
+  background: var(--pass-bg, #dcfce7); border-color: var(--pass, #16a34a); color: var(--pass-d, #166534);
+}
+.grp-lesson-actions .btn-approve:hover { background: #bbf7d0; border-color: var(--pass, #16a34a); color: #14532d; }
 .grp-pin { font-size: 14px; }
-.grp-chat { display: flex; flex-direction: column; gap: 10px; max-width: 720px; }
+.grp-chat { display: flex; flex-direction: column; gap: 10px; }
 .grp-chat.compact { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--d-line, #e2e8f0); }
-.grp-chat-list { display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow-y: auto; padding: 4px 2px; }
+.grp-chat-list { display: flex; flex-direction: column; gap: 8px; max-height: 62vh; overflow-y: auto; padding: 4px 2px; }
 .grp-chat.compact .grp-chat-list { max-height: 240px; }
-.grp-msg { background: var(--surface-2, #f1f5f9); border-radius: 10px; padding: 8px 12px; max-width: 85%; align-self: flex-start; }
-.grp-msg.mine { background: #e0edff; align-self: flex-end; }
-.grp-msg-head { display: flex; gap: 10px; align-items: baseline; margin-bottom: 2px; font-size: 12.5px; }
-.grp-msg-body { font-size: 14px; white-space: pre-wrap; word-break: break-word; }
-.grp-chat-input { display: flex; gap: 8px; }
-.grp-chat-input input { flex: 1; padding: 10px 13px; border: 1px solid var(--line-strong, #cbd5e1); border-radius: 9px; font-family: inherit; font-size: 14px; }
-.grp-members { display: flex; flex-direction: column; gap: 10px; max-width: 640px; }
+/* Card Thảo luận (tab Thảo luận): gọn trong ~1000px, căn giữa, có header + composer. */
+.grp-chat-card { width: 100%; max-width: 900px; margin-inline: auto; background: #fff; border: 1px solid var(--d-line, #e2e8f0); border-radius: 16px; overflow: hidden; }
+.grp-chat-cardhead { padding: 14px 18px; border-bottom: 1px solid var(--d-line, #e2e8f0); background: var(--surface); }
+.grp-chat-cardhead h3 { margin: 0; font-size: 16px; }
+.grp-chat-cardhead p { margin: 3px 0 0; color: var(--muted); font-size: 13px; }
+.grp-chat-card .grp-chat-list { padding: 16px 18px; min-height: 400px; } /* cao rộng -> cảm giác "phòng thảo luận" */
+.grp-chat-card .grp-composer { margin: 0 16px 16px; }
+
+/* Empty state canh giữa */
+.grp-chat-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 6px; padding: 44px 20px; color: var(--muted); margin: auto; }
+.grp-chat-empty-emoji { font-size: 34px; line-height: 1; }
+.grp-chat-empty strong { font-size: 15px; color: var(--ink); }
+.grp-chat-empty span { font-size: 13px; max-width: 320px; }
+.grp-chat-status { padding: 20px; text-align: center; }
+
+/* Tin nhắn: avatar + (tên · giờ) + nội dung; tin của mình nền xanh nhẹ. */
+.grp-msg { display: flex; gap: 10px; align-items: flex-start; background: none; padding: 0; max-width: none; }
+.grp-msg-avatar { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 13px; color: #fff; background: linear-gradient(150deg, var(--primary), #f59e6b); }
+/* Bubble: ngắn thì ôm nội dung; dài cũng chỉ tới ~70% và tối đa 560px cho dễ đọc. */
+.grp-msg-main { min-width: 0; max-width: min(70%, 560px); background: var(--surface-2, #f1f5f9); border: 1px solid var(--line, #e5e7eb); border-radius: 12px; border-top-left-radius: 3px; padding: 8px 12px; }
+.grp-msg.mine .grp-msg-main { background: #e6f0ff; border-color: #cfe0ff; }
+.grp-msg-head { display: flex; gap: 8px; align-items: baseline; margin-bottom: 2px; }
+.grp-msg-head strong { font-size: 13px; }
+.grp-msg-time { font-size: 11.5px; color: var(--muted); }
+.grp-msg-body { font-size: 14px; white-space: pre-wrap; word-break: break-word; line-height: 1.45; }
+
+/* Composer: avatar + ô nhập (liền khối) + nút Gửi -> trông như khung soạn tin, không phải form. */
+/* Viền mặc định NHẸ (neutral) -> chỉ nổi bật khi focus. Ô input bên trong KHÔNG tự vẽ ring
+   (global input:focus thêm box-shadow) để tránh 2 lớp viền cam trông như lỗi. */
+/* align-items:center -> avatar, ô nhập và nút Gửi thẳng hàng (1 dòng); khi textarea giãn
+   nhiều dòng thì cùng căn giữa theo chiều dọc, không bị lệch. */
+.grp-composer { display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 10px; border: 1px solid var(--line, #e5e7eb); border-radius: 14px; background: var(--surface); transition: border-color var(--t), box-shadow var(--t); }
+.grp-composer:focus-within { border-color: var(--primary); box-shadow: var(--ring); }
+/* Textarea auto-resize: 1 dòng mặc định, JS giãn tới ~4 dòng rồi mới cuộn. */
+.grp-composer-input { flex: 1; min-width: 0; border: none; background: transparent; padding: 8px 2px; font-family: inherit; font-size: 14px; line-height: 1.4; outline: none; color: var(--ink); resize: none; max-height: 112px; overflow-y: auto; }
+.grp-composer-input:focus { border: 0; box-shadow: none; background: transparent; }
+.grp-composer-send { flex: none; min-height: 40px; padding: 0 0.9rem; border-radius: 10px; }
+@media (max-width: 480px) { .grp-composer-send-label { display: none; } }
+.grp-members { display: flex; flex-direction: column; gap: 10px; }
 .grp-invite { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: #fff; border: 1px solid var(--d-line, #e2e8f0); border-radius: 12px; padding: 12px 16px; }
 .grp-invite > div:first-child { flex: 1; min-width: 180px; }
 .grp-invite p { margin: 2px 0 0; }
-.grp-code { font-size: 18px; font-weight: 800; letter-spacing: 3px; background: var(--surface-2, #f1f5f9); border: 1px dashed var(--line-strong, #cbd5e1); border-radius: 8px; padding: 6px 12px; }
-.grp-role-select { padding: 7px 10px; border: 1px solid var(--line-strong, #cbd5e1); border-radius: 8px; font-family: inherit; font-size: 13px; background: #fff; }
+.grp-code { display: block; text-align: center; font-size: 21px; font-weight: 800; letter-spacing: 4px; color: var(--primary-d, #0f48c9); background: var(--surface-2, #f1f5f9); border: 1px dashed var(--primary, #2563eb); border-radius: 10px; padding: 11px 12px; margin: 8px 0 10px; }
+.grp-role-select { width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(--line-strong, #cbd5e1); border-radius: 8px; font-family: inherit; font-size: 13px; background: #fff; cursor: pointer; }
 .grp-members .share-row { background: #fff; border: 1px solid var(--d-line, #e2e8f0); border-radius: 10px; padding: 10px 14px; }
+/* Slot vai trò: rộng cố định + canh phải -> select (tổ trưởng sửa) và badge (còn lại) chiếm
+   cùng chỗ, nút xóa các hàng thẳng cột (hết lệch). */
+.share-role { flex: none; width: 132px; display: flex; justify-content: flex-end; }
+
+/* ===== Tổ chuyên môn — bố cục 2 cột: nội dung (trái) + panel tổng quan/mã mời (phải) ===== */
+.grp-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+.grp-layout-full { grid-template-columns: 1fr; } /* tab Thảo luận: ẩn panel phải, chat full màn */
+.grp-main { min-width: 0; }
+.grp-side { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 80px; }
+.grp-side-card { background: #fff; border: 1px solid var(--d-line, #e2e8f0); border-radius: 12px; padding: 14px 16px; }
+.grp-side-title { margin: 0 0 10px; font-size: 14px; font-weight: 800; color: var(--ink); }
+.grp-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.grp-stat { background: var(--surface-2, #f1f5f9); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.grp-stat b { font-size: 20px; font-weight: 800; color: var(--primary-d, #0f48c9); line-height: 1.05; }
+.grp-stat span { font-size: 12px; color: var(--muted); }
+.grp-side-lead { margin: 12px 0 0; }
+.grp-invite-actions { display: flex; gap: 8px; }
+.grp-invite-actions .btn { flex: 1; }
+/* Nút "Sao chép" nổi bật (hành động chính của panel mã mời). */
+.grp-invite-copy { background: var(--primary-fade); border-color: var(--primary); color: var(--primary-d); font-weight: 700; }
+.grp-invite-copy:hover { background: var(--primary); border-color: var(--primary); color: #fff; }
+.grp-side-regen { margin-top: 10px; width: 100%; }
+@media (max-width: 960px) {
+  .grp-layout { grid-template-columns: 1fr; }
+  .grp-side { position: static; flex-direction: row; flex-wrap: wrap; }
+  .grp-side-card { flex: 1 1 260px; }
+}
+.grp-role-select:hover:not(:disabled) { border-color: var(--primary); }
+/* Nút hành động thành viên (Rời tổ / Xóa): không co, icon + nhãn gọn. */
+.grp-member-action { flex: none; gap: 0.35rem; }
+.grp-member-action-label { font-weight: 700; }
+@media (max-width: 960px) { .share-role { width: 120px; } }
+@media (max-width: 560px) {
+  .share-role { width: auto; }
+  .grp-member-action-label { display: none; } /* hẹp -> chỉ còn icon cho gọn */
+}
 .share-tabs { margin: 12px 0 12px; }
 .share-group { display: flex; flex-direction: column; gap: 4px; }
 .share-group .btn { align-self: flex-start; margin-top: 8px; }

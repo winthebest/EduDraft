@@ -69,6 +69,22 @@ const PATHS = {
     "M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z",
     "M7 11V7a5 5 0 0 1 10 0v4",
   ],
+  // Xóa 1 người khỏi nhóm: hình người + dấu trừ (Lucide user-minus).
+  userMinus: [
+    "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2",
+    "M9 3a4 4 0 1 0 0 8 4 4 0 1 0 0-8",
+    "M22 11h-6",
+  ],
+  copy: [
+    "M9 9h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V11a2 2 0 0 1 2-2z",
+    "M5 15a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2",
+  ],
+  refresh: [
+    "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8",
+    "M21 3v5h-5",
+    "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16",
+    "M8 16H3v5",
+  ],
 };
 
 export default function Icon({ name, className = "", strokeWidth = 2 }) {
