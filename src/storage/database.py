@@ -32,11 +32,23 @@ if _db_url.startswith("postgres://"):
 
 _ensure_sqlite_dir(_db_url)
 
+_is_sqlite = _db_url.startswith("sqlite")
 engine = create_engine(
     _db_url,
-    connect_args={"check_same_thread": False}
-    if _db_url.startswith("sqlite")
-    else {},
+    connect_args={"check_same_thread": False} if _is_sqlite else {},
+    # Postgres/Supabase: pre_ping bỏ connection chết (idle bị Supabase đóng) tránh lỗi rải
+    # rác; recycle 5' cho khớp; pool nhỏ + overflow vừa để không cạn kết nối free tier khi
+    # đông người. SQLite (test/local) giữ mặc định.
+    **(
+        {}
+        if _is_sqlite
+        else {
+            "pool_pre_ping": True,
+            "pool_recycle": 300,
+            "pool_size": 5,
+            "max_overflow": 5,
+        }
+    ),
 )
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
