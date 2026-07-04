@@ -16,7 +16,7 @@ import StepGuide from "../components/StepGuide.jsx";
 import StepWaiting from "../components/StepWaiting.jsx";
 import Toast from "../components/Toast.jsx";
 import { useGeneration } from "../generation.jsx";
-import { hasSeenTour, hasTour, isSkipAll, runTour, stopTour } from "../onboarding.js";
+import { hasSeenTour, hasTour, isSkipAll, runTour, setSkipAll, stopTour } from "../onboarding.js";
 import RichTextCell from "../components/RichTextCell.jsx";
 import AdvancedEditMenu from "../components/AdvancedEditMenu.jsx";
 import { richToPlain, sigText } from "../richtext.js";
@@ -198,11 +198,15 @@ export default function Editor() {
     syncRoRef.current = ro;
   }, []);
 
+  // User đã bấm "Bỏ hướng dẫn" -> tắt HẲN mọi hướng dẫn (coach-mark + banner StepGuide + chip)
+  // ở MỌI bước. Chỉ bật lại khi bấm nút "Hướng dẫn". Khởi tạo theo localStorage (nhớ qua phiên).
+  const [guideOff, setGuideOff] = useState(() => isSkipAll());
+
   // Gợi ý khi vào bước Khung: trỏ tới nút "Hướng dẫn". Hiện cho tới khi bấm tắt (nhớ localStorage).
   const [showGuideHint, setShowGuideHint] = useState(false);
   useEffect(() => {
     const seen = localStorage.getItem("guide_hint_skeleton") === "1";
-    setShowGuideHint(stage === "skeleton" && hasTour("skeleton") && !seen);
+    setShowGuideHint(stage === "skeleton" && hasTour("skeleton") && !seen && !isSkipAll());
   }, [stage]);
   const dismissGuideHint = () => {
     setShowGuideHint(false);
@@ -433,6 +437,30 @@ export default function Editor() {
       return { ...sel, [phaseId]: phase };
     });
 
+  // Bước 4: chọn/bỏ TẤT CẢ đề xuất (giữ nguyên config đã nhập). Chưa chọn hết -> chọn hết;
+  // đã chọn hết -> bỏ hết. Dựa trên `proposals` hiện tại để duyệt đúng các mục đang hiển thị.
+  const toggleSelectAll = () =>
+    setSelections((sel) => {
+      let total = 0;
+      let selected = 0;
+      Object.entries(proposals || {}).forEach(([pid, items]) =>
+        (items || []).forEach((it) => {
+          total += 1;
+          if (sel[pid]?.[it.id]?.selected) selected += 1;
+        }),
+      );
+      const selectAll = selected < total; // false khi đã chọn hết -> chuyển sang bỏ hết
+      const next = { ...sel };
+      Object.entries(proposals || {}).forEach(([pid, items]) => {
+        const phase = { ...(next[pid] || {}) };
+        (items || []).forEach((it) => {
+          phase[it.id] = { ...(phase[it.id] || {}), selected: selectAll };
+        });
+        next[pid] = phase;
+      });
+      return next;
+    });
+
   // Bước 4 -> 6: sau khi đề xuất & chọn, SINH HỌC LIỆU thẳng (bỏ bước cấu hình thủ công —
   // dùng cấu hình mặc định). Phải đi NGẦM qua "configured" vì backend chỉ cho tiến 1 bước.
   // Vẫn vào được màn cấu hình qua stepper nếu muốn tinh chỉnh rồi sinh lại.
@@ -491,6 +519,19 @@ export default function Editor() {
     } catch (e) {
       setMaterials((ms) => ms.map((m) => (m.id === materialId ? { ...m, approved: !approved } : m)));
       showErr(e);
+    }
+  }
+
+  // Bước 7: duyệt/bỏ duyệt TẤT CẢ học liệu. Chạy TUẦN TỰ (không dội request lên Render free);
+  // approveMat đã optimistic nên UI vẫn mượt. Còn duyệt sót -> duyệt hết; đã hết -> bỏ hết.
+  async function approveAllMats() {
+    if (blockReadOnly()) return;
+    const approveAll = materials.some((m) => !m.approved);
+    for (const m of materials) {
+      if (Boolean(m.approved) !== approveAll) {
+        // eslint-disable-next-line no-await-in-loop
+        await approveMat(m.id, approveAll);
+      }
     }
   }
 
@@ -671,7 +712,7 @@ export default function Editor() {
     let tries = 0;
     const iv = setInterval(() => {
       tries += 1;
-      runTour(stage);
+      runTour(stage, { onSkipAll: () => setGuideOff(true) });
       if (isSkipAll() || hasSeenTour(stage) || tries >= 12) clearInterval(iv);
     }, 400);
     return () => clearInterval(iv);
@@ -1243,14 +1284,18 @@ export default function Editor() {
                   type="button"
                   className="ed-btn ed-btn-ghost"
                   onClick={() => {
+                    // Bấm "Hướng dẫn" -> BẬT LẠI hướng dẫn (banner + coach-mark tự mở lại ở
+                    // các bước sau), rồi mở tour bước hiện tại ngay.
+                    setSkipAll(false);
+                    setGuideOff(false);
                     dismissGuideHint();
-                    runTour(stage, { force: true });
+                    runTour(stage, { force: true, onSkipAll: () => setGuideOff(true) });
                   }}
                   title="Xem lại hướng dẫn bước này"
                 >
                   <Icon name="bulb" /> Hướng dẫn
                 </button>
-                {showGuideHint && (
+                {showGuideHint && !guideOff && (
                   <div className="guide-hint" role="status">
                     <span>
                       Bạn có thể xem hướng dẫn ở các bước làm như thế nào bằng cách nhấn vào đây
@@ -1288,8 +1333,9 @@ export default function Editor() {
         />
       )}
 
-      {/* Hướng dẫn ngắn cho bước hiện tại — luôn hiển thị (bổ sung cho coach-mark 1 lần). */}
-      {draft && <StepGuide stage={stage} />}
+      {/* Hướng dẫn ngắn cho bước hiện tại. Ẩn khi user đã "Bỏ hướng dẫn" (guideOff) — chỉ
+          hiện lại khi bấm nút "Hướng dẫn". */}
+      {draft && !guideOff && <StepGuide stage={stage} />}
 
       {/* Cảnh báo "luôn cần" thu gọn thành chip — bấm mới bung, không chiếm cả dòng. */}
       <div className="notice-chips">
@@ -1453,6 +1499,7 @@ export default function Editor() {
           selections={selections}
           onPropose={propose}
           onToggle={toggleSelect}
+          onSelectAll={toggleSelectAll}
           onSetConfig={setConfig}
           onGenerate={generateFromProposals}
           busy={busy}
@@ -1462,6 +1509,7 @@ export default function Editor() {
           materials={materials}
           busy={busy}
           onApprove={approveMat}
+          onApproveAll={approveAllMats}
           onSaveEdit={saveMatEdit}
           onSync={syncGiaoAn}
         />
@@ -2175,13 +2223,18 @@ function SkeletonProcedureEditor({ value, onChange, max, errors }) {
 }
 
 // Bước 3-4 (flow): màn ĐỀ XUẤT học liệu theo hoạt động + GV chọn nhanh, rồi sinh thẳng.
-function ProposeStage({ draft, proposals, selections, onPropose, onToggle, onSetConfig, onGenerate, busy }) {
+function ProposeStage({ draft, proposals, selections, onPropose, onToggle, onSelectAll, onSetConfig, onGenerate, busy }) {
   const procedure = draft.procedure || [];
   const hasProposals = Object.keys(proposals || {}).length > 0;
   const selectedCount = Object.values(selections || {}).reduce(
     (n, phase) => n + Object.values(phase || {}).filter((x) => x?.selected).length,
     0,
   );
+  const totalProposals = Object.values(proposals || {}).reduce(
+    (n, items) => n + (items?.length || 0),
+    0,
+  );
+  const allSelected = totalProposals > 0 && selectedCount === totalProposals;
 
   if (!hasProposals) {
     return (
@@ -2264,10 +2317,18 @@ function ProposeStage({ draft, proposals, selections, onPropose, onToggle, onSet
         <div className="card sticky">
           <h3>Chọn &amp; cấu hình học liệu</h3>
           <p className="muted small">
-            Đã chọn <b>{selectedCount}</b> học liệu. AI chỉ tạo những gì bạn chọn. Tick xong có
-            thể chỉnh nhanh (số câu, số nhiệm vụ…) ngay dưới mỗi mục đã chọn.
+            Đã chọn <b>{selectedCount}</b>/{totalProposals} học liệu. AI chỉ tạo những gì bạn chọn.
+            Tick xong có thể chỉnh nhanh (số câu, số nhiệm vụ…) ngay dưới mỗi mục đã chọn.
           </p>
           <div className="side-actions">
+            <button
+              className="btn block"
+              onClick={onSelectAll}
+              disabled={Boolean(busy) || totalProposals === 0}
+            >
+              <Icon name={allSelected ? "x" : "check"} />
+              {allSelected ? "Bỏ chọn tất cả" : "Chọn tất cả"}
+            </button>
             <button
               className="btn btn-primary block"
               data-tour="primary-action"
@@ -2342,8 +2403,9 @@ function ConfigField({ f, value, onChange }) {
 }
 
 // Bước 6-8 (flow): xem học liệu (bản HS + bản GV), duyệt/sinh lại từng cái, rồi đồng bộ.
-function GeneratedView({ materials, busy, onApprove, onSaveEdit, onSync }) {
+function GeneratedView({ materials, busy, onApprove, onApproveAll, onSaveEdit, onSync }) {
   const approvedCount = materials.filter((m) => m.approved).length;
+  const allApproved = materials.length > 0 && approvedCount === materials.length;
   // Số hoạt động có ít nhất 1 học liệu đã duyệt -> AI sẽ viết lại mục d) cho bấy nhiêu hoạt động.
   const phasesWithApproved = new Set(
     materials.filter((m) => m.approved).map((m) => m.phase_id || ""),
@@ -2371,6 +2433,16 @@ function GeneratedView({ materials, busy, onApprove, onSaveEdit, onSync }) {
           <p className="muted small">
             Đã duyệt <b>{approvedCount}</b>/{materials.length} học liệu.
           </p>
+          <div className="side-actions">
+            <button
+              className="btn block"
+              onClick={onApproveAll}
+              disabled={Boolean(busy) || materials.length === 0}
+            >
+              <Icon name={allApproved ? "x" : "checkCircle"} />
+              {allApproved ? "Bỏ duyệt tất cả" : "Duyệt tất cả"}
+            </button>
+          </div>
           {/* Preview TRUNG THỰC: phụ lục đánh số là tất định; mục d) do AI viết lại (không hứa trước). */}
           {approvedCount > 0 && (
             <div className="sync-preview">
