@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api.js";
+import { formatDate } from "../utils/datetime.js";
 import { useAuth, canAdminWrite, ROLE_META } from "../auth.jsx";
 import ActionMenu from "../components/ActionMenu.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
@@ -11,7 +12,7 @@ const usd = (n) => `$${(n ?? 0).toFixed(4)}`;
 
 function fmtDate(s) {
   try {
-    return new Date(s).toLocaleDateString("vi-VN");
+    return formatDate(s);
   } catch {
     return "";
   }

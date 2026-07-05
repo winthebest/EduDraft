@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
+import { formatDateTime } from "../utils/datetime.js";
 import { useAuth, canAdminWrite } from "../auth.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import Icon from "../components/Icon.jsx";
@@ -49,7 +50,7 @@ const TABS = [
 
 function fmtTime(s) {
   try {
-    return new Date(s).toLocaleString("vi-VN", { hour12: false });
+    return formatDateTime(s);
   } catch {
     return "";
   }

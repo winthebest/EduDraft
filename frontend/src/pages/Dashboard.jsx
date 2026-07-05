@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api.js";
 import { useGeneration } from "../generation.jsx";
 import { useOcrDraft } from "../ocrDraft.jsx";
+import { formatDate } from "../utils/datetime.js";
 import ShareDialog from "../components/ShareDialog.jsx";
 import ActionMenu from "../components/ActionMenu.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
@@ -345,7 +346,7 @@ export default function Dashboard() {
                 <span className={`proj-badge ${st.cls}`}>{st.label}</span>
                 <div className="proj-footer">
                   <span className="proj-clock">
-                    <ClockIcon /> Cập nhật {new Date(p.updated_at).toLocaleDateString("vi-VN")}
+                    <ClockIcon /> Cập nhật {formatDate(p.updated_at)}
                   </span>
                   <span className="proj-mini-avatar" aria-hidden="true" />
                 </div>
