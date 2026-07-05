@@ -2111,8 +2111,8 @@ function SkeletonStage({ draft, setField, onDuyet, onUpdate, returning = false, 
         </Field>
       </div>
 
-      <aside className="editor-side">
-        <div className="card sticky">
+      <aside className="editor-side editor-side-follow">
+        <div className="card">
           <h3>{returning ? "Sửa khung giáo án" : "Bước 2 / Tạo khung giáo án"}</h3>
           <p className="muted small">
             {returning
@@ -2328,8 +2328,8 @@ function ProposeStage({ draft, proposals, selections, onPropose, onToggle, onSel
         })}
       </div>
 
-      <aside className="editor-side">
-        <div className="card sticky">
+      <aside className="editor-side editor-side-follow">
+        <div className="card">
           <h3>Chọn &amp; cấu hình học liệu</h3>
           <p className="muted small">
             Đã chọn <b>{selectedCount}</b>/{totalProposals} học liệu. AI chỉ tạo những gì bạn chọn.
@@ -2438,8 +2438,8 @@ function GeneratedView({ materials, busy, onApprove, onApproveAll, onSaveEdit, o
           />
         ))}
       </div>
-      <aside className="editor-side">
-        <div className="card sticky">
+      <aside className="editor-side editor-side-follow">
+        <div className="card">
           <h3>Bước 7-8 / Duyệt & đồng bộ</h3>
           <p className="muted small">
             <b>Duyệt</b> = xác nhận học liệu đạt, được đưa vào giáo án. <b>Đồng bộ</b> = ghi học
