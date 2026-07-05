@@ -4,6 +4,7 @@ import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import Icon from "../components/Icon.jsx";
+import SelectMenu from "../components/SelectMenu.jsx";
 import Toast from "../components/Toast.jsx";
 
 const TABS = [
@@ -19,7 +20,7 @@ const SERIES = [
   { value: "CTST", label: "Chân trời sáng tạo" },
   { value: "CanhDieu", label: "Cánh diều" },
 ];
-const GRADES = [10];
+const GRADES = [10, 11, 12];
 
 // Tính năng gói Pro (đang phát triển — hiển thị dạng "Sắp ra mắt").
 const PRO_FEATURES = [
@@ -298,32 +299,24 @@ export default function Settings() {
           </div>
           <div className="row">
             <div className="col">
-              <label htmlFor="pref-grade">Khối lớp mặc định</label>
-              <select
-                id="pref-grade"
+              <label>Khối lớp mặc định</label>
+              <SelectMenu
+                block
+                ariaLabel="Khối lớp mặc định"
                 value={prefs.grade_level}
-                onChange={(e) => setPrefs((p) => ({ ...p, grade_level: Number(e.target.value) }))}
-              >
-                {GRADES.map((g) => (
-                  <option key={g} value={g}>
-                    Lớp {g}
-                  </option>
-                ))}
-              </select>
+                options={GRADES.map((g) => ({ value: g, label: `Lớp ${g}` }))}
+                onChange={(v) => setPrefs((p) => ({ ...p, grade_level: v }))}
+              />
             </div>
             <div className="col">
-              <label htmlFor="pref-series">Bộ sách mặc định</label>
-              <select
-                id="pref-series"
+              <label>Bộ sách mặc định</label>
+              <SelectMenu
+                block
+                ariaLabel="Bộ sách mặc định"
                 value={prefs.textbook_series}
-                onChange={(e) => setPrefs((p) => ({ ...p, textbook_series: e.target.value }))}
-              >
-                {SERIES.map((s) => (
-                  <option key={s.value} value={s.value}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
+                options={SERIES}
+                onChange={(v) => setPrefs((p) => ({ ...p, textbook_series: v }))}
+              />
             </div>
           </div>
           <div className="form-actions settings-actions">
