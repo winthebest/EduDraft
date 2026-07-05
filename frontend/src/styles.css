@@ -955,6 +955,10 @@ textarea.json-bad { border-color: var(--fail); box-shadow: 0 0 0 2px var(--fail-
 .videolink-row { display: flex; gap: 0.5rem; }
 .videolink-row input { flex: 1; }
 .material-head-right, .material-edit-actions { display: inline-flex; align-items: center; gap: 0.5rem; }
+/* Nút "Sửa" giống HẲN ô "Duyệt" bên cạnh: cùng viền, bo pill, nền trong suốt, cùng cao 36px
+   -> hai control cùng dáng và thẳng hàng. */
+.material-head-right .btn { border-radius: 999px; background: transparent; }
+.material-head-right .btn:hover { background: var(--primary-fade); }
 
 /* ===== Sửa tay học liệu (flow Bước 7) ===== */
 /* Đang sửa: thẻ nổi bật + 2 bản xếp DỌC full-width để ô nhập rộng, dễ gõ. */
