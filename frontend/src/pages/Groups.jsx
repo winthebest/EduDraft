@@ -224,9 +224,7 @@ export default function Groups() {
       {creating && (
         <div className="modal-backdrop" onClick={() => !saving && setCreating(false)}>
           <div className="modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-            <h3>
-              <UsersGlyph /> Tạo tổ chuyên môn
-            </h3>
+            <h3>Tạo tổ chuyên môn</h3>
             <p className="muted small">
               Bạn sẽ là <b>tổ trưởng</b>. Sau khi tạo, gửi mã mời cho đồng nghiệp để họ tham gia.
             </p>
