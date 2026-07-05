@@ -219,6 +219,16 @@ export default function LessonForm() {
       );
       return;
     }
+    // CHẶN CỨNG khi LLM khẳng định (chắc chắn, không degrade) tài liệu KHÔNG phải môn Hóa —
+    // app chỉ hỗ trợ Hóa, nguồn lạc môn làm RAG bám sai. Chưa chắc/degraded thì KHÔNG chặn.
+    if (ccTone === "bad") {
+      setError(
+        "Tài liệu nguồn không phải nội dung môn Hóa học nên chưa thể soạn bài. " +
+          (contentCheck?.reason ? `${contentCheck.reason} ` : "") +
+          'Hãy bấm "Đổi / xóa file" để chọn tài liệu Hóa học.',
+      );
+      return;
+    }
     // Cảnh báo MỀM khi số bài lệch (gõ "Bài 7" nhưng tài liệu là "Bài 2") -> có thể up nhầm
     // bài. KHÔNG chặn cứng (khớp tên do LLM/nhãn lo) — hỏi xác nhận, GV vẫn tiếp tục được.
     const detectedLesson = contentCheck?.detected_lesson || _ocrLessonTitle(f.source_text);
@@ -443,7 +453,7 @@ export default function LessonForm() {
                     {ccTone === "ok"
                       ? "EduDraft hiện chỉ hỗ trợ môn Hóa học. Tài liệu này có thể dùng làm nguồn để soạn bài."
                       : ccTone === "bad"
-                      ? `EduDraft hiện chỉ hỗ trợ môn Hóa học.${contentCheck.reason ? ` ${contentCheck.reason}` : ""} Nên bấm “Đổi / xóa file” để chọn tài liệu Hóa học.`
+                      ? `EduDraft hiện chỉ hỗ trợ môn Hóa học nên chưa thể soạn bài với tài liệu này.${contentCheck.reason ? ` ${contentCheck.reason}` : ""} Hãy bấm “Đổi / xóa file” để chọn tài liệu Hóa học.`
                       : "Chưa xác định rõ đây có phải tài liệu Hóa học — nên kiểm tra lại. Vẫn dùng được để soạn bài."}
                   </p>
                 </div>
@@ -567,12 +577,14 @@ export default function LessonForm() {
             type="button"
             className="btn btn-cta"
             onClick={createProject}
-            disabled={saving || extracting || Boolean(gen)}
+            disabled={saving || extracting || Boolean(gen) || ccTone === "bad"}
             title={
               gen
                 ? "Đang soạn một bài khác — vui lòng đợi tạo xong rồi hãy tạo bài mới"
                 : extracting
                 ? "Đang trích tài liệu nguồn — đợi trích xong rồi soạn bài"
+                : ccTone === "bad"
+                ? "Tài liệu nguồn không phải môn Hóa học — hãy đổi file Hóa học để soạn bài"
                 : undefined
             }
           >
