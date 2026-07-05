@@ -10,11 +10,8 @@ import SelectMenu from "../components/SelectMenu.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import { getLessonOptions } from "../data/lessonCatalog.js";
 
-const SERIES_OPTIONS = [
-  { value: "KNTT", label: "Kết nối tri thức" },
-  { value: "CTST", label: "Chân trời sáng tạo" },
-  { value: "CanhDieu", label: "Cánh diều" },
-];
+// App chuẩn hóa 1 bộ sách: Kết nối tri thức (Hóa 10/11/12) -> không còn chọn bộ sách.
+const TEXTBOOK_SERIES = "KNTT";
 const GRADE_OPTIONS = [
   { value: "10", label: "Lớp 10" },
   { value: "11", label: "Lớp 11" },
@@ -51,22 +48,20 @@ const ADMIN_EMAILS = (import.meta.env.VITE_ADMIN_EMAILS || "demo@edudraft.ai")
   .map((s) => s.trim().toLowerCase())
   .filter(Boolean);
 
-// Tài liệu mẫu cho giáo viên CHƯA CÓ file nguồn — SGK Hóa 10 (Cánh Diều) đặt sẵn ở
-// frontend/public/samples. Bấm 1 file -> điền sẵn tên bài/khối/bộ sách rồi trích như upload thường.
+// Tài liệu mẫu cho giáo viên CHƯA CÓ file nguồn — SGK Hóa 10 đặt sẵn ở frontend/public/samples.
+// Bấm 1 file -> điền sẵn tên bài/khối rồi trích như upload thường (bộ sách giữ mặc định KNTT).
 const SAMPLE_DOCS = [
   {
     file: "/samples/bai-2-thanh-phan-nguyen-tu.pdf",
     label: "Bài 2 · Thành phần của nguyên tử",
     title: "Bài 2: Thành phần của nguyên tử",
     grade_level: 10,
-    textbook_series: "CanhDieu",
   },
   {
     file: "/samples/bai-4-mo-hinh-orbital-nguyen-tu.pdf",
     label: "Bài 4 · Mô hình & orbital nguyên tử",
     title: "Bài 4: Mô hình nguyên tử và orbital nguyên tử",
     grade_level: 10,
-    textbook_series: "CanhDieu",
   },
   {
     file: "/samples/bai-7.pdf",
@@ -74,7 +69,6 @@ const SAMPLE_DOCS = [
     title:
       "Bài 7: Xu hướng biến đổi một số tính chất của đơn chất, biến đổi thành phần và tính chất của hợp chất trong một chu kì và trong một nhóm",
     grade_level: 10,
-    textbook_series: "CanhDieu",
   },
 ];
 
@@ -158,7 +152,7 @@ export default function LessonForm() {
       ...prev,
       title: s.title,
       grade_level: s.grade_level,
-      textbook_series: s.textbook_series,
+      textbook_series: TEXTBOOK_SERIES,
     }));
     try {
       const resp = await fetch(s.file);
@@ -243,7 +237,8 @@ export default function LessonForm() {
         subject: "chemistry",
         grade_level: Number(f.grade_level),
         duration_minutes: numPeriods * 45, // 45 phút/tiết
-        textbook_series: f.textbook_series,
+        textbook_series: TEXTBOOK_SERIES, // app chỉ dùng Kết nối tri thức
+
         lesson_name: title,
         num_periods: numPeriods,
         template_id: f.template_id,
@@ -276,7 +271,7 @@ export default function LessonForm() {
         <div className="lesson-hero-text">
           <h1>Tạo bài học mới</h1>
           <p>
-            Nhập thông tin bài học và <b>tài liệu nguồn (SGK)</b> để AI tạo nháp giáo án bám sát
+            Nhập thông tin bài học và <b>tài liệu nguồn</b> để AI tạo nháp giáo án bám sát
             sách.
           </p>
         </div>
@@ -291,12 +286,11 @@ export default function LessonForm() {
             </span>
             <div>
               <h3 className="section-title">Thông tin bài học</h3>
-              <p className="section-sub">Bối cảnh cơ bản để AI tạo nháp đúng trọng tâm.</p>
             </div>
           </div>
 
           <div className="field">
-            <label htmlFor="title">Tên bài *</label>
+            <label htmlFor="title">Tên bài</label>
             {/* Mọi trường thông tin bài học chỉ bị khóa TRONG LÚC đang OCR (extracting);
                 sau khi trích xong GV vẫn sửa lại được. */}
             {lessonOptions.length > 0 ? (
@@ -305,7 +299,7 @@ export default function LessonForm() {
                 value={f.title}
                 onChange={(v) => setF((prev) => ({ ...prev, title: v }))}
                 options={lessonOptions}
-                placeholder="Chọn bài trong danh sách hoặc gõ tên bài"
+                placeholder="Chọn hoặc nhập tên bài"
                 disabled={extracting}
               />
             ) : (
@@ -321,14 +315,14 @@ export default function LessonForm() {
 
           <div className="row">
             <div className="col">
-              <label>Bộ sách</label>
+              <label>Khối lớp</label>
               <SelectMenu
                 block
-                value={f.textbook_series}
-                options={SERIES_OPTIONS}
+                value={String(f.grade_level)}
+                options={GRADE_OPTIONS}
                 disabled={extracting}
-                ariaLabel="Bộ sách"
-                onChange={(v) => setCatalogKey("textbook_series")({ target: { value: v } })}
+                ariaLabel="Khối lớp"
+                onChange={(v) => setCatalogKey("grade_level")({ target: { value: v } })}
               />
             </div>
             <div className="col col-narrow">
@@ -345,17 +339,6 @@ export default function LessonForm() {
           </div>
 
           <div className="row">
-            <div className="col">
-              <label>Khối lớp</label>
-              <SelectMenu
-                block
-                value={String(f.grade_level)}
-                options={GRADE_OPTIONS}
-                disabled={extracting}
-                ariaLabel="Khối lớp"
-                onChange={(v) => setCatalogKey("grade_level")({ target: { value: v } })}
-              />
-            </div>
             <div className="col">
               <label>Khung giáo án</label>
               <SelectMenu
@@ -521,7 +504,7 @@ export default function LessonForm() {
               {/* Chưa có tài liệu? Dùng thử SGK mẫu có sẵn. */}
               <div className="sample-docs">
                 <p className="sample-docs-head">
-                  Chưa có tài liệu? Dùng thử <b>SGK Hóa 10 (Cánh Diều)</b> có sẵn:
+                  Chưa có tài liệu? Dùng thử <b>các file SGK</b> có sẵn:
                 </p>
                 <div className="sample-docs-list">
                   {SAMPLE_DOCS.map((s) => (

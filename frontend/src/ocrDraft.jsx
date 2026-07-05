@@ -31,7 +31,8 @@ function makeDefaultDraft() {
   return {
     title: "",
     grade_level: prefs.grade_level || 10,
-    textbook_series: prefs.textbook_series || "CanhDieu",
+    // App chuẩn hóa 1 bộ sách: Kết nối tri thức (Hóa 10/11/12). Không còn chọn bộ sách.
+    textbook_series: "KNTT",
     num_periods: 1,
     template_id: "cv5512",
     lesson_type: "ly_thuyet",
@@ -45,7 +46,8 @@ function makeInitialDraft() {
     const saved = JSON.parse(localStorage.getItem(DRAFT_LS_KEY));
     // Chỉ khôi phục các trường GÕ TAY (không phải source_text/sourceName — file không resume được).
     if (saved && typeof saved === "object") {
-      for (const k of ["title", "grade_level", "textbook_series", "num_periods", "template_id", "lesson_type"]) {
+      // KHÔNG khôi phục textbook_series: app chỉ dùng KNTT (giữ nguyên mặc định trên).
+      for (const k of ["title", "grade_level", "num_periods", "template_id", "lesson_type"]) {
         if (saved[k] !== undefined) base[k] = saved[k];
       }
     }

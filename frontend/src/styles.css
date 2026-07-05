@@ -111,6 +111,8 @@ a { color: var(--primary-d); text-decoration: none; }
 .btn-danger:hover { background: var(--fail-bg); color: var(--fail); border-color: transparent; transform: none; }
 
 .btn-sm { min-height: 36px; padding: 0.4rem 0.75rem; font-size: 0.84rem; gap: 0.35rem; }
+.btn-xs { min-height: 28px; padding: 0.22rem 0.55rem; font-size: 0.76rem; gap: 0.3rem; border-radius: 7px; }
+.btn-xs .icon { width: 0.85rem; height: 0.85rem; }
 .btn.block { width: 100%; }
 
 /* Focus visibility (a11y) */
@@ -244,42 +246,20 @@ textarea { resize: vertical; min-height: 3rem; }
 .combo-toggle .icon { width: 1.05rem; height: 1.05rem; transition: transform var(--t); }
 .combo-toggle.open .icon { transform: rotate(180deg); }
 
-/* Gợi ý có thể đổi bài khi đã chọn: nút nhấn màu + vòng nhấp nháy nhẹ */
-.combo-toggle.hint { color: var(--primary-d); background: var(--primary-fade); }
-.combo-toggle.hint::after {
-  content: ""; position: absolute; inset: 0; border-radius: 8px; pointer-events: none;
-  animation: combo-pulse 1.8s ease-out infinite;
-}
-@keyframes combo-pulse {
-  0% { box-shadow: 0 0 0 0 rgba(15, 72, 201, 0.4); }
-  70% { box-shadow: 0 0 0 8px rgba(15, 72, 201, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(15, 72, 201, 0); }
-}
-
-/* Tooltip "Chọn bài khác" nhún nhẹ, mũi nhọn chỉ xuống nút */
-.combo-tip {
-  position: absolute; right: 0; bottom: calc(100% + 9px); z-index: 5;
-  padding: 4px 9px; border-radius: 7px; white-space: nowrap; pointer-events: none;
-  background: var(--ink); color: #fff; font-size: 0.72rem; font-weight: 600;
-  box-shadow: var(--shadow-md);
-  animation: combo-tip-in 220ms ease both, combo-tip-bob 1.6s ease-in-out 220ms infinite;
-}
-.combo-tip::after {
-  content: ""; position: absolute; right: 11px; top: 100%;
-  border: 5px solid transparent; border-top-color: var(--ink);
-}
-@keyframes combo-tip-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
-@keyframes combo-tip-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
-
-/* Nằm trong luồng (đẩy các ô xuống) thay vì nổi đè -> không che ô bên dưới. */
+/* Popup: nằm trong luồng (đẩy các ô xuống) thay vì nổi đè -> không che ô bên dưới. */
 .combo-pop {
-  margin: 6px 0 0; padding: 6px; list-style: none;
-  max-height: 260px; overflow-y: auto;
+  margin: 6px 0 0; padding: 6px;
   background: #fff; border: 1px solid var(--line-strong); border-radius: 12px;
   box-shadow: var(--shadow-md);
   animation: tb-menu-in 120ms ease;
 }
-.combo-pop > li { margin: 0; }
+.combo-pop-head {
+  margin: 2px 2px 4px; padding: 0 0.35rem;
+  font-size: 0.72rem; font-weight: 700; letter-spacing: 0.02em;
+  text-transform: uppercase; color: var(--muted);
+}
+.combo-list { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow-y: auto; }
+.combo-list > li { margin: 0; }
 .combo-opt {
   width: 100%; display: flex; align-items: flex-start; gap: 0.5rem;
   padding: 0.55rem 0.6rem; background: transparent; border: 0; border-radius: 8px;
@@ -291,6 +271,33 @@ textarea { resize: vertical; min-height: 3rem; }
 .combo-tick { width: 1rem; height: 1rem; flex: none; margin-top: 0.15rem; color: var(--primary); }
 .combo-opt.selected:not(:has(.combo-tick)) { padding-left: 0.6rem; }
 .combo-empty { padding: 0.7rem 0.7rem; font-size: 0.85rem; color: var(--muted); }
+
+/* Chân popup: dùng tên bài tự nhập khi không thấy bài trong SGK */
+.combo-custom { margin-top: 4px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.combo-custom-q { margin: 0 0 4px; padding: 0 0.35rem; font-size: 0.78rem; color: var(--muted); }
+.combo-custom-btn {
+  width: 100%; display: flex; align-items: center; gap: 0.5rem;
+  padding: 0.55rem 0.6rem; background: transparent; border: 0; border-radius: 8px;
+  cursor: pointer; font: inherit; font-size: 0.9rem; color: var(--primary-d);
+  text-align: left; line-height: 1.4; transition: background var(--t);
+}
+.combo-custom-btn:hover { background: var(--primary-fade); }
+.combo-custom-btn .icon { width: 1rem; height: 1rem; flex: none; }
+.combo-custom-btn b { font-weight: 700; }
+
+/* Trạng thái dưới ô: đã chọn SGK (mờ) hoặc tên tự nhập (chip) */
+.combo-status { margin: 6px 2px 0; display: flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; }
+.combo-status.ok { color: var(--muted); }
+.combo-status.ok .icon { width: 0.9rem; height: 0.9rem; flex: none; color: var(--primary); }
+.combo-status.custom { flex-wrap: wrap; }
+.combo-chip {
+  display: inline-flex; align-items: center; gap: 0.3rem; flex: none;
+  padding: 0.15rem 0.5rem; border-radius: 999px; font-weight: 600; font-size: 0.76rem;
+  color: var(--primary-d); background: var(--primary-fade);
+  box-shadow: inset 0 0 0 1px rgba(15, 72, 201, 0.16);
+}
+.combo-chip .icon { width: 0.8rem; height: 0.8rem; flex: none; }
+.combo-status-note { color: var(--muted); }
 
 /* ===== Màn hình chọn cách soạn giáo án (landing khi chưa có nháp) ===== */
 .path-choose { animation: form-rise 360ms cubic-bezier(0.22, 1, 0.36, 1) both; }
@@ -662,6 +669,13 @@ textarea { resize: vertical; min-height: 3rem; }
 .khung-loading-status svg { width: 18px; height: 18px; flex: none; }
 .khung-loading-act { padding: 8px 0; border-top: 1px dashed var(--line); }
 .khung-loading-act:first-child { border-top: 0; padding-top: 0; }
+/* Bước Chọn học liệu — shimmer từng hoạt động trong lúc AI đề xuất (song hành KhungLoading) */
+.propose-loading-list { display: flex; flex-direction: column; gap: 12px; margin-top: 6px; }
+.propose-loading-item { display: flex; gap: 12px; align-items: flex-start; }
+.propose-loading-box { width: 20px; height: 20px; margin: 4px 0 0; border-radius: 5px; flex: none; }
+.propose-loading-lines { flex: 1; }
+.propose-loading-side { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.propose-loading-side .shimmer-bar { height: 40px; border-radius: var(--radius-sm); }
 .shimmer-bar { height: 13px; margin: 9px 0; border-radius: 6px; background: var(--surface-2); position: relative; overflow: hidden; }
 .shimmer-bar::after {
   content: ""; position: absolute; inset: 0; transform: translateX(-100%);
@@ -848,6 +862,11 @@ textarea { resize: vertical; min-height: 3rem; }
   border-radius: 9px; background: var(--primary-fade); color: var(--primary-d);
   box-shadow: inset 0 0 0 1px rgba(15, 72, 201, 0.12);
 }
+/* Header mỗi mục: nhãn + nút "Bản gốc" (khôi phục ô về bản AI) ở góc phải */
+.field-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.7rem; }
+.field-head .field-label { margin: 0; }
+.field-reset { flex: none; color: var(--muted); }
+.field-reset:hover { color: var(--primary-d); }
 /* Footer mỗi cột: sinh lại riêng + nguồn đối chiếu + citation */
 .field-foot { margin-top: 0.6rem; padding-top: 0.55rem; border-top: 1px dashed var(--line); display: flex; flex-direction: column; gap: 0.4rem; }
 .field-foot-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
