@@ -430,7 +430,7 @@ def judge(content: dict[str, Any], context: dict[str, Any], sources=None) -> dic
         return _empty_soft(True)
     try:
         data = call_json(_JUDGE_SYSTEM, _judge_prompt(content, context, sources),
-                         model=get_settings().resolved_generator_model)
+                         model=get_settings().resolved_evaluator_model)
     except LLMError as exc:
         logger.warning("evaluator.judge: LLM lỗi -> bỏ qua chấm mềm: %s", exc)
         return _empty_soft(True)

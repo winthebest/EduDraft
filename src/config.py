@@ -74,6 +74,9 @@ class Settings(BaseSettings):
     # bước sinh nội dung. Trống -> dùng generator_model. Model tên chứa "thinking"/"qwq" sẽ
     # tự chạy streaming trong call_json (DashScope bắt buộc stream cho model thinking).
     review_model: str = ""
+    # Model cho ĐÁNH GIÁ (evaluator.judge — chấm điểm mềm/review_flags). Tách riêng để chấm
+    # bằng model rẻ/nhanh mà không kéo model sinh nội dung xuống. Trống -> dùng generator_model.
+    evaluator_model: str = ""
     # Kiểm nội dung PDF sau OCR bằng LLM (đúng môn Hóa? là bài nào?) — dùng model classify
     # (trống -> resolved_model). Tắt (=false) nếu muốn tiết kiệm RPM: khi tắt, extract-pdf
     # KHÔNG gắn content_check, FE về hành vi cũ. LLM lỗi -> tự degrade về keyword, không chặn.
@@ -225,6 +228,11 @@ class Settings(BaseSettings):
     def resolved_review_model(self) -> str:
         """Model cho cổng gác review_skeleton; trống -> dùng resolved_generator_model."""
         return self.review_model.strip() or self.resolved_generator_model
+
+    @property
+    def resolved_evaluator_model(self) -> str:
+        """Model cho evaluator.judge (đánh giá); trống -> dùng resolved_generator_model."""
+        return self.evaluator_model.strip() or self.resolved_generator_model
 
     @property
     def voyage_configured(self) -> bool:
