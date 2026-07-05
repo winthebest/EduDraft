@@ -2563,7 +2563,7 @@ function MaterialCard({ m, busy, onApprove, onSaveEdit }) {
           </div>
         ) : (
           <div className="material-head-right">
-            <button type="button" className="btn btn-sm btn-ghost" disabled={Boolean(busy)} onClick={startEdit}>
+            <button type="button" className="btn btn-sm" disabled={Boolean(busy)} onClick={startEdit}>
               <Icon name="edit" /> Sửa
             </button>
             <label className="material-approve small">
