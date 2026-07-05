@@ -615,12 +615,18 @@ def list_usage_events(
     return total, list(db.scalars(stmt))
 
 
-def by_user(db: Session) -> dict[int, dict]:
+def by_user(db: Session, user_ids: list[int] | None = None) -> dict[int, dict]:
     """Map user_id -> {tokens_total, cost_total, cost_month}. (Số giáo án lấy riêng từ
-    repositories để dùng chung với trang quản lý user.)"""
+    repositories để dùng chung với trang quản lý user.)
+
+    `user_ids`: chỉ gom cho user của TRANG hiện tại (phân trang admin) -> aggregation thêm
+    `WHERE user_id IN (ids)` để không quét toàn bộ usage_events mỗi lần mở trang.
+    """
+    if user_ids is not None and not user_ids:
+        return {}
     month = _start_of_month_utc()
 
-    rows = db.execute(
+    total_stmt = (
         select(
             UsageEvent.user_id,
             func.coalesce(
@@ -630,16 +636,21 @@ def by_user(db: Session) -> dict[int, dict]:
         )
         .where(UsageEvent.user_id.is_not(None))
         .group_by(UsageEvent.user_id)
-    ).all()
-
-    month_rows = db.execute(
+    )
+    month_stmt = (
         select(
             UsageEvent.user_id,
             func.coalesce(func.sum(UsageEvent.cost_usd), 0.0),
         )
         .where(UsageEvent.user_id.is_not(None), UsageEvent.created_at >= month)
         .group_by(UsageEvent.user_id)
-    ).all()
+    )
+    if user_ids is not None:
+        total_stmt = total_stmt.where(UsageEvent.user_id.in_(user_ids))
+        month_stmt = month_stmt.where(UsageEvent.user_id.in_(user_ids))
+
+    rows = db.execute(total_stmt).all()
+    month_rows = db.execute(month_stmt).all()
     month_cost = {uid: float(c) for uid, c in month_rows}
 
     out: dict[int, dict] = {}

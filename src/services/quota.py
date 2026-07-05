@@ -127,12 +127,16 @@ def status(db: Session, user_id: int) -> dict:
     return _compute_status(limits, usage, get_settings().quota_enforce)
 
 
-def status_all(db: Session) -> dict[int, dict]:
-    """Tình trạng quota của MỌI user trong vài query (cho trang Người dùng + cảnh báo).
+def status_all(db: Session, user_ids: list[int] | None = None) -> dict[int, dict]:
+    """Tình trạng quota của user trong vài query (cho trang Người dùng + cảnh báo).
 
     Thay cho việc gọi `status()` từng user (N×~4 query). Gom: 1 query override, 1 query
     cost/token tháng, 1 query số giáo án tháng, 1 query danh sách user.
+    `user_ids`: chỉ tính cho user của TRANG hiện tại (phân trang admin) -> mỗi aggregation
+    thêm `WHERE ... IN (ids)` để không quét toàn bộ usage_events.
     """
+    if user_ids is not None and not user_ids:
+        return {}
     settings = get_settings()
     enforced = settings.quota_enforce
     month = month_start_utc()
@@ -142,8 +146,11 @@ def status_all(db: Session) -> dict[int, dict]:
         "lessons": _nz(settings.quota_default_lessons),
     }
 
+    override_stmt = select(UserQuota)
+    if user_ids is not None:
+        override_stmt = override_stmt.where(UserQuota.user_id.in_(user_ids))
     overrides: dict[int, dict] = {}
-    for row in db.scalars(select(UserQuota)):
+    for row in db.scalars(override_stmt):
         if row.enabled:
             overrides[row.user_id] = {
                 "cost": _nz(row.monthly_cost_limit),
@@ -151,29 +158,32 @@ def status_all(db: Session) -> dict[int, dict]:
                 "lessons": _nz(row.monthly_lesson_limit),
             }
 
-    cost_tok = {
-        uid: (float(c), int(t))
-        for uid, c, t in db.execute(
-            select(
-                UsageEvent.user_id,
-                func.coalesce(func.sum(UsageEvent.cost_usd), 0.0),
-                func.coalesce(func.sum(UsageEvent.total_tokens), 0),
-            )
-            .where(UsageEvent.user_id.is_not(None), UsageEvent.created_at >= month)
-            .group_by(UsageEvent.user_id)
-        ).all()
-    }
-    lessons_by = {
-        uid: int(n)
-        for uid, n in db.execute(
-            select(LessonProject.owner_id, func.count(LessonProject.id))
-            .where(LessonProject.created_at >= month)
-            .group_by(LessonProject.owner_id)
-        ).all()
-    }
+    cost_stmt = (
+        select(
+            UsageEvent.user_id,
+            func.coalesce(func.sum(UsageEvent.cost_usd), 0.0),
+            func.coalesce(func.sum(UsageEvent.total_tokens), 0),
+        )
+        .where(UsageEvent.user_id.is_not(None), UsageEvent.created_at >= month)
+        .group_by(UsageEvent.user_id)
+    )
+    lessons_stmt = (
+        select(LessonProject.owner_id, func.count(LessonProject.id))
+        .where(LessonProject.created_at >= month)
+        .group_by(LessonProject.owner_id)
+    )
+    if user_ids is not None:
+        cost_stmt = cost_stmt.where(UsageEvent.user_id.in_(user_ids))
+        lessons_stmt = lessons_stmt.where(LessonProject.owner_id.in_(user_ids))
 
+    cost_tok = {
+        uid: (float(c), int(t)) for uid, c, t in db.execute(cost_stmt).all()
+    }
+    lessons_by = {uid: int(n) for uid, n in db.execute(lessons_stmt).all()}
+
+    ids_iter = user_ids if user_ids is not None else db.scalars(select(User.id))
     out: dict[int, dict] = {}
-    for uid in db.scalars(select(User.id)):
+    for uid in ids_iter:
         limits = dict(overrides.get(uid, default))
         limits["has_override"] = uid in overrides
         cost, tokens = cost_tok.get(uid, (0.0, 0))

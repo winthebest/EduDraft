@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api.js";
 import { useGeneration } from "../generation.jsx";
+import { useOcrDraft } from "../ocrDraft.jsx";
 import ShareDialog from "../components/ShareDialog.jsx";
 import ActionMenu from "../components/ActionMenu.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
@@ -36,6 +37,9 @@ const PAGE_SIZE = 8;
 const PlusIcon = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><path d="M12 8v8" /><path d="M8 12h8" /></svg>
 );
+const ResumeIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg>
+);
 const SlideGlyph = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" /><path d="M12 17v4M8 21h8" /></svg>
 );
@@ -64,6 +68,10 @@ export default function Dashboard() {
   // Đang có bài generate chạy nền -> khoá tạo bài mới (Render free 1 worker: request nặng
   // thứ 2 lúc này dễ gây 502/lag). Người dùng đợi bài hiện tại xong rồi hãy tạo bài khác.
   const { gen } = useGeneration();
+  // Có bản nháp Tạo bài đang soạn dở (đang trích PDF hoặc đã đính nguồn) -> nút "Tạo bài học
+  // mới" đổi thành "Quay lại bước soạn" để GV quay về form đang dở thay vì tưởng phải làm lại.
+  const { extracting, sourceName } = useOcrDraft();
+  const hasDraft = extracting || Boolean(sourceName);
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -204,10 +212,17 @@ export default function Dashboard() {
           <button
             className="dash-create-btn"
             onClick={() => navigate("/projects/new")}
-            disabled={Boolean(gen)}
-            title={gen ? "Đang soạn bài — vui lòng đợi tạo xong rồi hãy tạo bài mới" : undefined}
+            disabled={!hasDraft && Boolean(gen)}
+            title={
+              hasDraft
+                ? "Quay lại bài đang soạn dở (đã đính tài liệu nguồn)"
+                : gen
+                ? "Đang soạn bài — vui lòng đợi tạo xong rồi hãy tạo bài mới"
+                : undefined
+            }
           >
-            <PlusIcon /> Tạo bài học mới
+            {hasDraft ? <ResumeIcon /> : <PlusIcon />}
+            {hasDraft ? "Quay lại bước soạn" : "Tạo bài học mới"}
           </button>
         </div>
       </div>
@@ -275,10 +290,17 @@ export default function Dashboard() {
           <button
             className="dash-create-btn"
             onClick={() => navigate("/projects/new")}
-            disabled={Boolean(gen)}
-            title={gen ? "Đang soạn bài — vui lòng đợi tạo xong rồi hãy tạo bài mới" : undefined}
+            disabled={!hasDraft && Boolean(gen)}
+            title={
+              hasDraft
+                ? "Quay lại bài đang soạn dở (đã đính tài liệu nguồn)"
+                : gen
+                ? "Đang soạn bài — vui lòng đợi tạo xong rồi hãy tạo bài mới"
+                : undefined
+            }
           >
-            <PlusIcon /> Tạo bài học mới
+            {hasDraft ? <ResumeIcon /> : <PlusIcon />}
+            {hasDraft ? "Quay lại bước soạn" : "Tạo bài học mới"}
           </button>
         </div>
       )}

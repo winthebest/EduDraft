@@ -9,6 +9,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -127,6 +128,11 @@ class UsageEvent(Base):
     """1 lượt gọi LLM: token/độ trễ/chi phí ước tính, quy về user -> đo usage & cost."""
 
     __tablename__ = "usage_events"
+    # Aggregation usage/quota theo user thường lọc user_id + cửa sổ created_at (tháng).
+    # Index gộp giúp gom số liệu cho user của TRANG hiện tại mà không quét toàn bảng.
+    __table_args__ = (
+        Index("ix_usage_events_user_created", "user_id", "created_at"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     request_id: Mapped[str] = mapped_column(String(32), default="", index=True)

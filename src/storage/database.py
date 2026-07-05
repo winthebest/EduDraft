@@ -151,6 +151,28 @@ def _migrate_usage_events_schema(bind=engine) -> None:
             conn.execute(text(f"ALTER TABLE usage_events ADD COLUMN {name} {ddl}"))
 
 
+def _migrate_usage_events_indexes(bind=engine) -> None:
+    """Tạo index gộp (user_id, created_at) cho usage_events có sẵn.
+
+    create_all() chỉ tạo index cho bảng MỚI, không thêm index vào bảng đã tồn tại (prod).
+    Index này tăng tốc gom usage/quota theo user của trang hiện tại (phân trang admin).
+    `IF NOT EXISTS` idempotent trên cả SQLite lẫn Postgres.
+    """
+    inspector = inspect(bind)
+    if not inspector.has_table("usage_events"):
+        return
+    existing = {ix["name"] for ix in inspector.get_indexes("usage_events")}
+    if "ix_usage_events_user_created" in existing:
+        return
+    with bind.begin() as conn:
+        conn.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_usage_events_user_created "
+                "ON usage_events (user_id, created_at)"
+            )
+        )
+
+
 def _migrate_support_messages_schema(bind=engine) -> None:
     """Thêm cột reply/replied_at/reply_seen cho support_messages có sẵn (tính năng admin trả lời)."""
     inspector = inspect(bind)
@@ -225,6 +247,7 @@ def init_db() -> None:
     _migrate_document_schema()
     _migrate_user_schema()
     _migrate_usage_events_schema()
+    _migrate_usage_events_indexes()
     _migrate_support_messages_schema()
     _migrate_group_members_schema()
     with SessionLocal() as db:

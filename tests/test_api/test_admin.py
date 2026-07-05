@@ -40,9 +40,49 @@ async def test_admin_can_list_users(auth_client):
     await _register(auth_client, "listed.user@example.com")
     res = await auth_client.get("/api/v1/admin/users")
     assert res.status_code == 200, res.text
-    emails = {u["email"] for u in res.json()}
+    body = res.json()
+    assert {"total", "page", "page_size", "items"} <= body.keys()
+    emails = {u["email"] for u in body["items"]}
     assert "demo@edudraft.ai" in emails  # demo vẫn được seed (giờ role user)
     assert "listed.user@example.com" in emails
+
+
+async def test_list_users_pagination(auth_client):
+    for i in range(6):
+        await _register(auth_client, f"pageuser{i}@example.com")
+    p1 = (await auth_client.get("/api/v1/admin/users?page=1&page_size=3")).json()
+    p2 = (await auth_client.get("/api/v1/admin/users?page=2&page_size=3")).json()
+    assert p1["total"] >= 7 and p1["page_size"] == 3
+    assert len(p1["items"]) == 3 and len(p2["items"]) == 3
+    # Trang không chồng nhau.
+    ids1 = {u["id"] for u in p1["items"]}
+    ids2 = {u["id"] for u in p2["items"]}
+    assert ids1.isdisjoint(ids2)
+
+
+async def test_list_users_filter_by_role_and_search(auth_client):
+    u = await _register(auth_client, "rolefilter.target@example.com")
+    await auth_client.patch(f"/api/v1/admin/users/{u['id']}", json={"role": "admin"})
+
+    # Lọc role=admin -> có target, không có demo user thường.
+    admins = (await auth_client.get("/api/v1/admin/users?role=admin")).json()
+    admin_emails = {x["email"] for x in admins["items"]}
+    assert "rolefilter.target@example.com" in admin_emails
+    assert "demo@edudraft.ai" not in admin_emails
+    assert all(x["role"] == "admin" for x in admins["items"])
+
+    # Tìm theo email.
+    found = (await auth_client.get("/api/v1/admin/users?q=rolefilter.target")).json()
+    assert {x["email"] for x in found["items"]} == {"rolefilter.target@example.com"}
+    assert found["total"] == 1
+
+
+async def test_list_users_filter_by_active(auth_client):
+    u = await _register(auth_client, "lockedfilter@example.com")
+    await auth_client.patch(f"/api/v1/admin/users/{u['id']}", json={"is_active": False})
+    locked = (await auth_client.get("/api/v1/admin/users?active=false")).json()
+    assert "lockedfilter@example.com" in {x["email"] for x in locked["items"]}
+    assert all(x["is_active"] is False for x in locked["items"])
 
 
 async def test_admin_can_lock_user_blocks_login(auth_client):
@@ -82,7 +122,7 @@ async def test_admin_can_delete_user(auth_client):
     assert res.status_code == 204
 
     listing = await auth_client.get("/api/v1/admin/users")
-    emails = {u["email"] for u in listing.json()}
+    emails = {u["email"] for u in listing.json()["items"]}
     assert "delete.me@example.com" not in emails
 
 
@@ -266,7 +306,7 @@ async def test_usage_event_feeds_metrics(auth_client):
     assert overview["tokens_today"] >= 1500
     assert overview["cost_today_usd"] > 0
 
-    users = (await auth_client.get("/api/v1/admin/users")).json()
+    users = (await auth_client.get("/api/v1/admin/users")).json()["items"]
     my_row = next(u for u in users if u["id"] == me["id"])
     assert my_row["tokens_total"] >= 1500
     assert my_row["cost_month_usd"] > 0

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api.js";
 import { useAuth, canAdminWrite, ROLE_META } from "../auth.jsx";
@@ -21,46 +21,81 @@ export default function AdminUsers() {
   const { user } = useAuth();
   const canManage = canAdminWrite(user); // admin phụ chỉ xem -> ẩn mọi thao tác
   const navigate = useNavigate();
+  const PAGE_SIZE = 25;
   const [users, setUsers] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(""); // giá trị ô tìm (gõ tới đâu hiện tới đó)
+  const [debouncedQ, setDebouncedQ] = useState(""); // giá trị thực gửi lên server
+  const [roleFilter, setRoleFilter] = useState("all"); // all | user | admin | admin_viewer
+  const [statusFilter, setStatusFilter] = useState("all"); // all | active | locked
   const [busyId, setBusyId] = useState(null);
   const [confirm, setConfirm] = useState(null); // user đang chờ xác nhận xóa
 
-  async function load() {
+  // Gõ tìm -> chờ 300ms mới gọi API (tránh gọi mỗi ký tự) + về trang 1.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedQ(q.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  const load = useCallback(async () => {
     setLoading(true);
     try {
-      setUsers(await api.listUsers());
+      const res = await api.listUsers({
+        q: debouncedQ,
+        role: roleFilter === "all" ? "" : roleFilter,
+        active: statusFilter === "all" ? null : statusFilter === "active",
+        page,
+        pageSize: PAGE_SIZE,
+      });
+      setUsers(res.items);
+      setTotal(res.total);
       setError("");
     } catch (e) {
       setError(e.message);
     } finally {
       setLoading(false);
     }
-  }
+  }, [debouncedQ, roleFilter, statusFilter, page]);
 
   useEffect(() => {
     load();
-  }, []);
+  }, [load]);
 
-  const filtered = useMemo(() => {
-    const term = q.trim().toLowerCase();
-    if (!term) return users;
-    return users.filter(
-      (u) =>
-        u.email.toLowerCase().includes(term) ||
-        (u.display_name || "").toLowerCase().includes(term),
-    );
-  }, [users, q]);
+  const hasFilter = q.trim() !== "" || roleFilter !== "all" || statusFilter !== "all";
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const rangeStart = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+  const rangeEnd = Math.min(page * PAGE_SIZE, total);
 
+  function changeRole(v) {
+    setRoleFilter(v);
+    setPage(1);
+  }
+  function changeStatus(v) {
+    setStatusFilter(v);
+    setPage(1);
+  }
+  function clearFilters() {
+    setQ("");
+    setRoleFilter("all");
+    setStatusFilter("all");
+    setPage(1);
+  }
 
   async function patch(u, data) {
     setBusyId(u.id);
     setError("");
     try {
       const updated = await api.updateUser(u.id, data);
-      setUsers((prev) => prev.map((x) => (x.id === u.id ? updated : x)));
+      // Cập nhật tại chỗ cho mượt; nếu đang lọc theo role/trạng thái thì tải lại để
+      // hàng không còn khớp bị loại đúng theo server.
+      if (roleFilter !== "all" || statusFilter !== "all") await load();
+      else setUsers((prev) => prev.map((x) => (x.id === u.id ? updated : x)));
     } catch (e) {
       setError(e.message);
     } finally {
@@ -73,7 +108,10 @@ export default function AdminUsers() {
     setError("");
     try {
       await api.deleteUser(u.id);
-      setUsers((prev) => prev.filter((x) => x.id !== u.id));
+      // Trang bây giờ hụt 1 dòng -> nếu vừa xóa dòng cuối của trang cuối, lùi 1 trang;
+      // còn lại tải lại trang hiện tại để đủ số dòng & tổng chính xác.
+      if (users.length === 1 && page > 1) setPage((p) => p - 1);
+      else await load();
     } catch (e) {
       setError(e.message);
     } finally {
@@ -96,8 +134,45 @@ export default function AdminUsers() {
               aria-label="Tìm người dùng"
             />
           </label>
+          <div className="dash-filter">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 3H2l8 9.5V20l4-2v-5.5L22 3Z" /></svg>
+            <select
+              value={roleFilter}
+              onChange={(e) => changeRole(e.target.value)}
+              aria-label="Lọc theo vai trò"
+            >
+              <option value="all">Mọi vai trò</option>
+              <option value="user">Người dùng</option>
+              <option value="admin">Quản trị</option>
+              <option value="admin_viewer">Quản trị (chỉ xem)</option>
+            </select>
+          </div>
+          <div className="dash-filter">
+            <select
+              value={statusFilter}
+              onChange={(e) => changeStatus(e.target.value)}
+              aria-label="Lọc theo trạng thái"
+            >
+              <option value="all">Mọi trạng thái</option>
+              <option value="active">Đang hoạt động</option>
+              <option value="locked">Đã khóa</option>
+            </select>
+          </div>
+          {hasFilter && (
+            <button type="button" className="btn btn-ghost sm" onClick={clearFilters}>
+              Xóa lọc
+            </button>
+          )}
         </div>
       </div>
+
+      {!loading && (
+        <p className="muted small" style={{ margin: "0 0 10px" }}>
+          {total === 0
+            ? "Không có người dùng nào khớp."
+            : `Hiển thị ${nf.format(rangeStart)}–${nf.format(rangeEnd)} trong ${nf.format(total)} người dùng`}
+        </p>
+      )}
 
       {error && (
         <p className="banner warn-banner" role="alert">
@@ -125,7 +200,7 @@ export default function AdminUsers() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((u) => {
+              {users.map((u) => {
                 const isSelf = user && u.id === user.id;
                 const busy = busyId === u.id;
                 return (
@@ -196,7 +271,7 @@ export default function AdminUsers() {
                   </tr>
                 );
               })}
-              {filtered.length === 0 && (
+              {users.length === 0 && (
                 <tr>
                   <td colSpan={10} className="muted" style={{ textAlign: "center", padding: "24px" }}>
                     Không có người dùng nào khớp.
@@ -205,6 +280,30 @@ export default function AdminUsers() {
               )}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {!loading && total > 0 && pageCount > 1 && (
+        <div className="admin-pager">
+          <button
+            type="button"
+            className="btn btn-ghost sm"
+            disabled={page <= 1}
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+          >
+            ← Trước
+          </button>
+          <span className="muted small">
+            Trang {nf.format(page)} / {nf.format(pageCount)}
+          </span>
+          <button
+            type="button"
+            className="btn btn-ghost sm"
+            disabled={page >= pageCount}
+            onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
+          >
+            Sau →
+          </button>
         </div>
       )}
 

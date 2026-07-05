@@ -637,6 +637,12 @@ textarea { resize: vertical; min-height: 3rem; }
 .warn-banner { background: var(--warn-bg); color: #7c2d12; border: 1px solid #fde68a; }
 .warn-banner.small { font-size: 0.82rem; }
 .warn-banner ul { margin: 0.2rem 0 0; padding-left: 1.1rem; }
+.info-banner { background: #eff6ff; color: #1e3a5f; border: 1px solid #bfdbfe; }
+.linklike { background: none; border: 0; padding: 0; color: var(--primary); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.info-banner.small { font-size: 0.82rem; }
+@media (prefers-color-scheme: dark) {
+  .info-banner { background: rgba(37, 99, 235, 0.14); color: #bfdbfe; border-color: rgba(59, 130, 246, 0.4); }
+}
 
 /* Banner CẢNH BÁO DÂY CHUYỀN (khung đổi -> học liệu / giáo án lệch). Tông hổ phách, có nút xử lý. */
 .stale-banner {
@@ -1899,6 +1905,15 @@ button.toast-err:hover > .icon { opacity: 0.9; transform: translateX(2px); }
 .gen-pill-label {
   font-size: 1rem; font-weight: 600; color: var(--ink); white-space: nowrap;
 }
+/* Pill trạng thái "đã trích xong" của luồng Tạo bài học — viền/tick xanh, không quay. */
+.gen-pill--done { border-color: #86efac; }
+.gen-pill--done:hover { border-color: #22c55e; }
+.gen-pill-check { display: inline-flex; flex: none; color: #16a34a; }
+.gen-pill-check svg { width: 20px; height: 20px; }
+@media (prefers-color-scheme: dark) {
+  .gen-pill--done { border-color: rgba(34, 197, 94, 0.5); }
+  .gen-pill-check { color: #4ade80; }
+}
 
 /* "Quả cầu AI": lõi gradient phát sáng + 2 vòng sóng lan tỏa. */
 .aiwait-orb {
@@ -2182,6 +2197,7 @@ button.toast-err:hover > .icon { opacity: 0.9; transform: translateX(2px); }
 /* ===== Admin (quản lý người dùng) ===== */
 .admin-page { padding-top: 4px; }
 .admin-table-wrap { overflow-x: auto; border: 1px solid var(--d-line); border-radius: 10px; background: #fff; box-shadow: var(--d-soft-shadow); }
+.admin-pager { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 14px; }
 .admin-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .admin-table th, .admin-table td { text-align: left; padding: 13px 16px; border-bottom: 1px solid var(--d-line); vertical-align: middle; }
 .admin-table thead th { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); background: var(--surface-2); }

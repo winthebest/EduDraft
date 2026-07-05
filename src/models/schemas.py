@@ -112,6 +112,15 @@ class UserAdminOut(BaseModel):
     quota_pct: float = 0.0
 
 
+class UserAdminPage(BaseModel):
+    """1 trang danh sách user cho admin (lọc + phân trang phía server)."""
+
+    total: int
+    page: int
+    page_size: int
+    items: list[UserAdminOut] = []
+
+
 class UserAdminUpdate(BaseModel):
     """Admin đổi vai trò / khóa-mở tài khoản. Trường None = không đổi."""
 

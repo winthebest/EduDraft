@@ -9,6 +9,7 @@ import logging
 import time
 
 from fastapi import APIRouter, File, HTTPException, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 
 from src.api.deps import UserDep
 from src.models.schemas import PdfExtractOut
@@ -32,7 +33,10 @@ async def extract_pdf(user: UserDep, file: UploadFile = File(...)) -> PdfExtract
     data = await file.read()
     started = time.perf_counter()
     try:
-        result = extract_pdf_smart(data)
+        # OCR/parse là tác vụ CPU nặng (~30-40s). Chạy trong threadpool để KHÔNG khoá event
+        # loop — nếu chạy đồng bộ ở đây, 1 người trích PDF là mọi request khác bị treo (Render
+        # free 1 worker). Đẩy sang thread giải phóng loop phục vụ request khác trong lúc chờ.
+        result = await run_in_threadpool(extract_pdf_smart, data)
     except PdfIngestError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
