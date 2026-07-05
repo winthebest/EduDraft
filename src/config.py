@@ -104,6 +104,10 @@ class Settings(BaseSettings):
     #    định). >0 = sau ngần ấy giây thì BỎ QUA giới hạn (fail-open) để 1 call kẹt không
     #    khoá cứng cả tiến trình. invoke đã có timeout riêng nên đây chỉ là lưới an toàn.
     llm_slot_acquire_timeout: int = 0
+    # Giới hạn RATE THEO TỪNG MODEL (DashScope tính RPM/TPM per-model). Ghi đè bảng mặc định
+    # trong rate_limit._DEFAULT_MODEL_LIMITS. JSON: {"qwq-plus":{"rpm":40,"conc":2}}. Model
+    # KHÔNG có ở đây lẫn bảng mặc định -> rơi về llm_max_rpm/llm_max_concurrency (global).
+    llm_model_limits: dict[str, dict[str, int]] = Field(default_factory=dict)
 
     # --- Thử nghiệm provider/model khác (vd NVIDIA NIM / Qwen3.5) ---
     # Mặc định TẮT để không đổi hành vi Gemini đang chạy; bật qua .env (vd .env.nvidia).
