@@ -9,10 +9,13 @@ import logging
 import time
 
 from fastapi import APIRouter, File, HTTPException, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 
 from src.api.deps import UserDep
-from src.models.schemas import PdfExtractOut
-from src.services.ingest import PdfIngestError, extract_pdf_smart, subject_off_topic
+from src.config import get_settings
+from src.models.schemas import ContentCheck, PdfExtractOut
+from src.services import content_check as content_check_service
+from src.services.ingest import PdfIngestError, extract_pdf_smart
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +35,10 @@ async def extract_pdf(user: UserDep, file: UploadFile = File(...)) -> PdfExtract
     data = await file.read()
     started = time.perf_counter()
     try:
-        result = extract_pdf_smart(data)
+        # OCR/parse là tác vụ CPU nặng (~30-40s). Chạy trong threadpool để KHÔNG khoá event
+        # loop — nếu chạy đồng bộ ở đây, 1 người trích PDF là mọi request khác bị treo (Render
+        # free 1 worker). Đẩy sang thread giải phóng loop phục vụ request khác trong lúc chờ.
+        result = await run_in_threadpool(extract_pdf_smart, data)
     except PdfIngestError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
@@ -47,16 +53,20 @@ async def extract_pdf(user: UserDep, file: UploadFile = File(...)) -> PdfExtract
         result.used_ocr,
     )
 
-    # Gác cổng môn học: nếu đọc được text mà KHÔNG phải nội dung Hóa -> chặn cứng, không
-    # nhận làm nguồn (vd lỡ import đề Python). Scan hỏng/text quá ngắn không bị chặn.
-    if subject_off_topic(result.text):
-        logger.info("extract-pdf: từ chối '%s' — không phải tài liệu môn Hóa", name)
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=(
-                "Tài liệu này không giống nội dung môn Hóa học nên không dùng làm nguồn. "
-                "Vui lòng tải lên SGK/tài liệu Hóa học phù hợp."
-            ),
+    # Kiểm nội dung bằng LLM (đúng môn Hóa? là bài nào?) — KHÔNG chặn cứng ở đây nữa; trả
+    # verdict để FE THÔNG BÁO cho GV tự quyết (plan B). Chạy threadpool (LLM blocking). Tắt
+    # bằng CONTENT_CHECK_ENABLED=false -> bỏ qua, FE về hành vi cũ. LLM lỗi -> tự degrade.
+    content_check: ContentCheck | None = None
+    if get_settings().content_check_enabled:
+        verdict = await run_in_threadpool(content_check_service.classify_source, result.text)
+        content_check = ContentCheck(**verdict)
+        logger.info(
+            "extract-pdf content-check '%s': hoa=%s conf=%s bai=%r degraded=%s",
+            name,
+            content_check.is_chemistry,
+            content_check.confidence,
+            content_check.detected_lesson,
+            content_check.degraded,
         )
 
     return PdfExtractOut(
@@ -65,4 +75,5 @@ async def extract_pdf(user: UserDep, file: UploadFile = File(...)) -> PdfExtract
         num_pages=result.num_pages,
         low_confidence=result.low_confidence,
         used_ocr=result.used_ocr,
+        content_check=content_check,
     )

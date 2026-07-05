@@ -4,6 +4,7 @@ import { api } from "../api.js";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import Icon from "../components/Icon.jsx";
 import { useAuth } from "../auth.jsx";
+import { formatDate, formatMsgTime } from "../utils/datetime.js";
 import { GROUP_ROLES } from "./Groups.jsx";
 
 const POLL_MS = 13000; // polling tin nhắn/bình luận (12-15s theo quyết định đã chốt)
@@ -17,12 +18,8 @@ function RoleBadge({ role }) {
 // Luồng tin nhắn dùng chung: kênh thảo luận tổ (projectId=null) & bình luận dưới 1 giáo án.
 // Polling after_id: chỉ tải tin mới, dừng khi tab trình duyệt ẩn.
 const initialOf = (s) => (s || "?").trim().slice(0, 1).toUpperCase();
-const _pad2 = (n) => String(n).padStart(2, "0");
-// "16:51 · 04/07/2026" — gọn hơn toLocaleString (bỏ giây, đủ 2 chữ số).
-const fmtMsgTime = (iso) => {
-  const d = new Date(iso);
-  return `${_pad2(d.getHours())}:${_pad2(d.getMinutes())} · ${_pad2(d.getDate())}/${_pad2(d.getMonth() + 1)}/${d.getFullYear()}`;
-};
+// "16:51 · 04/07/2026" theo GIỜ VIỆT NAM (helper coi timestamp backend là UTC).
+const fmtMsgTime = (iso) => formatMsgTime(iso);
 
 // Composer auto-resize: cao theo nội dung, tối đa ~4 dòng rồi mới cuộn.
 const COMPOSER_MAX_H = 112;
@@ -303,7 +300,7 @@ export default function GroupDetail() {
                 <div className="grp-lesson-meta muted small">
                   Lớp {l.grade_level} &nbsp;•&nbsp; Chia sẻ bởi <b>{l.shared_by_name}</b>{" "}
                   <RoleBadge role={l.shared_by_role} />
-                  &nbsp;•&nbsp; {new Date(l.created_at).toLocaleDateString("vi-VN")}
+                  &nbsp;•&nbsp; {formatDate(l.created_at)}
                 </div>
                 {l.note && <p className="grp-lesson-note">“{l.note}”</p>}
               </div>

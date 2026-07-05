@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
+import { formatDateTime } from "../utils/datetime.js";
 
 const nf = new Intl.NumberFormat("vi-VN");
 const pct = (n) => `${((n ?? 0) * 100).toFixed(1)}%`;
@@ -7,7 +8,7 @@ const secs = (ms) => `${((ms ?? 0) / 1000).toFixed(1)}s`;
 
 function fmtTime(s) {
   try {
-    return new Date(s).toLocaleString("vi-VN", { hour12: false });
+    return formatDateTime(s);
   } catch {
     return "";
   }

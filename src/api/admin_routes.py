@@ -27,6 +27,7 @@ from src.models.schemas import (
     UsageEventRow,
     UsageEventsPage,
     UserAdminOut,
+    UserAdminPage,
     UserAdminUpdate,
     UserDetailOut,
 )
@@ -160,15 +161,33 @@ def _to_lesson_row(p: LessonProject, owner: User | None, mat_counts: dict) -> Ad
     )
 
 
-@router.get("/users", response_model=list[UserAdminOut])
-async def list_users(db: DbDep, admin: AdminDep, q: str = "") -> list[UserAdminOut]:
-    usage_map = metrics.by_user(db)
+@router.get("/users", response_model=UserAdminPage)
+async def list_users(
+    db: DbDep,
+    admin: AdminDep,
+    q: str = "",
+    role: str | None = None,
+    active: bool | None = None,
+    page: int = 1,
+    page_size: int = 25,
+) -> UserAdminPage:
+    """Trang người dùng (admin): lọc theo cột (q/role/active) + phân trang phía server.
+
+    Số liệu dẫn xuất (usage/quota/số giáo án) chỉ gom cho user của TRANG hiện tại nên
+    không quét toàn bộ usage_events mỗi lần mở trang.
+    """
+    role = role if role in ("user", "admin", "admin_viewer") else None
+    total, users = repositories.list_users_page(
+        db, q=q.strip(), role=role, is_active=active, page=page, page_size=page_size
+    )
+    user_ids = [u.id for u in users]
+
     today = metrics.today_start_utc()
-    # Gom số liệu cho mọi user trong vài query thay vì N×(đếm + quota) mỗi dòng.
-    counts = repositories.project_counts_by_user(db)
-    counts_today = repositories.project_counts_today_by_user(db, today)
-    quota_map = quota.status_all(db)
-    return [
+    usage_map = metrics.by_user(db, user_ids)
+    counts = repositories.project_counts_by_user(db, user_ids)
+    counts_today = repositories.project_counts_today_by_user(db, today, user_ids)
+    quota_map = quota.status_all(db, user_ids)
+    items = [
         _to_admin_out(
             db,
             u,
@@ -178,8 +197,9 @@ async def list_users(db: DbDep, admin: AdminDep, q: str = "") -> list[UserAdminO
             project_count=counts.get(u.id, 0),
             projects_today=counts_today.get(u.id, 0),
         )
-        for u in repositories.list_users(db, q.strip())
+        for u in users
     ]
+    return UserAdminPage(total=total, page=page, page_size=page_size, items=items)
 
 
 @router.get("/metrics/overview")

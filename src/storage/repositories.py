@@ -57,6 +57,50 @@ def list_users(db: Session, q: str = "") -> list[User]:
     return list(db.scalars(stmt))
 
 
+def _user_filter_conds(q: str = "", role: str | None = None, is_active: bool | None = None):
+    """Điều kiện lọc trên CỘT của bảng users (rẻ, dùng index) — dùng chung count + page."""
+    conds = []
+    if q:
+        like = f"%{q.lower()}%"
+        conds.append(
+            func.lower(User.email).like(like) | func.lower(User.display_name).like(like)
+        )
+    if role:
+        conds.append(User.role == role)
+    if is_active is not None:
+        conds.append(User.is_active.is_(is_active))
+    return conds
+
+
+def list_users_page(
+    db: Session,
+    *,
+    q: str = "",
+    role: str | None = None,
+    is_active: bool | None = None,
+    page: int = 1,
+    page_size: int = 25,
+) -> tuple[int, list[User]]:
+    """Trang user cho admin: lọc theo cột (q/role/is_active) + phân trang ở SQL.
+
+    Chỉ lọc các trường columnar (rẻ). Số liệu dẫn xuất (usage/quota) được gom riêng cho
+    CHỈ user của trang này ở tầng route -> không quét toàn bảng usage_events mỗi lần.
+    """
+    conds = _user_filter_conds(q, role, is_active)
+    count_stmt = select(func.count(User.id))
+    if conds:
+        count_stmt = count_stmt.where(*conds)
+    total = db.scalar(count_stmt) or 0
+
+    page = max(1, page)
+    page_size = max(1, min(page_size, 200))
+    stmt = select(User).order_by(User.created_at.asc())
+    if conds:
+        stmt = stmt.where(*conds)
+    stmt = stmt.offset((page - 1) * page_size).limit(page_size)
+    return total, list(db.scalars(stmt))
+
+
 def count_projects_for_user(db: Session, user_id: int) -> int:
     return (
         db.scalar(
@@ -80,23 +124,35 @@ def count_projects_today_for_user(db: Session, user_id: int, since) -> int:
     )
 
 
-def project_counts_by_user(db: Session) -> dict[int, int]:
-    """{owner_id: số giáo án} — gom 1 query thay cho N lần đếm (trang Người dùng)."""
-    rows = db.execute(
-        select(LessonProject.owner_id, func.count(LessonProject.id)).group_by(
-            LessonProject.owner_id
-        )
-    ).all()
+def project_counts_by_user(
+    db: Session, user_ids: list[int] | None = None
+) -> dict[int, int]:
+    """{owner_id: số giáo án} — gom 1 query. user_ids: chỉ gom cho user của trang hiện tại."""
+    stmt = select(LessonProject.owner_id, func.count(LessonProject.id)).group_by(
+        LessonProject.owner_id
+    )
+    if user_ids is not None:
+        if not user_ids:
+            return {}
+        stmt = stmt.where(LessonProject.owner_id.in_(user_ids))
+    rows = db.execute(stmt).all()
     return {uid: n for uid, n in rows}
 
 
-def project_counts_today_by_user(db: Session, since) -> dict[int, int]:
-    """{owner_id: số giáo án tạo từ `since`} — gom 1 query (trang Người dùng)."""
-    rows = db.execute(
+def project_counts_today_by_user(
+    db: Session, since, user_ids: list[int] | None = None
+) -> dict[int, int]:
+    """{owner_id: số giáo án tạo từ `since`} — gom 1 query, tùy chọn scope theo user_ids."""
+    stmt = (
         select(LessonProject.owner_id, func.count(LessonProject.id))
         .where(LessonProject.created_at >= since)
         .group_by(LessonProject.owner_id)
-    ).all()
+    )
+    if user_ids is not None:
+        if not user_ids:
+            return {}
+        stmt = stmt.where(LessonProject.owner_id.in_(user_ids))
+    rows = db.execute(stmt).all()
     return {uid: n for uid, n in rows}
 
 

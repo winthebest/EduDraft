@@ -1233,7 +1233,7 @@ export default function Editor() {
           disabled={busy === "finalize" || finalized || !canFinalize}
           title={!canExport ? "Cần đồng bộ giáo án trước" : undefined}
         >
-          {busy === "finalize" ? spin : <Icon name="check" />} {finalized ? "Đã rà soát" : "Đánh dấu đã rà"}
+          {busy === "finalize" ? spin : <Icon name="check" />} {finalized ? "Đã lưu" : "Lưu giáo án"}
         </button>
         {/* Giáo án Flow (synced trở đi) sửa tại chỗ tự lưu ngay -> ẩn "Lưu bản nháp" (thừa).
             Giáo án kiểu cũ (không học liệu) vẫn dùng ô setField không autosave -> giữ nút. */}
@@ -1658,7 +1658,7 @@ export default function Editor() {
                   disabled={busy === "finalize" || finalized || !canFinalize}
                 >
                   {busy === "finalize" ? spin : <Icon name="check" />}
-                  {finalized ? "Đã rà soát" : "Đánh dấu đã rà soát"}
+                  {finalized ? "Đã lưu giáo án" : "Lưu giáo án"}
                 </button>
                 {/* Flow (synced trở đi) sửa tại chỗ tự lưu -> ẩn "Lưu bản nháp"; giáo án kiểu
                     cũ (không học liệu, dùng setField không autosave) vẫn giữ nút để lưu. */}

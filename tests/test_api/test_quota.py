@@ -54,7 +54,7 @@ async def test_quota_update_empty_payload_422(auth_client):
 
 async def test_user_list_and_detail_include_quota(auth_client):
     me = await _me(auth_client)
-    users = (await auth_client.get("/api/v1/admin/users")).json()
+    users = (await auth_client.get("/api/v1/admin/users")).json()["items"]
     row = next(u for u in users if u["id"] == me["id"])
     assert "quota_state" in row and "quota_pct" in row
 

@@ -11,7 +11,10 @@ function handleUnauthorized() {
   }
 }
 
-async function request(path, { method = "GET", body, auth = true, signal } = {}) {
+async function request(
+  path,
+  { method = "GET", body, auth = true, signal, keepSessionOn401 = false } = {}
+) {
   const headers = body !== undefined ? { "Content-Type": "application/json" } : {};
   const res = await fetch(`${BASE}${path}`, {
     method,
@@ -22,7 +25,9 @@ async function request(path, { method = "GET", body, auth = true, signal } = {})
   });
   if (!res.ok) {
     // 401 trên request đã đăng nhập -> phiên hỏng, dọn dẹp + chuyển về login.
-    if (res.status === 401 && auth) handleUnauthorized();
+    // Trừ khi endpoint tự dùng 401 làm lỗi nghiệp vụ (vd: sai mật khẩu hiện tại
+    // khi đổi mật khẩu) -> giữ phiên, để caller hiển thị lỗi tại chỗ.
+    if (res.status === 401 && auth && !keepSessionOn401) handleUnauthorized();
     let detail = `${res.status}`;
     try {
       const data = await res.json();
@@ -58,6 +63,9 @@ export const api = {
     request("/api/v1/auth/change-password", {
       method: "POST",
       body: { current_password: currentPassword, new_password: newPassword },
+      // 401 ở đây nghĩa là "sai mật khẩu hiện tại", KHÔNG phải phiên hết hạn ->
+      // giữ phiên, hiển thị lỗi inline trong form thay vì đá ra /login.
+      keepSessionOn401: true,
     }),
   // Quên mật khẩu (chưa đăng nhập): tự đặt lại mật khẩu ngay (không xác minh).
   resetPassword: (email, newPassword) =>
@@ -67,9 +75,17 @@ export const api = {
       auth: false,
     }),
 
-  // Quản trị (chỉ admin): liệt kê / đổi vai trò + khóa-mở / xóa user.
-  listUsers: (q = "") =>
-    request(`/api/v1/admin/users${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+  // Quản trị (chỉ admin): liệt kê (lọc + phân trang phía server) / đổi vai trò / khóa-mở / xóa.
+  // Trả { total, page, page_size, items }. Lọc theo cột rẻ: q, role, active (is_active).
+  listUsers: ({ q = "", role = "", active = null, page = 1, pageSize = 25 } = {}) => {
+    const p = new URLSearchParams();
+    if (q) p.set("q", q);
+    if (role) p.set("role", role);
+    if (active !== null) p.set("active", String(active));
+    p.set("page", String(page));
+    p.set("page_size", String(pageSize));
+    return request(`/api/v1/admin/users?${p.toString()}`);
+  },
   updateUser: (id, data) =>
     request(`/api/v1/admin/users/${id}`, { method: "PATCH", body: data }),
   deleteUser: (id) => request(`/api/v1/admin/users/${id}`, { method: "DELETE" }),
@@ -184,13 +200,14 @@ export const api = {
     request(`/api/v1/projects/${id}/documents`, { method: "POST", body: doc }),
 
   // FR-02: upload PDF nguồn -> backend trích text (chưa lưu, giáo viên rà rồi mới lưu).
-  async extractPdf(file) {
+  async extractPdf(file, signal) {
     const form = new FormData();
     form.append("file", file);
     const res = await fetch(`${BASE}/api/v1/documents/extract-pdf`, {
       method: "POST",
       credentials: "include",
       body: form,
+      signal,
     });
     if (!res.ok) {
       if (res.status === 401) handleUnauthorized();
