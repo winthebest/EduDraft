@@ -216,14 +216,18 @@ textarea { resize: vertical; min-height: 3rem; }
 .lesson-form input,
 .lesson-form select {
   min-height: 46px; padding: 0.6rem 0.85rem; border-radius: 11px;
-  background: var(--surface-2); border: 1px solid var(--line);
+  background: var(--surface); border: 1px solid var(--line); font-weight: 600;
 }
-.lesson-form input:hover,
-.lesson-form select:hover { border-color: var(--line-strong); background: #fff; }
+.lesson-form input:hover:not(:disabled),
+.lesson-form select:hover:not(:disabled) { border-color: var(--line-strong); background: #fff; }
 .lesson-form input:focus,
 .lesson-form select:focus {
   outline: none; background: #fff; border-color: var(--primary); box-shadow: var(--ring);
 }
+/* Chỉ khi bị khóa (đang OCR) mới làm nhạt cho giống select bị disable
+   (.select-menu.disabled dùng opacity: 0.6). */
+.lesson-form input:disabled,
+.lesson-form select:disabled { background: var(--surface-2); opacity: 0.6; }
 .col-narrow { flex: 0 0 130px; min-width: 110px; }
 
 /* ===== Combobox chọn tên bài ===== */

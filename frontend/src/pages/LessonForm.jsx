@@ -161,10 +161,6 @@ export default function LessonForm() {
     });
   };
 
-  // Đã đính kèm tài liệu nguồn (đang trích hoặc đã trích xong) -> KHÓA thông tin bài học để
-  // tránh lệch giữa file đã gửi và thông tin đã nhập. Bấm "Đổi file" (xóa nguồn) sẽ mở lại.
-  const lockInfo = Boolean(sourceName) || extracting;
-
   // Gợi ý tên bài theo bộ sách + khối (vd: Hóa 10 Cánh Diều). Rỗng -> nhập tay.
   const lessonOptions = getLessonOptions(f.textbook_series, f.grade_level);
 
@@ -343,10 +339,8 @@ export default function LessonForm() {
 
           <div className="field">
             <label htmlFor="title">Tên bài *</label>
-            {/* Tên bài là trường BẮT BUỘC và do GV tự nhập (không suy từ file) -> KHÔNG khóa
-                theo nguồn như bộ sách/khối lớp; chỉ chặn trong lúc đang OCR. Nếu khóa theo
-                lockInfo, ai upload PDF TRƯỚC khi nhập tên sẽ bị nhốt: tên rỗng mà không sửa
-                được -> không "Soạn bài" được (phải Đổi file mới mở, nhưng thao tác đó xóa nguồn). */}
+            {/* Mọi trường thông tin bài học chỉ bị khóa TRONG LÚC đang OCR (extracting);
+                sau khi trích xong GV vẫn sửa lại được. */}
             {lessonOptions.length > 0 ? (
               <LessonCombobox
                 id="title"
@@ -374,7 +368,7 @@ export default function LessonForm() {
                 block
                 value={f.textbook_series}
                 options={SERIES_OPTIONS}
-                disabled={lockInfo}
+                disabled={extracting}
                 ariaLabel="Bộ sách"
                 onChange={(v) => setCatalogKey("textbook_series")({ target: { value: v } })}
               />
@@ -387,7 +381,7 @@ export default function LessonForm() {
                 min={1}
                 value={f.num_periods}
                 onChange={set("num_periods")}
-                disabled={lockInfo}
+                disabled={extracting}
               />
             </div>
           </div>
@@ -399,7 +393,7 @@ export default function LessonForm() {
                 block
                 value={String(f.grade_level)}
                 options={GRADE_OPTIONS}
-                disabled={lockInfo}
+                disabled={extracting}
                 ariaLabel="Khối lớp"
                 onChange={(v) => setCatalogKey("grade_level")({ target: { value: v } })}
               />
@@ -414,7 +408,7 @@ export default function LessonForm() {
                     ? templates.map((t) => ({ value: t.id, label: shortTemplateName(t.name) }))
                     : [{ value: "cv5512", label: "Khung CV 5512" }]
                 }
-                disabled={lockInfo}
+                disabled={extracting}
                 ariaLabel="Khung giáo án"
                 onChange={(v) => set("template_id")({ target: { value: v } })}
               />
