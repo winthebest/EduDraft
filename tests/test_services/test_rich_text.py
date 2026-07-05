@@ -106,6 +106,27 @@ def test_build_docx_renders_rich_leaves():
         assert needle in text, f"thieu: {needle}"
 
 
+def test_build_docx_renders_rich_objectives():
+    """Muc tieu (3 nhom) la rich text -> Word render dinh dang, khong in the tho."""
+    project = {"title": "Bai muc tieu RTE", "subject": "chemistry", "grade_level": 10}
+    draft = {
+        "objectives": {
+            "kien_thuc": ["<p>Neu duoc <strong>thanh phan</strong> nguyen tu</p>"],
+            "nang_luc": ["<p>Tinh duoc so proton trong H<sub>2</sub>O</p>"],
+            "pham_chat": ["Trung thuc"],
+        },
+        "materials": ["Bang tuan hoan"],
+        "procedure": [
+            {"phase": "Mo dau", "duration_minutes": 5, "muc_tieu": "x", "noi_dung": "y", "san_pham": "z"}
+        ],
+    }
+    text = _docx_text(build_docx(project, draft, []))
+    assert "<strong>" not in text and "<p>" not in text and "<sub>" not in text
+    assert "Neu duoc thanh phan nguyen tu" in text
+    assert "Tinh duoc so proton" in text
+    assert "Trung thuc" in text
+
+
 def test_build_docx_plain_draft_unchanged():
     """Draft cu (text thuan) phai export y nhu truoc — khong di nham nhanh rich."""
     project = {"title": "Bai cu", "subject": "chemistry", "grade_level": 10}

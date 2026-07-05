@@ -1038,6 +1038,13 @@ class GenerateMaterialsResponse(BaseModel):
     used_mock: bool = False
 
 
+class GenerateMaterialIn(BaseModel):
+    """Streaming học liệu: sinh MỘT học liệu đã chọn (FE gọi tuần tự -> hiện dần từng card)."""
+
+    phase_id: str
+    proposal_id: str
+
+
 class ApproveMaterialRequest(BaseModel):
     """Bước 7 — GV duyệt / bỏ duyệt 1 học liệu."""
 

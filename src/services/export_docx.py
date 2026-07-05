@@ -239,7 +239,10 @@ def _heading(doc, text: str, level: int = 1) -> None:
 def _bullets(doc, items: list[Any], chem: bool = False) -> None:
     for it in items:
         p = doc.add_paragraph(style="List Bullet")
-        if chem:
+        if is_rich(str(it)):
+            # Mục tiêu/bullet có định dạng (đậm/nghiêng/x₂…) -> đổ như run Word, không in thẻ thô.
+            render_rich(doc, str(it), first_paragraph=p, chem=chem)
+        elif chem:
             _add_chem(p, str(it))
         else:
             p.add_run(str(it))

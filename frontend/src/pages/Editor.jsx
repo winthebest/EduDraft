@@ -140,6 +140,8 @@ export default function Editor() {
   // Bước Kiểm tra: kết quả chấm chất lượng (null = chưa chấm / đã bị huỷ do sửa).
   const [evaluation, setEvaluation] = useState(null);
   const [busy, setBusy] = useState("");
+  const [detailsPending, setDetailsPending] = useState(false); // nấc 2 đợt 2: b/c đang điền -> shimmer
+  const [genPending, setGenPending] = useState(0); // số học liệu còn đang sinh -> card shimmer
   const [msg, setMsg] = useState("");
   const [warn, setWarn] = useState(null); // toast cảnh báo { title, items? } (phút vượt / khung lỗi)
   const [aiIssues, setAiIssues] = useState([]); // cờ ngữ nghĩa từ LLM gác cổng khung (ca 3&4)
@@ -257,31 +259,47 @@ export default function Editor() {
     }
   }, [id, syncJsonText]);
 
-  // Flow Bước 2: sinh CHỈ khung giáo án (mục tiêu + thiết bị dự kiến + tiến trình).
+  // Flow Bước 2: sinh khung giáo án theo 2 ĐỢT (streaming) — đợt 1 outline hiện khung NGAY,
+  // đợt 2 điền b) nội dung + c) sản phẩm cho các hoạt động (b/c trống thì hiện shimmer).
   const genSkeleton = useCallback(async () => {
     if (generateInFlight.current) return;
     generateInFlight.current = true;
     setBusy("skeleton");
+    setDetailsPending(true); // bật sớm -> ô b/c hiện shimmer ngay, không lóe ô rỗng
     startedHereRef.current = true;
     startGen(id, "Đang tạo khung giáo án…", cancelWait);
     setError("");
     setMsg("");
     try {
-      const res = await api.generateSkeleton(id, freshSignal());
-      setDraft(res.draft);
-      advanceStage(res.stage);
+      // Đợt 1 — outline: khung nhẹ (cấu trúc + mục tiêu). setDraft -> rời KhungLoading, vào SkeletonStage.
+      const out = await api.skeletonOutline(id, freshSignal());
+      setDraft(out.draft);
+      advanceStage(out.stage);
       markLocalDirty();
-      setUsedMock(res.used_mock);
-      syncJsonText(res.draft);
+      syncJsonText(out.draft);
+      // Demo/không key: outline đã đầy đủ (mock) -> bỏ qua đợt 2.
+      const needDetails =
+        !out.used_mock &&
+        (out.draft.procedure || []).some((s) => !(s.muc_tieu && s.noi_dung && s.san_pham));
+      if (needDetails) {
+        const det = await api.skeletonDetails(id, freshSignal());
+        setDraft(det.draft);
+        syncJsonText(det.draft);
+        setUsedMock(det.used_mock);
+      } else {
+        setDetailsPending(false);
+        setUsedMock(out.used_mock);
+      }
       setMsg(
-        res.used_mock
-          ? `Đã tạo khung giáo án (bản mẫu — AI tạm thời chưa sẵn sàng) trong ${res.elapsed_seconds}s.`
-          : `Đã tạo khung giáo án trong ${res.elapsed_seconds}s. Rà soát rồi bấm “Duyệt khung”.`,
+        out.used_mock
+          ? "Đã tạo khung giáo án (bản mẫu — AI tạm thời chưa sẵn sàng)."
+          : "Đã tạo khung giáo án. Rà soát rồi bấm “Duyệt khung”.",
       );
       notifyDone(id, "Đã tạo xong khung giáo án");
     } catch (e) {
       showErr(e);
     } finally {
+      setDetailsPending(false);
       generateInFlight.current = false;
       endGen(id);
       setBusy("");
@@ -473,23 +491,58 @@ export default function Editor() {
     setMsg("");
     try {
       await api.updateSelections(id, { selections, stage: "configured" });
-      const res = await api.generateMaterials(id, freshSignal());
-      setMaterials(res.materials || []);
-      // Đóng dấu chữ ký khung NGAY ở client (backend cũng stamp) -> sửa khung sau là phát hiện lệch.
+      // Danh sách học liệu đã chọn theo THỨ TỰ hoạt động (khớp backend).
+      const chosen = [];
+      for (const step of draft.procedure || []) {
+        const pid = step.phase_id;
+        for (const prop of proposals[pid] || []) {
+          if (selections[pid]?.[prop.id]?.selected)
+            chosen.push({ phase_id: pid, proposal_id: prop.id, type: prop.type, title: prop.label || "" });
+        }
+      }
+      if (!chosen.length) {
+        setError("Chưa chọn học liệu nào để sinh. Hãy chọn ở bước đề xuất.");
+        return;
+      }
+      // KHUNG TRƯỚC: hiện SẴN N card (tên + loại đã biết lúc chọn), thân shimmer; điền nội dung
+      // khi mỗi học liệu về (per-item, token-neutral).
+      const frames = chosen.map((c) => ({
+        id: c.proposal_id, phase_id: c.phase_id, type: c.type, title: c.title,
+        student_view: {}, teacher_view: {}, approved: false, rev: 0, pending: true,
+      }));
+      setMaterials(frames);
+      setGenPending(chosen.length);
+      advanceStage("generated"); // chuyển sang màn học liệu NGAY để thấy khung + điền dần
+      let last = null;
+      for (const c of chosen) {
+        last = await api.generateMaterial(
+          id, { phase_id: c.phase_id, proposal_id: c.proposal_id }, freshSignal(),
+        );
+        const done = last.materials || [];
+        // Thay khung đã có nội dung bằng bản thật; khung chưa tới vẫn giữ shimmer.
+        setMaterials(frames.map((f) => {
+          const real = done.find((r) => r.id === f.id);
+          return real ? { ...real, pending: false } : f;
+        }));
+        setGenPending((n) => Math.max(0, n - 1));
+      }
       setDraft((d) => ({ ...d, _mat_skel_sig: skelSig(d) }));
       setMatStaleDismiss(null);
-      advanceStage(res.stage);
+      if (last) {
+        advanceStage(last.stage);
+        setUsedMock(last.used_mock);
+      }
       markLocalDirty();
-      setUsedMock(res.used_mock);
       setMsg(
-        res.used_mock
-          ? `Đã tạo ${res.materials.length} học liệu (bản mẫu — AI tạm thời chưa sẵn sàng).`
-          : `Đã tạo ${res.materials.length} học liệu. Xem trước và duyệt.`,
+        last?.used_mock
+          ? `Đã tạo ${chosen.length} học liệu (bản mẫu — AI tạm thời chưa sẵn sàng).`
+          : `Đã tạo ${chosen.length} học liệu. Xem trước và duyệt.`,
       );
       notifyDone(id, "Đã tạo xong học liệu");
     } catch (e) {
       showErr(e);
     } finally {
+      setGenPending(0);
       endGen(id);
       setBusy("");
     }
@@ -784,6 +837,31 @@ export default function Editor() {
   // FR-10: sinh lại đúng 1 cột, giữ nguyên các cột khác. Gửi draft hiện tại (kèm
   // sửa tay chưa lưu) để LLM bám nhất quán; ghép value + citation vào state, giáo
   // viên rà rồi tự lưu như thường.
+  // Gõ dần giá trị (string) vào 1 ô của draft khi sinh lại; mảng/đối tượng -> set thẳng.
+  function typeIntoField(fieldKey, value, citation) {
+    const withCitation = (d) => ({
+      ...d,
+      citations: { ...(d.citations || {}), [fieldKey]: citation || "" },
+    });
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    if (typeof value !== "string" || !value || reduce) {
+      setDraft((d) => ({ ...withCitation(d), [fieldKey]: value }));
+      return;
+    }
+    const per = Math.max(2, Math.ceil(value.length / 45));
+    let i = 0;
+    const iv = setInterval(() => {
+      i += per;
+      if (i >= value.length) {
+        clearInterval(iv);
+        setDraft((d) => ({ ...withCitation(d), [fieldKey]: value }));
+      } else {
+        const partial = value.slice(0, i);
+        setDraft((d) => ({ ...d, [fieldKey]: partial }));
+      }
+    }, 22);
+  }
+
   async function regenField(fieldKey, label) {
     setError("");
     setMsg("");
@@ -797,11 +875,7 @@ export default function Editor() {
     setRegenBusy(fieldKey);
     try {
       const res = await api.regenerateField(id, { field: fieldKey, draft: curDraft });
-      setDraft((d) => ({
-        ...d,
-        [fieldKey]: res.value,
-        citations: { ...(d.citations || {}), [fieldKey]: res.citation || "" },
-      }));
+      typeIntoField(fieldKey, res.value, res.citation); // gõ chữ khi vừa sinh lại
       if (JSON_FIELDS.includes(fieldKey)) {
         setJsonText((t) => ({ ...t, [fieldKey]: JSON.stringify(res.value ?? [], null, 2) }));
       }
@@ -1444,6 +1518,11 @@ export default function Editor() {
         <div className="stage-actionbar">{renderActionBar()}</div>
       )}
       {!draft ? (
+        // Đang sinh khung (chưa có draft) -> hiện bộ khung rỗng + shimmer. Dùng cả gen toàn cục
+        // để sống sót khi GV rời trang giữa lúc sinh rồi quay lại (busy local đã reset).
+        busy === "skeleton" || (Boolean(gen) && gen.projectId === String(id)) ? (
+          <KhungLoading />
+        ) : (
         <div className="path-choose">
           <div className="path-head">
             <h2>Bắt đầu soạn giáo án</h2>
@@ -1489,6 +1568,7 @@ export default function Editor() {
             </div>
           </div>
         </div>
+        )
       ) : stage === "skeleton" ? (
         <SkeletonStage
           draft={draft}
@@ -1497,6 +1577,7 @@ export default function Editor() {
           onUpdate={capNhatKhung}
           returning={returningToSkeleton}
           busy={busy}
+          detailsPending={detailsPending}
           previewBtn={previewBtn}
           lessonTotal={Number(project?.duration_minutes) || 45}
           onWarn={(title) => setWarn({ title })}
@@ -1519,6 +1600,7 @@ export default function Editor() {
         <GeneratedView
           materials={materials}
           busy={busy}
+          genPending={genPending}
           onApprove={approveMat}
           onApproveAll={approveAllMats}
           onSaveEdit={saveMatEdit}
@@ -1918,7 +2000,8 @@ function dupStats(a, b) {
 function skeletonFieldErrors(draft, lessonTotal) {
   // 1 mục dạng danh sách dòng (mục tiêu con / thiết bị): bắt trùng dòng rồi soi cả mục như 1 đoạn.
   const blockErr = (xs, min) => {
-    const arr = (Array.isArray(xs) ? xs : []).map((x) => String(x || "").trim()).filter(Boolean);
+    // Mục tiêu giờ có thể là rich text -> strip HTML để đếm độ dài/so trùng không dính thẻ.
+    const arr = (Array.isArray(xs) ? xs : []).map((x) => richToPlain(x).trim()).filter(Boolean);
     if (arr.length === 0) return "đang trống";
     // 5b) Các dòng trùng nhau trong cùng mục (vd 3 dòng mục tiêu y hệt).
     if (new Set(arr.map((l) => l.toLowerCase())).size < arr.length) return "có dòng trùng lặp";
@@ -2039,7 +2122,7 @@ function skeletonIssues(draft, lessonTotal) {
   return issues;
 }
 
-function SkeletonStage({ draft, setField, onDuyet, onUpdate, returning = false, busy, previewBtn, lessonTotal, onWarn, onJump, aiIssues = [] }) {
+function SkeletonStage({ draft, setField, onDuyet, onUpdate, returning = false, busy, detailsPending = false, previewBtn, lessonTotal, onWarn, onJump, aiIssues = [] }) {
   const [touched, setTouched] = useState(false); // bấm "Duyệt khung" rồi -> lộ inline error
   const procedure = draft.procedure || [];
   const total = procedure.reduce((sum, s) => sum + (Number(s.duration_minutes) || 0), 0);
@@ -2105,6 +2188,8 @@ function SkeletonStage({ draft, setField, onDuyet, onUpdate, returning = false, 
             onChange={(v) => setField("procedure", v)}
             max={lessonTotal}
             errors={touched ? fe.procedure : null}
+            detailsPending={detailsPending}
+            typing={busy === "skeleton"}
           />
           {touched && fe.empty && <p className="field-err">{fe.empty}</p>}
           {over && <p className="field-err">{fe.total} — hãy chỉnh lại trước khi duyệt khung.</p>}
@@ -2178,9 +2263,47 @@ function SkeletonStage({ draft, setField, onDuyet, onUpdate, returning = false, 
   );
 }
 
+// Nấc 2 (hiệu ứng C): "gõ chữ" client-side khi text vừa từ AI về. Chạy 1 LẦN lúc xuất hiện
+// trong quá trình sinh (typing=true); xong -> render ô sửa thật. GV quay lại sửa (typing=false)
+// hiện thẳng, không gõ lại. Không SSE, không token thêm — chỉ animation. Tôn trọng reduced-motion.
+function Typewriter({ value, typing, children }) {
+  const plain = String(value || "").replace(/<[^>]*>/g, "");
+  const [shown, setShown] = useState(typing && plain ? 0 : plain.length);
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    if (!typing || !plain || reduce) {
+      setShown(plain.length);
+      return;
+    }
+    const perTick = Math.max(2, Math.ceil(plain.length / 45)); // ~45 nhịp -> gõ nhanh (~1s)
+    let i = 0;
+    const iv = setInterval(() => {
+      i += perTick;
+      if (i >= plain.length) {
+        setShown(plain.length);
+        clearInterval(iv);
+      } else {
+        setShown(i);
+      }
+    }, 22);
+    return () => clearInterval(iv);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (shown >= plain.length) return children;
+  return (
+    <div className="rtc-view typing" aria-hidden="true">
+      {plain.slice(0, shown)}
+      <span className="type-caret" />
+    </div>
+  );
+}
+
 // Tiến trình ở bước khung: chỉ a) Mục tiêu, b) Nội dung, c) Sản phẩm — chưa tổ chức
 // thực hiện / phiếu (để bước sinh học liệu). Không thêm/xóa hoạt động ở đây để giữ phase_id.
-function SkeletonProcedureEditor({ value, onChange, max, errors }) {
+function SkeletonProcedureEditor({ value, onChange, max, errors, detailsPending = false, typing = false }) {
   const update = (i, k, v) => onChange(value.map((s, idx) => (idx === i ? { ...s, [k]: v } : s)));
   // Số phút mỗi hoạt động không vượt quá thời lượng bài (clamp khi nhập).
   const setDur = (i, raw) =>
@@ -2218,16 +2341,28 @@ function SkeletonProcedureEditor({ value, onChange, max, errors }) {
             {parts.map(([k, label]) => (
               <div key={k} className="proc-field">
                 <label className="small">{label}</label>
-                {/* RTE — giữ định dạng GV đã tô ở màn Đồng bộ khi quay lại sửa khung. */}
-                <div id={`skel-proc-${i}-${k}`} className={err[k] ? "rtc-err" : undefined}>
-                  <RichTextCell
-                    value={s[k] || ""}
-                    onChange={(v) => update(i, k, v)}
-                    placeholder={`Bấm để soạn ${label}…`}
-                    live
-                  />
-                </div>
-                {err[k] && <p className="field-err">{label}: {err[k]}</p>}
+                {/* Nấc 2: b) nội dung + c) sản phẩm còn trống trong lúc đợt 2 điền -> shimmer. */}
+                {detailsPending && !s[k] ? (
+                  <div id={`skel-proc-${i}-${k}`} className="proc-field-loading" aria-busy="true">
+                    <div className="shimmer-bar" style={{ width: "94%" }} />
+                    <div className="shimmer-bar" style={{ width: "80%" }} />
+                  </div>
+                ) : (
+                  <>
+                    {/* Gõ chữ khi vừa sinh (typing); xong -> RTE sửa thật (giữ định dạng khi quay lại). */}
+                    <Typewriter value={s[k]} typing={typing}>
+                      <div id={`skel-proc-${i}-${k}`} className={err[k] ? "rtc-err" : undefined}>
+                        <RichTextCell
+                          value={s[k] || ""}
+                          onChange={(v) => update(i, k, v)}
+                          placeholder={`Bấm để soạn ${label}…`}
+                          live
+                        />
+                      </div>
+                    </Typewriter>
+                    {err[k] && <p className="field-err">{label}: {err[k]}</p>}
+                  </>
+                )}
               </div>
             ))}
           </div>
@@ -2418,7 +2553,7 @@ function ConfigField({ f, value, onChange }) {
 }
 
 // Bước 6-8 (flow): xem học liệu (bản HS + bản GV), duyệt/sinh lại từng cái, rồi đồng bộ.
-function GeneratedView({ materials, busy, onApprove, onApproveAll, onSaveEdit, onSync }) {
+function GeneratedView({ materials, busy, genPending = 0, onApprove, onApproveAll, onSaveEdit, onSync }) {
   const approvedCount = materials.filter((m) => m.approved).length;
   const allApproved = materials.length > 0 && approvedCount === materials.length;
   // Số hoạt động có ít nhất 1 học liệu đã duyệt -> AI sẽ viết lại mục d) cho bấy nhiêu hoạt động.
@@ -2577,7 +2712,16 @@ function MaterialCard({ m, busy, onApprove, onSaveEdit }) {
           </div>
         )}
       </div>
-      {!editing && isQuizMaterial(m) ? (
+      {m.pending ? (
+        <div className="material-views mat-card-loading" aria-busy="true">
+          <p className="khung-loading-status" role="status">
+            <Icon name="sparkles" /> Đang sinh nội dung…
+          </p>
+          <div className="shimmer-bar" style={{ width: "95%" }} />
+          <div className="shimmer-bar" style={{ width: "88%" }} />
+          <div className="shimmer-bar" style={{ width: "72%" }} />
+        </div>
+      ) : !editing && isQuizMaterial(m) ? (
         <QuizPairedView studentView={m.student_view} teacherView={m.teacher_view} />
       ) : (
         <div className={`material-views${editing ? " editing" : ""}`}>
@@ -2982,6 +3126,38 @@ function EditorSection({ num, title, hint, children }) {
   );
 }
 
+// Nấc 1 streaming: bấm "Tạo khung" -> hiện NGAY bộ khung rỗng (mục tiêu/thiết bị/tiến trình)
+// với shimmer thay vì kẹt ở card giới thiệu suốt ~30-40s. Chưa điền dữ liệu thật (nấc sau).
+function KhungLoading() {
+  const Bar = ({ w }) => <div className="shimmer-bar" style={{ width: w }} />;
+  return (
+    <div className="khung-loading" aria-busy="true">
+      <p className="khung-loading-status" role="status">
+        <Icon name="sparkles" /> Đang dựng khung giáo án…{" "}
+        <span className="muted">(thường ~30–40 giây)</span>
+      </p>
+      <EditorSection num="I" title="Mục tiêu bài học" hint="Tổng quan và mục tiêu theo CV 5512.">
+        <Bar w="92%" />
+        <Bar w="83%" />
+        <Bar w="88%" />
+      </EditorSection>
+      <EditorSection num="II" title="Thiết bị dạy học & học liệu" hint="AI đề xuất, bạn sửa được sau.">
+        <Bar w="70%" />
+        <Bar w="58%" />
+      </EditorSection>
+      <EditorSection num="III" title="Tiến trình dạy học" hint="Các hoạt động và thời lượng.">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="khung-loading-act">
+            <Bar w="38%" />
+            <Bar w="95%" />
+            <Bar w="86%" />
+          </div>
+        ))}
+      </EditorSection>
+    </div>
+  );
+}
+
 function Field({ id, icon, label, children, fieldKey, onRegen, regenBusy, sources, citation }) {
   return (
     <div className="field-block card" id={id}>
@@ -3049,25 +3225,51 @@ const OBJ_PARTS = [
   ["pham_chat", "3. Về phẩm chất"],
 ];
 
+// Mỗi dòng mục tiêu = 1 ô rich text (đậm/nghiêng/x₂… như các ô khác). Vẫn giữ cấu trúc 3 nhóm ×
+// danh sách dòng: mỗi phần tử mảng là 1 chuỗi HTML. Thêm/xóa dòng bằng nút (không còn textarea \n).
 function ObjectivesEditor({ value, onChange, errors, idPrefix }) {
   const obj = Array.isArray(value)
     ? { kien_thuc: value, nang_luc: [], pham_chat: [] }
     : value || {};
-  const setPart = (k) => (v) => onChange({ ...obj, [k]: v });
+  const linesOf = (k) => (Array.isArray(obj[k]) ? obj[k] : obj[k] ? [obj[k]] : []);
+  const setLines = (k, arr) => onChange({ ...obj, [k]: arr });
+  const updateLine = (k, i, v) => setLines(k, linesOf(k).map((l, idx) => (idx === i ? v : l)));
+  const addLine = (k) => setLines(k, [...linesOf(k), ""]);
+  const removeLine = (k, i) => setLines(k, linesOf(k).filter((_, idx) => idx !== i));
   return (
-    <div className="diff">
+    <div className="obj-editor">
       {OBJ_PARTS.map(([k, label]) => {
         const err = errors && errors[k];
+        const arr = linesOf(k);
         return (
-          <div key={k}>
+          <div key={k} className="obj-group">
             <label className="small">{label}</label>
-            <LinesTextarea
-              id={idPrefix ? `${idPrefix}-${k}` : undefined}
-              rows={3}
-              value={obj[k]}
-              onChange={setPart(k)}
-              className={err ? "in-err" : undefined}
-            />
+            {arr.map((line, i) => (
+              <div key={i} className="obj-line">
+                <div
+                  id={idPrefix ? `${idPrefix}-${k}-${i}` : undefined}
+                  className={`obj-line-rte${err ? " rtc-err" : ""}`}
+                >
+                  <RichTextCell
+                    value={line}
+                    onChange={(v) => updateLine(k, i, v)}
+                    placeholder="Nhập một mục tiêu…"
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="obj-line-del"
+                  title="Xóa dòng"
+                  aria-label="Xóa dòng mục tiêu"
+                  onClick={() => removeLine(k, i)}
+                >
+                  <Icon name="x" />
+                </button>
+              </div>
+            ))}
+            <button type="button" className="linklike obj-add" onClick={() => addLine(k)}>
+              + Thêm dòng
+            </button>
             {err && <p className="field-err">{err}</p>}
           </div>
         );

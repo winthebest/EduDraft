@@ -225,6 +225,11 @@ export const api = {
   // Flow Bước 2: sinh CHỈ khung giáo án (mục tiêu + thiết bị dự kiến + tiến trình).
   generateSkeleton: (id, signal) =>
     request(`/api/v1/projects/${id}/generate-skeleton`, { method: "POST", signal }),
+  // Nấc 2 streaming: đợt 1 sinh khung nhẹ (hiện ngay), đợt 2 điền b/c cho các hoạt động.
+  skeletonOutline: (id, signal) =>
+    request(`/api/v1/projects/${id}/skeleton/outline`, { method: "POST", signal }),
+  skeletonDetails: (id, signal) =>
+    request(`/api/v1/projects/${id}/skeleton/details`, { method: "POST", signal }),
   // Flow Bước 3: AI đề xuất loại học liệu theo từng hoạt động (chưa sinh nội dung).
   proposeMaterials: (id, signal) =>
     request(`/api/v1/projects/${id}/propose-materials`, { method: "POST", signal }),
@@ -237,6 +242,9 @@ export const api = {
   // Flow Bước 6: sinh nội dung các học liệu đã chọn (bản HS + bản GV).
   generateMaterials: (id, signal) =>
     request(`/api/v1/projects/${id}/generate-materials`, { method: "POST", signal }),
+  // Streaming học liệu: sinh 1 học liệu (FE gọi tuần tự -> mỗi card hiện dần).
+  generateMaterial: (id, body, signal) =>
+    request(`/api/v1/projects/${id}/generate-material`, { method: "POST", body, signal }),
   // Flow Bước 7: duyệt / bỏ duyệt 1 học liệu.
   approveMaterial: (id, materialId, approved) =>
     request(`/api/v1/projects/${id}/materials/${materialId}/approve`, {

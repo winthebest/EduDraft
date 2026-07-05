@@ -16,6 +16,7 @@ from typing import Any
 
 from src.config import get_settings
 from src.services.llm import LLMError, call_json, llm_available
+from src.services.rich_text import plain
 
 logger = logging.getLogger(__name__)
 
@@ -170,11 +171,12 @@ def mock_slide_plan(context: dict[str, Any], draft: dict[str, Any]) -> dict[str,
 
     objs = draft.get("objectives") or {}
     obj_bullets: list[str] = []
+    # Mục tiêu có thể là rich text -> strip HTML để text slide không dính thẻ.
     if isinstance(objs, dict):
         for key in ("kien_thuc", "nang_luc", "pham_chat"):
-            obj_bullets += list(objs.get(key) or [])
+            obj_bullets += [plain(x) for x in (objs.get(key) or [])]
     elif isinstance(objs, list):
-        obj_bullets = list(objs)
+        obj_bullets = [plain(x) for x in objs]
     if obj_bullets:
         slides.append({
             "type": "objectives", "title": "Mục tiêu bài học",
