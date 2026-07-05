@@ -670,6 +670,20 @@ class IngestOut(BaseModel):
     status: str  # embedded khi thành công, failed khi lỗi
 
 
+class ContentCheck(BaseModel):
+    """Kết quả LLM kiểm nội dung PDF sau OCR: có phải Hóa học + nhận diện là bài nào.
+
+    Minh bạch để GV tự soi (không phải cổng chặn cứng). `degraded=True` khi LLM lỗi/tắt và
+    verdict lấy từ keyword/regex — FE hiện dạng "chưa chắc".
+    """
+
+    is_chemistry: bool = True
+    confidence: str = "medium"  # high | medium | low
+    detected_lesson: str = ""  # "Bài N: <tên>" nếu nhận ra, "" nếu không rõ
+    reason: str = ""
+    degraded: bool = False
+
+
 class PdfExtractOut(BaseModel):
     """FR-02 — kết quả trích text PDF (chưa lưu; giáo viên rà rồi mới lưu nguồn)."""
 
@@ -678,6 +692,7 @@ class PdfExtractOut(BaseModel):
     num_pages: int
     low_confidence: bool
     used_ocr: bool = False
+    content_check: ContentCheck | None = None
 
 
 class SourceChunk(BaseModel):

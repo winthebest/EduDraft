@@ -74,6 +74,10 @@ class Settings(BaseSettings):
     # bước sinh nội dung. Trống -> dùng generator_model. Model tên chứa "thinking"/"qwq" sẽ
     # tự chạy streaming trong call_json (DashScope bắt buộc stream cho model thinking).
     review_model: str = ""
+    # Kiểm nội dung PDF sau OCR bằng LLM (đúng môn Hóa? là bài nào?) — dùng model classify
+    # (trống -> resolved_model). Tắt (=false) nếu muốn tiết kiệm RPM: khi tắt, extract-pdf
+    # KHÔNG gắn content_check, FE về hành vi cũ. LLM lỗi -> tự degrade về keyword, không chặn.
+    content_check_enabled: bool = True
 
     llm_temperature: float = Field(default=0.4, ge=0.0, le=2.0)
     # Core (Call 1) sinh giáo án dài (~8k ký tự) có thể mất 40-60s với model pro -> để

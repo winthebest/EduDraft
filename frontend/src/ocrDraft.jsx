@@ -64,6 +64,7 @@ export function OcrDraftProvider({ children }) {
   const [lowConfidence, setLowConfidence] = useState(false);
   const [usedOcr, setUsedOcr] = useState(false);
   const [extractError, setExtractError] = useState("");
+  const [contentCheck, setContentCheck] = useState(null); // verdict LLM: đúng Hóa? là bài nào?
   const abortRef = useRef(null);
 
   // Lưu các trường gõ tay -> F5 giữ lại thông tin đã nhập (không giữ nội dung OCR).
@@ -84,6 +85,7 @@ export function OcrDraftProvider({ children }) {
     setLowConfidence(false);
     setUsedOcr(false);
     setExtractError("");
+    setContentCheck(null);
     setDraft((prev) => ({ ...prev, source_text: "" }));
   }, []);
 
@@ -98,6 +100,7 @@ export function OcrDraftProvider({ children }) {
     setExtractError("");
     setLowConfidence(false);
     setUsedOcr(false);
+    setContentCheck(null);
 
     if (file.size > MAX_UPLOAD_BYTES) {
       setExtractError(
@@ -117,6 +120,7 @@ export function OcrDraftProvider({ children }) {
         setSourceName(file.name);
         setLowConfidence(Boolean(res.low_confidence));
         setUsedOcr(Boolean(res.used_ocr));
+        setContentCheck(res.content_check || null);
         if (res.low_confidence) {
           setExtractError(
             "PDF scan có trang chưa trích được — thử file rõ hơn, hoặc kiểm tra lại ở bước rà giáo án.",
@@ -161,6 +165,7 @@ export function OcrDraftProvider({ children }) {
     setLowConfidence(false);
     setUsedOcr(false);
     setExtractError("");
+    setContentCheck(null);
   }, []);
 
   return (
@@ -168,6 +173,7 @@ export function OcrDraftProvider({ children }) {
       value={{
         draft, setDraft,
         sourceName, extracting, lowConfidence, usedOcr, extractError, setExtractError,
+        contentCheck,
         extractFile, cancelExtract, clearSource, resetDraft,
       }}
     >

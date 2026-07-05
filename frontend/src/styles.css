@@ -639,6 +639,19 @@ textarea { resize: vertical; min-height: 3rem; }
 .warn-banner ul { margin: 0.2rem 0 0; padding-left: 1.1rem; }
 .info-banner { background: #eff6ff; color: #1e3a5f; border: 1px solid #bfdbfe; }
 .linklike { background: none; border: 0; padding: 0; color: var(--primary); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.content-status { margin: 10px 0 0; padding: 11px 13px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface-2); }
+.content-status-head { margin: 0 0 6px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.content-status-line { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 0.92rem; font-weight: 600; }
+.content-status-line svg { width: 18px; height: 18px; flex: none; }
+.content-status-line.ok { color: #059669; }
+.content-status-line.bad { color: #b91c1c; }
+.content-status-line.warn { color: #b45309; }
+.content-status-desc { margin: 5px 0 0; font-size: 0.82rem; color: var(--muted); line-height: 1.45; }
+@media (prefers-color-scheme: dark) {
+  .content-status-line.ok { color: #6ee7b7; }
+  .content-status-line.bad { color: #fca5a5; }
+  .content-status-line.warn { color: #fcd34d; }
+}
 .info-banner.small { font-size: 0.82rem; }
 @media (prefers-color-scheme: dark) {
   .info-banner { background: rgba(37, 99, 235, 0.14); color: #bfdbfe; border-color: rgba(59, 130, 246, 0.4); }

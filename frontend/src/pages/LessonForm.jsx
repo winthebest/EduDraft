@@ -27,52 +27,22 @@ const GRADE_OPTIONS = [
 // "Khung CV 5512 (Phụ lục IV - Bộ GD&ĐT)" -> "Khung CV 5512".
 const shortTemplateName = (name) => (name || "").replace(/\s*\(.*\)\s*$/, "").trim();
 
-// --- Khớp TÊN BÀI đã gõ với TIÊU ĐỀ BÀI in trong nội dung OCR (không so tên file, không so
-//     toàn thân tài liệu). SGK in "BÀI n: <tên bài>" ở đầu -> trích đúng dòng đó rồi đối chiếu. ---
+// --- So SỐ BÀI (chỉ số bài, không so từ khóa) giữa tên GV gõ và bài phát hiện trong tài liệu.
+//     Khớp tên mờ giờ do LLM lo (content_check.detected_lesson) + hiện nhãn cho GV tự soi;
+//     ở đây chỉ giữ lưới nhanh: hai số bài khác nhau = up nhầm bài -> cảnh báo mềm. ---
 const _stripAccents = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "");
-// Từ nối/hư từ tiếng Việt — bỏ khi rút "từ khóa" của tên bài để so khớp.
-const _TITLE_STOPWORDS = new Set([
-  "bai", "cua", "va", "cac", "mot", "trong", "ve", "cho", "voi", "la", "co",
-  "theo", "den", "nhung", "cung", "hoac", "khi", "tai", "tren", "duoi",
-]);
-const _titleKeywords = (title) => [
-  ...new Set(
-    _stripAccents(String(title).toLowerCase())
-      .replace(/[^a-z0-9\s]/g, " ")
-      .split(/\s+/)
-      .filter((w) => w.length >= 3 && !_TITLE_STOPWORDS.has(w)),
-  ),
-];
-// Số bài (vd "Bài 7" -> "7") — dùng để so nhanh: hai số khác nhau là lệch chắc chắn.
+// Số bài (vd "Bài 7" -> "7"). Hai số khác nhau là lệch chắc chắn.
 const _baiNumber = (s) => {
   const m = _stripAccents(String(s).toLowerCase()).match(/\bbai\s*(\d{1,2})\b/);
   return m ? m[1] : null;
 };
-// Trích DÒNG TIÊU ĐỀ BÀI trong nội dung OCR: từ "bài n" tới hết dòng (tối đa 120 ký tự).
-// Lấy lần xuất hiện đầu — với PDF 1 bài, đó là tiêu đề ở đầu tài liệu.
+// Trích DÒNG TIÊU ĐỀ BÀI trong OCR (fallback khi LLM không trả detected_lesson).
 const _ocrLessonTitle = (source) => {
   const m = _stripAccents(String(source).toLowerCase()).match(
     /\bbai\s*\d{1,2}\s*[:.\-–]?\s*[^\n]{0,120}/,
   );
   return m ? m[0] : "";
 };
-const _TITLE_MATCH_RATIO = 0.5;
-// True nếu tên bài đã gõ KHỚP tiêu đề bài trong OCR. Không đủ căn cứ (tài liệu ngắn/không
-// đọc được, hoặc OCR không có dòng "Bài n:") -> coi như khớp, KHÔNG chặn.
-function titleMatchesSource(title, source) {
-  if (!source || source.trim().length < 200) return true;
-  const ocrTitle = _ocrLessonTitle(source);
-  if (!ocrTitle) return true;
-  // 1) So SỐ BÀI: cả hai đều ghi số mà khác nhau -> lệch chắc chắn (gõ Bài 7 / OCR Bài 2).
-  const a = _baiNumber(title);
-  const b = _baiNumber(ocrTitle);
-  if (a && b && a !== b) return false;
-  // 2) So TỪ KHÓA tên bài với DÒNG TIÊU ĐỀ (không phải toàn thân) -> chặt và ít nhiễu hơn.
-  const kws = _titleKeywords(title);
-  if (kws.length === 0) return true;
-  const hits = kws.filter((w) => ocrTitle.includes(w)).length;
-  return hits / kws.length >= _TITLE_MATCH_RATIO;
-}
 
 // Admin (xem panel debug OCR) xác định theo email allowlist — cấu hình qua
 // VITE_ADMIN_EMAILS (phân tách bằng dấu phẩy); mặc định tài khoản demo.
@@ -120,6 +90,8 @@ export default function LessonForm() {
   const [error, setError] = useState(""); // lỗi validation/tạo bài (khác lỗi trích ở context)
   const [templates, setTemplates] = useState([]);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [confirmMismatch, setConfirmMismatch] = useState(null); // {detected} | null — cảnh báo số bài
+  const mismatchAckRef = useRef(false); // GV đã xác nhận "vẫn dùng" dù lệch số bài
 
   // Bản nháp form + trạng thái trích tài liệu nằm ở context TOÀN CỤC (ocrDraft.jsx): rời trang
   // giữa lúc trích (~30-40s) rồi quay lại vẫn nguyên trạng, có pill dẫn về, huỷ được request.
@@ -131,6 +103,7 @@ export default function LessonForm() {
     lowConfidence,
     usedOcr,
     extractError,
+    contentCheck,
     extractFile,
     cancelExtract,
     clearSource,
@@ -161,6 +134,16 @@ export default function LessonForm() {
 
   // Gợi ý tên bài theo bộ sách + khối (vd: Hóa 10 Cánh Diều). Rỗng -> nhập tay.
   const lessonOptions = getLessonOptions(f.textbook_series, f.grade_level);
+
+  // Sắc thái verdict kiểm nội dung: ok = đúng Hóa (chắc) · bad = không phải Hóa (chắc) ·
+  // warn = chưa chắc / degraded (LLM lỗi). null = chưa có (chưa upload / txt-md).
+  const ccTone = !contentCheck
+    ? null
+    : contentCheck.is_chemistry && !contentCheck.degraded
+    ? "ok"
+    : !contentCheck.is_chemistry && contentCheck.confidence === "high" && !contentCheck.degraded
+    ? "bad"
+    : "warn";
 
   // FR-16: nạp danh sách khung giáo án (mặc định CV 5512).
   useEffect(() => {
@@ -236,13 +219,13 @@ export default function LessonForm() {
       );
       return;
     }
-    // Chặn khi tên bài KHÔNG khớp tài liệu nguồn (vd gõ "Bài 7…" nhưng upload PDF Bài 2)
-    // -> tránh giáo án bám nhầm nguồn. Tài liệu ngắn/không đọc được thì không chặn.
-    if (f.source_text.trim() && !titleMatchesSource(titleTrim, f.source_text)) {
-      setError(
-        'Tên bài không khớp với tài liệu nguồn đã tải lên. Hãy kiểm tra lại tên bài, ' +
-          'hoặc bấm "Đổi file" để chọn đúng tài liệu của bài này.',
-      );
+    // Cảnh báo MỀM khi số bài lệch (gõ "Bài 7" nhưng tài liệu là "Bài 2") -> có thể up nhầm
+    // bài. KHÔNG chặn cứng (khớp tên do LLM/nhãn lo) — hỏi xác nhận, GV vẫn tiếp tục được.
+    const detectedLesson = contentCheck?.detected_lesson || _ocrLessonTitle(f.source_text);
+    const baiTyped = _baiNumber(titleTrim);
+    const baiDoc = _baiNumber(detectedLesson);
+    if (baiTyped && baiDoc && baiTyped !== baiDoc && !mismatchAckRef.current) {
+      setConfirmMismatch({ detected: detectedLesson });
       return;
     }
     setSaving(true);
@@ -397,11 +380,7 @@ export default function LessonForm() {
               <Icon name="upload" />
             </span>
             <div>
-              <h3 className="section-title">Tài liệu nguồn *</h3>
-              <p className="section-sub">
-                Bắt buộc — giáo án bám sát SGK nhờ tài liệu này (RAG). Chưa có file? Dùng một
-                tài liệu mẫu bên dưới.
-              </p>
+              <h3 className="section-title">Tài liệu nguồn</h3>
             </div>
           </div>
 
@@ -440,6 +419,35 @@ export default function LessonForm() {
                   <Icon name="upload" /> Đổi / xóa file
                 </button>
               </div>
+
+              {/* Trạng thái kiểm nội dung (plan B): tiêu đề + dòng verdict + mô tả. */}
+              {contentCheck && (
+                <div className={`content-status ${ccTone}`}>
+                  <p className="content-status-head">Trạng thái kiểm tra</p>
+                  <p className={`content-status-line ${ccTone}`}>
+                    {ccTone === "ok" ? (
+                      <>
+                        <Icon name="checkCircle" /> Phù hợp với môn Hóa học
+                      </>
+                    ) : ccTone === "bad" ? (
+                      <>
+                        <Icon name="warning" /> Không phải tài liệu môn Hóa học
+                      </>
+                    ) : (
+                      <>
+                        <Icon name="info" /> Chưa chắc chắn
+                      </>
+                    )}
+                  </p>
+                  <p className="content-status-desc">
+                    {ccTone === "ok"
+                      ? "EduDraft hiện chỉ hỗ trợ môn Hóa học. Tài liệu này có thể dùng làm nguồn để soạn bài."
+                      : ccTone === "bad"
+                      ? `EduDraft hiện chỉ hỗ trợ môn Hóa học.${contentCheck.reason ? ` ${contentCheck.reason}` : ""} Nên bấm “Đổi / xóa file” để chọn tài liệu Hóa học.`
+                      : "Chưa xác định rõ đây có phải tài liệu Hóa học — nên kiểm tra lại. Vẫn dùng được để soạn bài."}
+                  </p>
+                </div>
+              )}
 
               {lowConfidence && (
                 <p className="banner warn-banner small">
@@ -536,22 +544,17 @@ export default function LessonForm() {
           </p>
         )}
 
-        {/* Lý do nút "Soạn bài" bị khóa — nói rõ TẠI CHỖ thay vì chỉ tooltip, để không còn
-            cảnh "form đầy đủ mà nút chết không hiểu vì sao". */}
-        {!saving && (gen || extracting) && (
+        {/* Lý do nút "Soạn bài" bị khóa khi đang soạn một bài khác (chỉ 1 bài/lần). */}
+        {!saving && gen && (
           <p className="banner info-banner small" role="status">
             <Icon name="lock" />
-            {gen ? (
-              <span>
-                Nút “Soạn bài” tạm khóa vì <b>đang soạn một bài khác</b> (mỗi lúc chỉ chạy 1 bài).{" "}
-                <button type="button" className="linklike" onClick={() => navigate(`/projects/${gen.projectId}`)}>
-                  Mở bài đang chạy
-                </button>{" "}
-                — xong bài đó là tạo tiếp được.
-              </span>
-            ) : (
-              <span>Nút “Soạn bài” tạm khóa vì <b>đang trích tài liệu nguồn</b>. Đợi trích xong (hoặc bấm Huỷ) rồi soạn bài.</span>
-            )}
+            <span>
+              Nút “Soạn bài” tạm khóa vì <b>đang soạn một bài khác</b> (mỗi lúc chỉ chạy 1 bài).{" "}
+              <button type="button" className="linklike" onClick={() => navigate(`/projects/${gen.projectId}`)}>
+                Mở bài đang chạy
+              </button>{" "}
+              — xong bài đó là tạo tiếp được.
+            </span>
           </p>
         )}
 
@@ -611,6 +614,22 @@ export default function LessonForm() {
         danger
         onCancel={() => setConfirmCancel(false)}
         onConfirm={discardAndLeave}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmMismatch)}
+        title="Tài liệu có vẻ khác bài đang soạn"
+        message={
+          `Bạn đang soạn "${f.title.trim()}" nhưng tài liệu đính kèm có vẻ là ` +
+          `"${confirmMismatch?.detected || ""}". Có thể bạn tải nhầm file. Vẫn tiếp tục?`
+        }
+        confirmLabel="Vẫn tiếp tục"
+        onCancel={() => setConfirmMismatch(null)}
+        onConfirm={() => {
+          mismatchAckRef.current = true;
+          setConfirmMismatch(null);
+          createProject();
+        }}
       />
     </div>
   );
