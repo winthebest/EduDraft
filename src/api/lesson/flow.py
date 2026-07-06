@@ -18,6 +18,7 @@ from src.api.lesson.common import (
 )
 from src.models.schemas import (
     ApproveMaterialRequest,
+    GenerateMaterialIn,
     GenerateMaterialsResponse,
     MaterialResponse,
     ProposeMaterialsResponse,
@@ -28,7 +29,7 @@ from src.models.schemas import (
     SyncResponse,
     UpdateMaterialRequest,
 )
-from src.services import generator
+from src.services import citations, generator
 from src.services.assemble import assemble_giaoan
 from src.services.rich_text import is_rich
 from src.storage import repositories
@@ -124,6 +125,11 @@ async def generate_skeleton(project_id: int, db: DbDep, user: QuotaUserDep) -> S
     def _run() -> tuple[list, dict, bool]:
         srcs = retrieve_or_degrade(documents, context)
         skel, mock = generator.generate_skeleton(context, srcs)
+        # Citation (Method B): gắn nguồn bám nhất cho từng ô + chấm căn cứ + danh sách nguồn khung (C).
+        proc = skel.get("procedure") or []
+        citations.attach_activity_sources(proc, project_id=project_id)
+        citations.judge_citation_faithfulness(proc)
+        skel["khung_sources"] = citations.summarize_khung_sources(srcs)
         return srcs, skel, mock
 
     started = time.perf_counter()
@@ -161,6 +167,105 @@ async def generate_skeleton(project_id: int, db: DbDep, user: QuotaUserDep) -> S
         stage=stage,
         used_mock=used_mock,
         elapsed_seconds=elapsed,
+    )
+
+
+@router.post("/{project_id}/skeleton/outline", response_model=SkeletonResponse)
+async def generate_skeleton_outline(project_id: int, db: DbDep, user: QuotaUserDep) -> SkeletonResponse:
+    """Nấc 2 — ĐỢT 1: sinh KHUNG NHẸ (cấu trúc + mục tiêu, CHƯA b/c) để FE hiện khung NGAY,
+    rồi gọi /skeleton/details điền chi tiết. Merge vào draft + stage -> skeleton như bản đủ."""
+    project = get_owned(db, project_id, user)
+    documents = _project_documents(db, project_id)
+    context = build_context(project)
+    db.close()
+
+    def _run() -> tuple[list, dict, bool]:
+        srcs = retrieve_or_degrade(documents, context)
+        skel, mock = generator.generate_skeleton_outline(context, srcs)
+        # Outline chưa có b/c -> chỉ gắn nguồn cấp khung (C); trích dẫn từng hoạt động (B)
+        # tính ở bước /skeleton/details khi đã có nội dung.
+        skel["khung_sources"] = citations.summarize_khung_sources(srcs)
+        return srcs, skel, mock
+
+    started = time.perf_counter()
+    sources, skeleton, used_mock = await run_in_threadpool(_run)
+    elapsed = round(time.perf_counter() - started, 2)
+    logger.info("skeleton-outline: project=%d trong %.2fs (used_mock=%s)", project_id, elapsed, used_mock)
+
+    with SessionLocal() as wdb:
+        project = get_owned(wdb, project_id, user)
+        existing = repositories.get_draft(wdb, project_id)
+        content = dict(existing.content_json or {}) if existing else {}
+        content.update(skeleton)
+        repositories.upsert_draft(
+            wdb, project_id, content_json=content,
+            checklist_json=(existing.checklist_json if existing else []),
+            source_chunks_json=sources,
+        )
+        mark_draft_dirty(wdb, project)
+        set_stage(wdb, project, "skeleton")
+        stage = project.stage
+
+    return SkeletonResponse(
+        project_id=project_id, draft=content, stage=stage,
+        used_mock=used_mock, elapsed_seconds=elapsed,
+    )
+
+
+@router.post("/{project_id}/skeleton/details", response_model=SkeletonResponse)
+async def fill_skeleton_details(project_id: int, db: DbDep, user: QuotaUserDep) -> SkeletonResponse:
+    """Nấc 2 — ĐỢT 2: điền b) nội dung + c) sản phẩm cho mọi hoạt động (1 call), merge theo
+    phase_id vào draft hiện có. Cần đã có outline (draft). Lỗi/không key -> giữ nguyên outline."""
+    project = get_owned(db, project_id, user)
+    draft, outline = _draft_content_or_404(db, project_id)
+    context = build_context(project)
+    src_chunks = list(draft.source_chunks_json or [])
+    db.close()
+
+    def _run() -> tuple[dict, bool]:
+        return generator.fill_skeleton_details(context, outline, src_chunks)
+
+    started = time.perf_counter()
+    details, used_mock = await run_in_threadpool(_run)
+    elapsed = round(time.perf_counter() - started, 2)
+    detail_map = {d.get("phase_id"): d for d in (details.get("procedure") or []) if d.get("phase_id")}
+    logger.info("skeleton-details: project=%d trong %.2fs (used_mock=%s, %d/%d hoạt động điền)",
+                project_id, elapsed, used_mock, len(detail_map), len(outline.get("procedure") or []))
+
+    with SessionLocal() as wdb:
+        project = get_owned(wdb, project_id, user)
+        existing = repositories.get_draft(wdb, project_id)
+        content = dict(existing.content_json or {}) if existing else {}
+        # Merge-key: chỉ điền b/c vào đúng hoạt động theo phase_id, giữ nguyên phần GV đã sửa.
+        proc = [dict(s) for s in (content.get("procedure") or [])]
+        for s in proc:
+            d = detail_map.get(s.get("phase_id"))
+            if not d:
+                continue
+            for k in ("muc_tieu", "noi_dung", "san_pham"):
+                if d.get(k):
+                    s[k] = d[k]
+        checklist = existing.checklist_json if existing else []
+        src_json = existing.source_chunks_json if existing else []
+        stage = project.stage
+
+    # Citation (Method B): giờ ô đã có b/c -> truy hồi ngược gắn nguồn + chấm căn cứ (blocking -> threadpool).
+    def _cite() -> None:
+        citations.attach_activity_sources(proc, project_id=project_id)
+        citations.judge_citation_faithfulness(proc)
+
+    await run_in_threadpool(_cite)
+    content["procedure"] = proc
+
+    with SessionLocal() as wdb:
+        repositories.upsert_draft(
+            wdb, project_id, content_json=content,
+            checklist_json=checklist, source_chunks_json=src_json,
+        )
+
+    return SkeletonResponse(
+        project_id=project_id, draft=content, stage=stage,
+        used_mock=used_mock, elapsed_seconds=elapsed,
     )
 
 
@@ -358,6 +463,77 @@ async def generate_materials(
     )
     return GenerateMaterialsResponse(
         project_id=project_id, materials=materials, stage=stage, used_mock=used_mock
+    )
+
+
+@router.post("/{project_id}/generate-material", response_model=GenerateMaterialsResponse)
+async def generate_one_material(
+    project_id: int, payload: GenerateMaterialIn, db: DbDep, user: QuotaUserDep
+) -> GenerateMaterialsResponse:
+    """Streaming học liệu — sinh MỘT học liệu đã chọn (FE gọi tuần tự -> mỗi card hiện dần).
+
+    Dùng source_chunks đã lưu ở draft (KHÔNG re-retrieve mỗi lần -> không tốn thêm embedding).
+    Trả CẢ danh sách generated_materials hiện có (đã thêm cái mới) để FE cập nhật trực tiếp.
+    """
+    project = get_owned(db, project_id, user)
+    draft, content = _draft_content_or_404(db, project_id)
+    step = next(
+        (s for s in (content.get("procedure") or []) if s.get("phase_id") == payload.phase_id),
+        None,
+    )
+    prop = next(
+        (
+            p
+            for p in (content.get("material_proposals") or {}).get(payload.phase_id, [])
+            if p.get("id") == payload.proposal_id
+        ),
+        None,
+    )
+    if step is None or prop is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy hoạt động/đề xuất."
+        )
+    sel = (content.get("selections") or {}).get(payload.phase_id, {}).get(payload.proposal_id, {})
+    config = sel.get("config") or {}
+    src_chunks = list(draft.source_chunks_json or [])  # chunks đã lưu -> không re-retrieve
+    context = build_context(project)
+    db.close()
+
+    def _run() -> tuple[dict, bool]:
+        return generator.generate_material(prop["type"], context, step, config, src_chunks)
+
+    data, used_mock = await run_in_threadpool(_run)
+    material = {
+        "id": prop["id"],
+        "phase_id": payload.phase_id,
+        "type": prop["type"],
+        "title": prop.get("label", ""),
+        "student_view": data["student_view"],
+        "teacher_view": data["teacher_view"],
+        "approved": False,
+        "rev": 0,
+    }
+
+    with SessionLocal() as wdb:
+        project = get_owned(wdb, project_id, user)
+        existing = repositories.get_draft(wdb, project_id)
+        content = dict(existing.content_json or {}) if existing else {}
+        # Thay theo id (nếu sinh lại) rồi thêm -> giữ per-item, không nhân đôi.
+        mats = [m for m in (content.get("generated_materials") or []) if m.get("id") != material["id"]]
+        mats.append(material)
+        content["generated_materials"] = mats
+        content["_mat_skel_sig"] = _skel_sig(content)
+        repositories.upsert_draft(
+            wdb, project_id, content_json=content,
+            checklist_json=(existing.checklist_json if existing else []),
+            source_chunks_json=(existing.source_chunks_json if existing else []),
+        )
+        mark_draft_dirty(wdb, project)
+        set_stage(wdb, project, "generated")  # +1 từ configured; các lần sau no-op
+        stage = project.stage
+
+    return GenerateMaterialsResponse(
+        project_id=project_id, materials=mats, stage=stage, used_mock=used_mock
     )
 
 

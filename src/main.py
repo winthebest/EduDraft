@@ -44,10 +44,10 @@ async def lifespan(app: FastAPI):
         logging.getLogger(name).setLevel(level)
     init_db()  # tạo bảng + seed demo account
     print(f"Starting {settings.app_name} in {settings.app_env} mode")
-    # Embedding all-in Voyage; in rõ đã cấu hình key chưa -> thiếu key thì RAG trả [].
+    # Embedding theo EMBEDDING_PROVIDER; in rõ đã có key chưa -> thiếu key thì RAG trả [].
     print(
-        f"Embedding = Voyage ({settings.voyage_model}, dim={settings.embedding_dimension}), "
-        f"có VOYAGE_API_KEY={settings.voyage_configured}"
+        f"Embedding = {settings.embedding_provider} ({settings.resolved_embedding_model}, "
+        f"dim={settings.embedding_dimension}), configured={settings.embedding_configured}"
     )
     from src.meminfo import peak_rss_mb
 

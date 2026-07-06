@@ -4,23 +4,13 @@ import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import Icon from "../components/Icon.jsx";
-import SelectMenu from "../components/SelectMenu.jsx";
 import Toast from "../components/Toast.jsx";
 
 const TABS = [
   { key: "profile", label: "Hồ sơ" },
-  { key: "preferences", label: "Tùy chọn" },
   { key: "subscription", label: "Gói dịch vụ" },
 ];
 
-// Tùy chọn lưu cục bộ (trình duyệt) — dùng để điền sẵn form Tạo bài học. LessonForm đọc key này.
-export const PREFS_KEY = "c2.prefs";
-const SERIES = [
-  { value: "KNTT", label: "Kết nối tri thức" },
-  { value: "CTST", label: "Chân trời sáng tạo" },
-  { value: "CanhDieu", label: "Cánh diều" },
-];
-const GRADES = [10, 11, 12];
 
 // Tính năng gói Pro (đang phát triển — hiển thị dạng "Sắp ra mắt").
 const PRO_FEATURES = [
@@ -34,25 +24,12 @@ const PRO_FEATURES = [
   "AI thông minh hơn cho bài khó: nhập đề bài dài hơn, đưa thêm nhiều tài liệu và yêu cầu cần đạt để giáo án bám sát ý bạn hơn",
 ];
 
-function readPrefs() {
-  try {
-    return JSON.parse(localStorage.getItem(PREFS_KEY)) || {};
-  } catch {
-    return {};
-  }
-}
-
 export default function Settings() {
   const { user, setUser } = useAuth();
   const [params, setParams] = useSearchParams();
   const tab = TABS.some((t) => t.key === params.get("tab")) ? params.get("tab") : "profile";
   const setTab = (k) => setParams(k === "profile" ? {} : { tab: k });
 
-  const [prefs, setPrefs] = useState(() => ({
-    grade_level: 10,
-    textbook_series: "CanhDieu",
-    ...readPrefs(),
-  }));
   const [toast, setToast] = useState("");
   const [billing, setBilling] = useState("monthly"); // chu kỳ thanh toán gói Pro
 
@@ -118,15 +95,6 @@ export default function Settings() {
       setPwError(err.message || "Đổi mật khẩu không thành công.");
     } finally {
       setPwSaving(false);
-    }
-  }
-
-  function savePrefs() {
-    try {
-      localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
-      setToast("Đã lưu tùy chọn trên trình duyệt này.");
-    } catch {
-      setToast("Không lưu được tùy chọn (trình duyệt chặn lưu trữ).");
     }
   }
 
@@ -282,49 +250,6 @@ export default function Settings() {
             </div>
           </form>
         </>
-      )}
-
-      {tab === "preferences" && (
-        <div className="card settings-card">
-          <div className="section-head">
-            <span className="section-ic">
-              <Icon name="list" />
-            </span>
-            <div>
-              <h3 className="section-title">Tùy chọn mặc định</h3>
-              <p className="section-sub">
-                Tự điền sẵn khi bạn tạo bài học mới. Lưu trên trình duyệt này.
-              </p>
-            </div>
-          </div>
-          <div className="row">
-            <div className="col">
-              <label>Khối lớp mặc định</label>
-              <SelectMenu
-                block
-                ariaLabel="Khối lớp mặc định"
-                value={prefs.grade_level}
-                options={GRADES.map((g) => ({ value: g, label: `Lớp ${g}` }))}
-                onChange={(v) => setPrefs((p) => ({ ...p, grade_level: v }))}
-              />
-            </div>
-            <div className="col">
-              <label>Bộ sách mặc định</label>
-              <SelectMenu
-                block
-                ariaLabel="Bộ sách mặc định"
-                value={prefs.textbook_series}
-                options={SERIES}
-                onChange={(v) => setPrefs((p) => ({ ...p, textbook_series: v }))}
-              />
-            </div>
-          </div>
-          <div className="form-actions settings-actions">
-            <button type="button" className="btn btn-primary" onClick={savePrefs}>
-              <Icon name="save" /> Lưu tùy chọn
-            </button>
-          </div>
-        </div>
       )}
 
       {tab === "subscription" && (

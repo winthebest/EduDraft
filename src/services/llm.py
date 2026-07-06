@@ -202,7 +202,10 @@ def call_vision(prompt: str, images_b64: list[str], system: str | None = None) -
     messages.append(HumanMessage(content=content))
 
     try:
-        resp = llm.invoke(messages)
+        from src.services.rate_limit import llm_slot
+
+        with llm_slot(s.vision_model):  # OCR vision cũng theo làn RPM riêng của vision model
+            resp = llm.invoke(messages)
     except Exception as exc:  # noqa: BLE001 - gom lỗi để caller fallback
         raise LLMError(f"Gọi vision thất bại: {exc}") from exc
     return resp.content if isinstance(resp.content, str) else str(resp.content)
@@ -241,7 +244,7 @@ def call_json(
         try:
             from src.services.rate_limit import llm_slot
 
-            with llm_slot():  # xếp hàng theo RPM + giới hạn đồng thời (no-op nếu .env tắt)
+            with llm_slot(used_model):  # xếp hàng theo RPM + đồng thời RIÊNG model (no-op nếu tắt)
                 resp = _invoke_collecting(llm, messages, used_model)
             content = resp.content if isinstance(resp.content, str) else str(resp.content)
             data = _extract_json(content)

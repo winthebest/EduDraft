@@ -94,13 +94,15 @@ const stageIdx = (s) => Math.max(0, STAGE_ORDER.indexOf(s));
 // thị quy về "proposed". Backend vẫn giữ stage configured (đi ngầm khi sinh học liệu).
 const normStage = (s) => (s === "configured" ? "proposed" : s || "info");
 // Các hành động "bấm qua bước tiếp theo" -> hiện overlay chờ. Map busy -> câu chờ.
+// KHÔNG có "skeleton": bước khung hiện KhungLoading tại chỗ (streaming), không che modal.
+// Bước đề xuất (duyet/propose/capnhat) vẫn có nhãn cho GIAI ĐOẠN kiểm tra khung; khi đã vào
+// màn Chọn học liệu thì overlay tự tắt (proposePending) để nhường ProposeLoading.
 const STEP_WAIT_LABELS = {
-  skeleton: "Đang tạo khung giáo án…",
-  duyet: "Đang đề xuất học liệu cho từng hoạt động…",
+  duyet: "Đang kiểm tra khung…",
   propose: "Đang đề xuất học liệu…",
   genmat: "Đang tạo học liệu…",
   sync: "Đang đồng bộ học liệu vào giáo án…",
-  capnhat: "Đang cập nhật khung…",
+  capnhat: "Đang kiểm tra khung…",
 };
 // Nhãn + tông màu trạng thái giáo án cho header (thay chữ "draft" trơ trọi).
 const STATUS_META = {
@@ -140,6 +142,9 @@ export default function Editor() {
   // Bước Kiểm tra: kết quả chấm chất lượng (null = chưa chấm / đã bị huỷ do sửa).
   const [evaluation, setEvaluation] = useState(null);
   const [busy, setBusy] = useState("");
+  const [detailsPending, setDetailsPending] = useState(false); // nấc 2 đợt 2: b/c đang điền -> shimmer
+  const [genPending, setGenPending] = useState(0); // số học liệu còn đang sinh -> card shimmer
+  const [proposePending, setProposePending] = useState(false); // đang AI đề xuất học liệu -> ProposeLoading
   const [msg, setMsg] = useState("");
   const [warn, setWarn] = useState(null); // toast cảnh báo { title, items? } (phút vượt / khung lỗi)
   const [aiIssues, setAiIssues] = useState([]); // cờ ngữ nghĩa từ LLM gác cổng khung (ca 3&4)
@@ -158,6 +163,17 @@ export default function Editor() {
   const [phieuBusy, setPhieuBusy] = useState(-1);
   // Hoạt động đang sinh phân cấp 3 mức (-1 = không có).
   const [phanCapBusy, setPhanCapBusy] = useState(-1);
+  // "Bản gốc" để KHÔI PHỤC: ảnh chụp draft do AI sinh, KHÔNG đổi khi GV sửa tay. Lưu localStorage
+  // theo project (sống qua reload/lưu). Seed lần đầu tải; ghi đè khi sinh lại khung; cập nhật 1 ô
+  // khi "Tạo lại mục này". Reset cả giáo án hoặc từng ô về đúng bản này.
+  const [baseline, setBaseline] = useState(() => {
+    try {
+      const raw = localStorage.getItem(`lesson_baseline_${id}`);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
 
   // Nút × trên box đợi: abort fetch của bước đang chạy -> action vào catch -> mở khoá UI.
   const abortRef = useRef(null);
@@ -222,7 +238,9 @@ export default function Editor() {
   const startedHereRef = useRef(false); // instance này có TỰ bắt đầu lần sinh hiện tại không
   // Overlay "đang đợi" có đang che màn không (bước cục bộ HOẶC quay lại bài đang sinh).
   // Khi che thì hoãn coach-mark (kẻo nó mở sau lớp phủ rồi bị nuốt -> "mất hướng dẫn").
-  const showWaitOverlay = Boolean(waitLabel || (genActive && !startedHereRef.current));
+  // Đang đề xuất học liệu -> KHÔNG che modal, nhường ProposeLoading (shimmer tại chỗ).
+  const showWaitOverlay =
+    Boolean(waitLabel || (genActive && !startedHereRef.current)) && !proposePending;
 
   const syncJsonText = useCallback((d) => {
     const next = {};
@@ -243,6 +261,7 @@ export default function Editor() {
     try {
       const d = await api.getDraft(id);
       setDraft(d.draft);
+      captureBaseline(d.draft, { onlyIfEmpty: true }); // seed bản gốc nếu chưa có
       setChecklist(d.checklist);
       setSources(d.source_chunks);
       setStage(normStage(d.stage));
@@ -257,31 +276,49 @@ export default function Editor() {
     }
   }, [id, syncJsonText]);
 
-  // Flow Bước 2: sinh CHỈ khung giáo án (mục tiêu + thiết bị dự kiến + tiến trình).
+  // Flow Bước 2: sinh khung giáo án theo 2 ĐỢT (streaming) — đợt 1 outline hiện khung NGAY,
+  // đợt 2 điền b) nội dung + c) sản phẩm cho các hoạt động (b/c trống thì hiện shimmer).
   const genSkeleton = useCallback(async () => {
     if (generateInFlight.current) return;
     generateInFlight.current = true;
     setBusy("skeleton");
+    setDetailsPending(true); // bật sớm -> ô b/c hiện shimmer ngay, không lóe ô rỗng
     startedHereRef.current = true;
     startGen(id, "Đang tạo khung giáo án…", cancelWait);
     setError("");
     setMsg("");
     try {
-      const res = await api.generateSkeleton(id, freshSignal());
-      setDraft(res.draft);
-      advanceStage(res.stage);
+      // Đợt 1 — outline: khung nhẹ (cấu trúc + mục tiêu). setDraft -> rời KhungLoading, vào SkeletonStage.
+      const out = await api.skeletonOutline(id, freshSignal());
+      setDraft(out.draft);
+      advanceStage(out.stage);
       markLocalDirty();
-      setUsedMock(res.used_mock);
-      syncJsonText(res.draft);
+      syncJsonText(out.draft);
+      // Demo/không key: outline đã đầy đủ (mock) -> bỏ qua đợt 2.
+      const needDetails =
+        !out.used_mock &&
+        (out.draft.procedure || []).some((s) => !(s.muc_tieu && s.noi_dung && s.san_pham));
+      if (needDetails) {
+        const det = await api.skeletonDetails(id, freshSignal());
+        setDraft(det.draft);
+        syncJsonText(det.draft);
+        setUsedMock(det.used_mock);
+        captureBaseline(det.draft); // khung vừa sinh = bản gốc mới (ghi đè)
+      } else {
+        setDetailsPending(false);
+        setUsedMock(out.used_mock);
+        captureBaseline(out.draft); // mock/không key: outline đã đủ = bản gốc mới
+      }
       setMsg(
-        res.used_mock
-          ? `Đã tạo khung giáo án (bản mẫu — AI tạm thời chưa sẵn sàng) trong ${res.elapsed_seconds}s.`
-          : `Đã tạo khung giáo án trong ${res.elapsed_seconds}s. Rà soát rồi bấm “Duyệt khung”.`,
+        out.used_mock
+          ? "Đã tạo khung giáo án (bản mẫu — AI tạm thời chưa sẵn sàng)."
+          : "Đã tạo khung giáo án. Rà soát rồi bấm “Duyệt khung”.",
       );
       notifyDone(id, "Đã tạo xong khung giáo án");
     } catch (e) {
       showErr(e);
     } finally {
+      setDetailsPending(false);
       generateInFlight.current = false;
       endGen(id);
       setBusy("");
@@ -336,6 +373,10 @@ export default function Editor() {
         setAiIssues(review.issues?.length ? review.issues : ["Khung có nội dung không phù hợp."]);
         return; // chặn — không sang bước đề xuất
       }
+      // Khung qua cổng -> vào THẲNG màn Chọn học liệu + shimmer từng hoạt động (như KhungLoading),
+      // đề xuất về thì đổ nội dung vào. Bỏ overlay che (proposePending tắt showWaitOverlay).
+      setProposePending(true);
+      advanceStage("proposed");
       const res = await api.proposeMaterials(id, freshSignal());
       setProposals(res.proposals || {});
       advanceStage(res.stage);
@@ -350,6 +391,8 @@ export default function Editor() {
     } catch (e) {
       showErr(e);
     } finally {
+      setProposePending(false);
+      setWaitLabel(""); // tránh overlay lóe 600ms sau khi shimmer đã đổ nội dung
       endGen(id);
       setBusy("");
     }
@@ -379,6 +422,9 @@ export default function Editor() {
         return; // chặn — ở lại bước khung để sửa
       }
       if (stageIdx(reached) <= stageIdx("configured") && materials.length === 0) {
+        // Vào thẳng màn Chọn học liệu + shimmer trong lúc đề xuất lại (như đường "Duyệt khung").
+        setProposePending(true);
+        advanceStage("proposed");
         const res = await api.proposeMaterials(id, freshSignal());
         setProposals(res.proposals || {});
         setSelections({});
@@ -395,6 +441,8 @@ export default function Editor() {
     } catch (e) {
       showErr(e);
     } finally {
+      setProposePending(false);
+      setWaitLabel("");
       endGen(id);
       setBusy("");
     }
@@ -404,11 +452,13 @@ export default function Editor() {
   async function propose() {
     if (blockReadOnly()) return;
     setBusy("propose");
+    setProposePending(true); // vào màn Chọn học liệu + shimmer ngay (không có cổng kiểm tra khung)
     startedHereRef.current = true;
     startGen(id, "Đang đề xuất học liệu…", cancelWait);
     setError("");
     setMsg("");
     try {
+      advanceStage("proposed");
       const res = await api.proposeMaterials(id, freshSignal());
       setProposals(res.proposals || {});
       advanceStage(res.stage);
@@ -423,6 +473,8 @@ export default function Editor() {
     } catch (e) {
       showErr(e);
     } finally {
+      setProposePending(false);
+      setWaitLabel("");
       endGen(id);
       setBusy("");
     }
@@ -473,23 +525,58 @@ export default function Editor() {
     setMsg("");
     try {
       await api.updateSelections(id, { selections, stage: "configured" });
-      const res = await api.generateMaterials(id, freshSignal());
-      setMaterials(res.materials || []);
-      // Đóng dấu chữ ký khung NGAY ở client (backend cũng stamp) -> sửa khung sau là phát hiện lệch.
+      // Danh sách học liệu đã chọn theo THỨ TỰ hoạt động (khớp backend).
+      const chosen = [];
+      for (const step of draft.procedure || []) {
+        const pid = step.phase_id;
+        for (const prop of proposals[pid] || []) {
+          if (selections[pid]?.[prop.id]?.selected)
+            chosen.push({ phase_id: pid, proposal_id: prop.id, type: prop.type, title: prop.label || "" });
+        }
+      }
+      if (!chosen.length) {
+        setError("Chưa chọn học liệu nào để sinh. Hãy chọn ở bước đề xuất.");
+        return;
+      }
+      // KHUNG TRƯỚC: hiện SẴN N card (tên + loại đã biết lúc chọn), thân shimmer; điền nội dung
+      // khi mỗi học liệu về (per-item, token-neutral).
+      const frames = chosen.map((c) => ({
+        id: c.proposal_id, phase_id: c.phase_id, type: c.type, title: c.title,
+        student_view: {}, teacher_view: {}, approved: false, rev: 0, pending: true,
+      }));
+      setMaterials(frames);
+      setGenPending(chosen.length);
+      advanceStage("generated"); // chuyển sang màn học liệu NGAY để thấy khung + điền dần
+      let last = null;
+      for (const c of chosen) {
+        last = await api.generateMaterial(
+          id, { phase_id: c.phase_id, proposal_id: c.proposal_id }, freshSignal(),
+        );
+        const done = last.materials || [];
+        // Thay khung đã có nội dung bằng bản thật; khung chưa tới vẫn giữ shimmer.
+        setMaterials(frames.map((f) => {
+          const real = done.find((r) => r.id === f.id);
+          return real ? { ...real, pending: false } : f;
+        }));
+        setGenPending((n) => Math.max(0, n - 1));
+      }
       setDraft((d) => ({ ...d, _mat_skel_sig: skelSig(d) }));
       setMatStaleDismiss(null);
-      advanceStage(res.stage);
+      if (last) {
+        advanceStage(last.stage);
+        setUsedMock(last.used_mock);
+      }
       markLocalDirty();
-      setUsedMock(res.used_mock);
       setMsg(
-        res.used_mock
-          ? `Đã tạo ${res.materials.length} học liệu (bản mẫu — AI tạm thời chưa sẵn sàng).`
-          : `Đã tạo ${res.materials.length} học liệu. Xem trước và duyệt.`,
+        last?.used_mock
+          ? `Đã tạo ${chosen.length} học liệu (bản mẫu — AI tạm thời chưa sẵn sàng).`
+          : `Đã tạo ${chosen.length} học liệu. Xem trước và duyệt.`,
       );
       notifyDone(id, "Đã tạo xong học liệu");
     } catch (e) {
       showErr(e);
     } finally {
+      setGenPending(0);
       endGen(id);
       setBusy("");
     }
@@ -645,6 +732,7 @@ export default function Editor() {
         try {
           const d = await api.getDraft(id);
           setDraft(d.draft);
+          captureBaseline(d.draft, { onlyIfEmpty: true }); // seed bản gốc AI nếu chưa có
           setChecklist(d.checklist);
           setSources(d.source_chunks);
           setStage(normStage(d.stage || p.stage));
@@ -755,6 +843,81 @@ export default function Editor() {
     setAiIssues((prev) => (prev.length ? [] : prev)); // sửa khung -> cờ AI cũ hết hiệu lực
   };
 
+  // ——— KHÔI PHỤC BẢN GỐC (reset) ———
+  const cloneVal = (x) => (x == null ? x : JSON.parse(JSON.stringify(x)));
+  // Chụp ảnh gốc. onlyIfEmpty=true -> chỉ seed khi CHƯA có (giữ bản AI cũ qua các lần tải/lưu);
+  // false -> ghi đè (khi vừa sinh lại khung = bản gốc mới).
+  const captureBaseline = useCallback(
+    (d, { onlyIfEmpty = false } = {}) => {
+      if (!d) return;
+      if (onlyIfEmpty && localStorage.getItem(`lesson_baseline_${id}`)) return;
+      const snap = cloneVal(d);
+      setBaseline(snap);
+      try {
+        localStorage.setItem(`lesson_baseline_${id}`, JSON.stringify(snap));
+      } catch {
+        /* quota/serialize lỗi -> bỏ qua (reset chỉ không sống sót reload) */
+      }
+    },
+    [id],
+  );
+  // Cập nhật 1 ô của bản gốc (sau khi "Tạo lại mục này" = ô đó có bản AI mới). Chỉ khi đã có
+  // ảnh gốc đầy đủ -> không tạo bản gốc khuyết (tránh reset-all làm mất field khác).
+  const updateBaselineField = useCallback(
+    (key, value) => {
+      setBaseline((b) => {
+        if (!b) return b;
+        const next = { ...b, [key]: cloneVal(value) };
+        try {
+          localStorage.setItem(`lesson_baseline_${id}`, JSON.stringify(next));
+        } catch {
+          /* bỏ qua */
+        }
+        return next;
+      });
+    },
+    [id],
+  );
+  // Ô hiện tại có KHÁC bản gốc không -> quyết định hiện nút "Bản gốc" của ô đó.
+  const baselineHasDiff = (key) =>
+    Boolean(baseline) &&
+    key in baseline &&
+    JSON.stringify(baseline[key]) !== JSON.stringify(draft?.[key]);
+
+  // Reset 1 ô về bản gốc AI (deliberate -> không cần hỏi, có thông báo để hoàn tác nhầm bằng sửa lại).
+  const resetFieldToBaseline = (key, label) => {
+    if (!baseline || !(key in baseline)) return;
+    setDraft((d) => ({ ...d, [key]: cloneVal(baseline[key]) }));
+    flagEdited(key);
+    markLocalDirty();
+    setEvaluation(null);
+    setAiIssues((prev) => (prev.length ? [] : prev));
+    setMsg(`Đã khôi phục “${label}” về bản gốc AI.`);
+  };
+
+  // Reset TOÀN BỘ giáo án về bản gốc AI — huỷ mọi sửa tay chưa lưu -> hỏi xác nhận trước.
+  const resetAllToBaseline = () => {
+    if (!baseline) return;
+    setConfirmBox({
+      title: "Khôi phục toàn bộ về bản gốc AI?",
+      message:
+        "Mọi chỉnh sửa tay trên giáo án sẽ được thay bằng nội dung AI đã sinh ban đầu. Thao tác này không hoàn tác được.",
+      confirmLabel: "Khôi phục bản gốc",
+      danger: true,
+      onConfirm: () => {
+        setConfirmBox(null);
+        const snap = cloneVal(baseline);
+        setDraft(snap);
+        syncJsonText(snap);
+        markLocalDirty();
+        setEvaluation(null);
+        setAiIssues((prev) => (prev.length ? [] : prev));
+        flagEdited("__all__");
+        setMsg("Đã khôi phục giáo án về bản gốc AI.");
+      },
+    });
+  };
+
   function buildDraftPayload() {
     const out = { ...draft };
     for (const k of JSON_FIELDS) {
@@ -784,6 +947,31 @@ export default function Editor() {
   // FR-10: sinh lại đúng 1 cột, giữ nguyên các cột khác. Gửi draft hiện tại (kèm
   // sửa tay chưa lưu) để LLM bám nhất quán; ghép value + citation vào state, giáo
   // viên rà rồi tự lưu như thường.
+  // Gõ dần giá trị (string) vào 1 ô của draft khi sinh lại; mảng/đối tượng -> set thẳng.
+  function typeIntoField(fieldKey, value, citation) {
+    const withCitation = (d) => ({
+      ...d,
+      citations: { ...(d.citations || {}), [fieldKey]: citation || "" },
+    });
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    if (typeof value !== "string" || !value || reduce) {
+      setDraft((d) => ({ ...withCitation(d), [fieldKey]: value }));
+      return;
+    }
+    const per = Math.max(2, Math.ceil(value.length / 45));
+    let i = 0;
+    const iv = setInterval(() => {
+      i += per;
+      if (i >= value.length) {
+        clearInterval(iv);
+        setDraft((d) => ({ ...withCitation(d), [fieldKey]: value }));
+      } else {
+        const partial = value.slice(0, i);
+        setDraft((d) => ({ ...d, [fieldKey]: partial }));
+      }
+    }, 22);
+  }
+
   async function regenField(fieldKey, label) {
     setError("");
     setMsg("");
@@ -797,11 +985,8 @@ export default function Editor() {
     setRegenBusy(fieldKey);
     try {
       const res = await api.regenerateField(id, { field: fieldKey, draft: curDraft });
-      setDraft((d) => ({
-        ...d,
-        [fieldKey]: res.value,
-        citations: { ...(d.citations || {}), [fieldKey]: res.citation || "" },
-      }));
+      typeIntoField(fieldKey, res.value, res.citation); // gõ chữ khi vừa sinh lại
+      updateBaselineField(fieldKey, res.value); // ô này có bản AI mới -> reset về đúng bản mới
       if (JSON_FIELDS.includes(fieldKey)) {
         setJsonText((t) => ({ ...t, [fieldKey]: JSON.stringify(res.value ?? [], null, 2) }));
       }
@@ -1251,13 +1436,15 @@ export default function Editor() {
       </>
     );
   }
-  // Props chung cho footer mỗi cột: nút sinh lại + nguồn đối chiếu + citation.
+  // Props chung cho footer mỗi cột: nút sinh lại + nguồn đối chiếu + citation + khôi phục bản gốc.
   const fp = (key) => ({
     fieldKey: key,
     onRegen: requestRegenField,
     regenBusy,
     sources,
     citation: citations[key],
+    onReset: (label) => resetFieldToBaseline(key, label),
+    canReset: baselineHasDiff(key),
   });
 
   return (
@@ -1444,6 +1631,11 @@ export default function Editor() {
         <div className="stage-actionbar">{renderActionBar()}</div>
       )}
       {!draft ? (
+        // Đang sinh khung (chưa có draft) -> hiện bộ khung rỗng + shimmer. Dùng cả gen toàn cục
+        // để sống sót khi GV rời trang giữa lúc sinh rồi quay lại (busy local đã reset).
+        busy === "skeleton" || (Boolean(gen) && gen.projectId === String(id)) ? (
+          <KhungLoading />
+        ) : (
         <div className="path-choose">
           <div className="path-head">
             <h2>Bắt đầu soạn giáo án</h2>
@@ -1489,6 +1681,7 @@ export default function Editor() {
             </div>
           </div>
         </div>
+        )
       ) : stage === "skeleton" ? (
         <SkeletonStage
           draft={draft}
@@ -1497,13 +1690,23 @@ export default function Editor() {
           onUpdate={capNhatKhung}
           returning={returningToSkeleton}
           busy={busy}
+          detailsPending={detailsPending}
           previewBtn={previewBtn}
           lessonTotal={Number(project?.duration_minutes) || 45}
           onWarn={(title) => setWarn({ title })}
           onJump={scrollToField}
           aiIssues={aiIssues}
+          hasBaseline={Boolean(baseline)}
+          baselineDiff={baselineHasDiff}
+          onResetField={resetFieldToBaseline}
+          onResetAll={resetAllToBaseline}
         />
       ) : stage === "proposed" || stage === "configured" ? (
+        // Đang AI đề xuất -> ProposeLoading (shimmer từng hoạt động, biết trước tên từ khung),
+        // đề xuất về thì đổ vào ProposeStage. Giống KhungLoading -> SkeletonStage ở bước khung.
+        proposePending ? (
+          <ProposeLoading procedure={draft.procedure} />
+        ) : (
         <ProposeStage
           draft={draft}
           proposals={proposals}
@@ -1515,10 +1718,12 @@ export default function Editor() {
           onGenerate={generateFromProposals}
           busy={busy}
         />
+        )
       ) : stage === "generated" ? (
         <GeneratedView
           materials={materials}
           busy={busy}
+          genPending={genPending}
           onApprove={approveMat}
           onApproveAll={approveAllMats}
           onSaveEdit={saveMatEdit}
@@ -1534,6 +1739,17 @@ export default function Editor() {
                   <span className="a4-toolbar-hint">
                     <Icon name="edit" /> Bấm để sửa trực tiếp như Word
                   </span>
+                  {baseline && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost"
+                      onClick={resetAllToBaseline}
+                      disabled={Boolean(busy)}
+                      title="Thay mọi sửa tay bằng nội dung AI đã sinh ban đầu"
+                    >
+                      <Icon name="refresh" /> Khôi phục bản gốc AI
+                    </button>
+                  )}
                   <AdvancedEditMenu
                     disabled={Boolean(busy)}
                     items={[
@@ -1918,7 +2134,8 @@ function dupStats(a, b) {
 function skeletonFieldErrors(draft, lessonTotal) {
   // 1 mục dạng danh sách dòng (mục tiêu con / thiết bị): bắt trùng dòng rồi soi cả mục như 1 đoạn.
   const blockErr = (xs, min) => {
-    const arr = (Array.isArray(xs) ? xs : []).map((x) => String(x || "").trim()).filter(Boolean);
+    // Mục tiêu giờ có thể là rich text -> strip HTML để đếm độ dài/so trùng không dính thẻ.
+    const arr = (Array.isArray(xs) ? xs : []).map((x) => richToPlain(x).trim()).filter(Boolean);
     if (arr.length === 0) return "đang trống";
     // 5b) Các dòng trùng nhau trong cùng mục (vd 3 dòng mục tiêu y hệt).
     if (new Set(arr.map((l) => l.toLowerCase())).size < arr.length) return "có dòng trùng lặp";
@@ -2039,7 +2256,7 @@ function skeletonIssues(draft, lessonTotal) {
   return issues;
 }
 
-function SkeletonStage({ draft, setField, onDuyet, onUpdate, returning = false, busy, previewBtn, lessonTotal, onWarn, onJump, aiIssues = [] }) {
+function SkeletonStage({ draft, setField, onDuyet, onUpdate, returning = false, busy, detailsPending = false, previewBtn, lessonTotal, onWarn, onJump, aiIssues = [], hasBaseline = false, baselineDiff = () => false, onResetField, onResetAll }) {
   const [touched, setTouched] = useState(false); // bấm "Duyệt khung" rồi -> lộ inline error
   const procedure = draft.procedure || [];
   const total = procedure.reduce((sum, s) => sum + (Number(s.duration_minutes) || 0), 0);
@@ -2066,7 +2283,13 @@ function SkeletonStage({ draft, setField, onDuyet, onUpdate, returning = false, 
   return (
     <div className="editor-layout">
       <div className="editor-main">
-        <Field id="skel-overview-field" icon="file" label="Tổng quan">
+        <Field
+          id="skel-overview-field"
+          icon="file"
+          label="Tổng quan"
+          onReset={onResetField ? (label) => onResetField("lesson_overview", label) : undefined}
+          canReset={baselineDiff("lesson_overview")}
+        >
           {/* RTE (đồng nhất với sửa tại chỗ ở màn Đồng bộ) — prompt backend tự strip HTML. */}
           <div id="skel-overview" className={touched && fe.overview ? "rtc-err" : undefined}>
             <RichTextCell
@@ -2079,7 +2302,13 @@ function SkeletonStage({ draft, setField, onDuyet, onUpdate, returning = false, 
           {touched && fe.overview && <p className="field-err">{fe.overview}</p>}
         </Field>
 
-        <Field id="skel-objectives" icon="check" label="Mục tiêu (CV 5512 — mỗi dòng 1)">
+        <Field
+          id="skel-objectives"
+          icon="check"
+          label="Mục tiêu (CV 5512 — mỗi dòng 1)"
+          onReset={onResetField ? (label) => onResetField("objectives", label) : undefined}
+          canReset={baselineDiff("objectives")}
+        >
           <ObjectivesEditor
             value={draft.objectives}
             onChange={(v) => setField("objectives", v)}
@@ -2088,7 +2317,12 @@ function SkeletonStage({ draft, setField, onDuyet, onUpdate, returning = false, 
           />
         </Field>
 
-        <Field icon="dashboard" label="Thiết bị & học liệu dự kiến — mục II (mỗi dòng 1)">
+        <Field
+          icon="dashboard"
+          label="Thiết bị & học liệu dự kiến — mục II (mỗi dòng 1)"
+          onReset={onResetField ? (label) => onResetField("materials", label) : undefined}
+          canReset={baselineDiff("materials")}
+        >
           <LinesTextarea
             id="skel-materials"
             rows={3}
@@ -2099,12 +2333,20 @@ function SkeletonStage({ draft, setField, onDuyet, onUpdate, returning = false, 
           {touched && fe.materials && <p className="field-err">{fe.materials}</p>}
         </Field>
 
-        <Field id="skel-proc" icon="clock" label={`Tiến trình — khung (tổng ${total}/${lessonTotal} phút)`}>
+        <Field
+          id="skel-proc"
+          icon="clock"
+          label={`Tiến trình — khung (tổng ${total}/${lessonTotal} phút)`}
+          onReset={onResetField ? (label) => onResetField("procedure", label) : undefined}
+          canReset={baselineDiff("procedure")}
+        >
           <SkeletonProcedureEditor
             value={procedure}
             onChange={(v) => setField("procedure", v)}
             max={lessonTotal}
             errors={touched ? fe.procedure : null}
+            detailsPending={detailsPending}
+            typing={busy === "skeleton"}
           />
           {touched && fe.empty && <p className="field-err">{fe.empty}</p>}
           {over && <p className="field-err">{fe.total} — hãy chỉnh lại trước khi duyệt khung.</p>}
@@ -2119,6 +2361,15 @@ function SkeletonStage({ draft, setField, onDuyet, onUpdate, returning = false, 
               ? "Cập nhật khung sẽ lưu thay đổi rồi quay lại màn Đồng bộ. Học liệu đã tạo được GIỮ NGUYÊN (không đề xuất lại) — nếu khung đổi nhiều, dùng cảnh báo phía trên để tạo lại / đồng bộ lại học liệu."
               : "Khung gồm mục tiêu, thiết bị dự kiến và tiến trình các hoạt động. Duyệt xong sẽ sang bước đề xuất học liệu."}
           </p>
+          {draft.khung_sources?.length > 0 && (
+            <div className="skel-khung-src">
+              <SourceCite sources={draft.khung_sources} label="Nguồn của khung" />
+              <p className="muted small">
+                Các đoạn tài liệu (SGK/PDF) đã đưa vào để AI sinh khung. Mỗi hoạt động phía trái
+                có thể có chip <b>Nguồn</b> riêng chỉ ra đoạn bám nhất.
+              </p>
+            </div>
+          )}
           <div className="side-actions">
             {returning ? (
               <button className="btn btn-primary block" data-tour="primary-action" onClick={handleUpdate} disabled={Boolean(busy)}>
@@ -2132,6 +2383,16 @@ function SkeletonStage({ draft, setField, onDuyet, onUpdate, returning = false, 
               </button>
             )}
             {previewBtn}
+            {hasBaseline && (
+              <button
+                className="btn btn-ghost block"
+                onClick={onResetAll}
+                disabled={Boolean(busy)}
+                title="Thay mọi sửa tay bằng khung AI đã sinh ban đầu"
+              >
+                <Icon name="refresh" /> Khôi phục bản gốc AI
+              </button>
+            )}
           </div>
           {((touched && issues.length > 0) || aiIssues.length > 0) && (
             <div className="skel-errs">
@@ -2178,9 +2439,133 @@ function SkeletonStage({ draft, setField, onDuyet, onUpdate, returning = false, 
   );
 }
 
+// Nấc 2 (hiệu ứng C): "gõ chữ" client-side khi text vừa từ AI về. Chạy 1 LẦN lúc xuất hiện
+// trong quá trình sinh (typing=true); xong -> render ô sửa thật MÃI (dù value đổi do GV gõ).
+// GV quay lại sửa (typing=false) hiện thẳng, không gõ lại. Không SSE, không token thêm.
+//
+// QUAN TRỌNG: chốt chuỗi lúc mount (captured) và dùng cờ `done` để quyết định — KHÔNG so
+// shown với plain.length hiện tại. Nếu so theo value hiện tại thì khi GV gõ thêm (value dài
+// ra) component sẽ tưởng "chưa gõ xong" -> văng khỏi ô sửa, xoá chữ, nhấp nháy caret.
+function Typewriter({ value, typing, children }) {
+  const captured = useRef(null); // chuỗi plain chốt lúc mount, không đổi theo prop sau đó
+  if (captured.current === null) captured.current = String(value || "").replace(/<[^>]*>/g, "");
+  const full = captured.current;
+  const reduce =
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  const animate = typing && !!full && !reduce;
+  const [done, setDone] = useState(!animate); // không cần gõ -> xong ngay
+  const [shown, setShown] = useState(animate ? 0 : full.length);
+  useEffect(() => {
+    if (!animate) return;
+    const perTick = Math.max(2, Math.ceil(full.length / 45)); // ~45 nhịp -> gõ nhanh (~1s)
+    let i = 0;
+    const iv = setInterval(() => {
+      i += perTick;
+      if (i >= full.length) {
+        setShown(full.length);
+        setDone(true);
+        clearInterval(iv);
+      } else {
+        setShown(i);
+      }
+    }, 22);
+    return () => clearInterval(iv);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (done) return children; // đã gõ xong (hoặc không cần gõ) -> luôn là ô sửa thật
+  return (
+    <div className="rtc-view typing" aria-hidden="true">
+      {full.slice(0, shown)}
+      <span className="type-caret" />
+    </div>
+  );
+}
+
 // Tiến trình ở bước khung: chỉ a) Mục tiêu, b) Nội dung, c) Sản phẩm — chưa tổ chức
 // thực hiện / phiếu (để bước sinh học liệu). Không thêm/xóa hoạt động ở đây để giữ phase_id.
-function SkeletonProcedureEditor({ value, onChange, max, errors }) {
+// Citation khung — chip "Nguồn (n)" mở ra popover các đoạn SGK đã góp phần sinh nội dung.
+// "Độ liên quan" định tính (ẩn % kỹ thuật): ưu tiên phán định của model (verdict), fallback điểm.
+const RELEVANCE = {
+  cao: { cls: "ok", label: "Cao" },
+  tb: { cls: "warn", label: "Trung bình" },
+  thap: { cls: "low", label: "Thấp" },
+};
+function citeRelevance(c) {
+  if (c.verdict === "supported") return RELEVANCE.cao;
+  if (c.verdict === "partial") return RELEVANCE.tb;
+  if (c.verdict === "unrelated") return RELEVANCE.thap;
+  const s = typeof c.score === "number" ? c.score : 0; // fallback khi chưa chấm căn cứ
+  if (s >= 0.8) return RELEVANCE.cao;
+  if (s >= 0.65) return RELEVANCE.tb;
+  return RELEVANCE.thap;
+}
+// Dòng vị trí: "Nguồn N · <tên tài liệu> · Trang X · Đoạn Y" (bỏ phần thiếu dữ liệu).
+function citeLocation(c, ordinal) {
+  const bits = [`Nguồn ${ordinal}`];
+  bits.push((c.filename || "Tài liệu").replace(/\.(pdf|md|docx?|txt)$/i, ""));
+  if (c.page) bits.push(`Trang ${c.page}`);
+  if (c.doan) bits.push(`Đoạn ${c.doan}`);
+  else if (c.heading) bits.push(c.heading);
+  return bits.join(" · ");
+}
+
+// 1 đoạn trích: dòng vị trí + NGUYÊN đoạn dài (tô đậm câu được dùng) + "Độ liên quan".
+function CitePassage({ c, ordinal }) {
+  const parts =
+    Array.isArray(c.parts) && c.parts.length
+      ? c.parts
+      : [{ text: (c.text || "").trim(), hit: false }]; // draft cũ chưa có parts -> hiện phẳng
+  const rel = citeRelevance(c);
+  return (
+    <div className="src-cite-item">
+      <div className="src-cite-locrow">
+        <Icon name="bookmark" className="src-cite-loc-ic" />
+        <span className="src-cite-loc-text">{citeLocation(c, ordinal)}</span>
+      </div>
+      <blockquote className="src-cite-quote">
+        {parts.map((p, i) =>
+          p.hit ? (
+            <mark key={i} className="src-cite-hit">{p.text}</mark>
+          ) : (
+            <span key={i}>{p.text}</span>
+          ),
+        )}
+      </blockquote>
+      <div className="src-cite-foot">
+        <span className="src-cite-rel-label">Độ liên quan:</span>
+        <span className={`src-cite-rel-tag ${rel.cls}`}>{rel.label}</span>
+      </div>
+    </div>
+  );
+}
+
+// Citation của 1 ô — chip "Nguồn (n)" mở ra danh sách nguồn (đánh số, có vị trí trang/đoạn).
+function SourceCite({ sources, label = "Nguồn" }) {
+  const list = sources || [];
+  if (list.length === 0) return null;
+  return (
+    <details className="src-cite">
+      <summary className="src-cite-chip" title="Các đoạn tài liệu góp phần sinh nội dung này">
+        <Icon name="book" className="src-cite-chip-ic" />
+        <span className="src-cite-chip-label">{label}</span>
+        <span className="src-cite-chip-count">{list.length}</span>
+        <Icon name="chevronDown" className="src-cite-caret" />
+      </summary>
+      <div className="src-cite-groups">
+        <p className="src-cite-hint">
+          Đoạn trích từ tài liệu của bạn; <mark className="src-cite-hit">phần in đậm</mark> là
+          nội dung khớp nhất với ô này.
+        </p>
+        {list.map((c, i) => (
+          <CitePassage key={i} c={c} ordinal={i + 1} />
+        ))}
+      </div>
+    </details>
+  );
+}
+
+function SkeletonProcedureEditor({ value, onChange, max, errors, detailsPending = false, typing = false }) {
   const update = (i, k, v) => onChange(value.map((s, idx) => (idx === i ? { ...s, [k]: v } : s)));
   // Số phút mỗi hoạt động không vượt quá thời lượng bài (clamp khi nhập).
   const setDur = (i, raw) =>
@@ -2218,16 +2603,30 @@ function SkeletonProcedureEditor({ value, onChange, max, errors }) {
             {parts.map(([k, label]) => (
               <div key={k} className="proc-field">
                 <label className="small">{label}</label>
-                {/* RTE — giữ định dạng GV đã tô ở màn Đồng bộ khi quay lại sửa khung. */}
-                <div id={`skel-proc-${i}-${k}`} className={err[k] ? "rtc-err" : undefined}>
-                  <RichTextCell
-                    value={s[k] || ""}
-                    onChange={(v) => update(i, k, v)}
-                    placeholder={`Bấm để soạn ${label}…`}
-                    live
-                  />
-                </div>
-                {err[k] && <p className="field-err">{label}: {err[k]}</p>}
+                {/* Nấc 2: b) nội dung + c) sản phẩm còn trống trong lúc đợt 2 điền -> shimmer. */}
+                {detailsPending && !s[k] ? (
+                  <div id={`skel-proc-${i}-${k}`} className="proc-field-loading" aria-busy="true">
+                    <div className="shimmer-bar" style={{ width: "94%" }} />
+                    <div className="shimmer-bar" style={{ width: "80%" }} />
+                  </div>
+                ) : (
+                  <>
+                    {/* Gõ chữ khi vừa sinh (typing); xong -> RTE sửa thật (giữ định dạng khi quay lại). */}
+                    <Typewriter value={s[k]} typing={typing}>
+                      <div id={`skel-proc-${i}-${k}`} className={err[k] ? "rtc-err" : undefined}>
+                        <RichTextCell
+                          value={s[k] || ""}
+                          onChange={(v) => update(i, k, v)}
+                          placeholder={`Bấm để soạn ${label}…`}
+                          live
+                        />
+                      </div>
+                    </Typewriter>
+                    {err[k] && <p className="field-err">{label}: {err[k]}</p>}
+                  </>
+                )}
+                {/* Citation (Method B): nguồn RIÊNG cho từng ô a/b/c. */}
+                <SourceCite sources={s.sources_by_field?.[k]} />
               </div>
             ))}
           </div>
@@ -2418,7 +2817,7 @@ function ConfigField({ f, value, onChange }) {
 }
 
 // Bước 6-8 (flow): xem học liệu (bản HS + bản GV), duyệt/sinh lại từng cái, rồi đồng bộ.
-function GeneratedView({ materials, busy, onApprove, onApproveAll, onSaveEdit, onSync }) {
+function GeneratedView({ materials, busy, genPending = 0, onApprove, onApproveAll, onSaveEdit, onSync }) {
   const approvedCount = materials.filter((m) => m.approved).length;
   const allApproved = materials.length > 0 && approvedCount === materials.length;
   // Số hoạt động có ít nhất 1 học liệu đã duyệt -> AI sẽ viết lại mục d) cho bấy nhiêu hoạt động.
@@ -2577,7 +2976,16 @@ function MaterialCard({ m, busy, onApprove, onSaveEdit }) {
           </div>
         )}
       </div>
-      {!editing && isQuizMaterial(m) ? (
+      {m.pending ? (
+        <div className="material-views mat-card-loading" aria-busy="true">
+          <p className="khung-loading-status" role="status">
+            <Icon name="sparkles" /> Đang sinh nội dung…
+          </p>
+          <div className="shimmer-bar" style={{ width: "95%" }} />
+          <div className="shimmer-bar" style={{ width: "88%" }} />
+          <div className="shimmer-bar" style={{ width: "72%" }} />
+        </div>
+      ) : !editing && isQuizMaterial(m) ? (
         <QuizPairedView studentView={m.student_view} teacherView={m.teacher_view} />
       ) : (
         <div className={`material-views${editing ? " editing" : ""}`}>
@@ -2982,12 +3390,102 @@ function EditorSection({ num, title, hint, children }) {
   );
 }
 
-function Field({ id, icon, label, children, fieldKey, onRegen, regenBusy, sources, citation }) {
+// Nấc 1 streaming: bấm "Tạo khung" -> hiện NGAY bộ khung rỗng (mục tiêu/thiết bị/tiến trình)
+// với shimmer thay vì kẹt ở card giới thiệu suốt ~30-40s. Chưa điền dữ liệu thật (nấc sau).
+// Bước Chọn học liệu — loading tại chỗ (không che modal): mỗi hoạt động 1 thẻ, TÊN hoạt động
+// lấy sẵn từ khung (đã biết), phần đề xuất là shimmer cho tới khi AI trả về. Song hành với
+// KhungLoading của bước khung -> 2 lần chuyển bước cùng một cảm giác "trang tự dựng".
+function ProposeLoading({ procedure = [] }) {
+  const Bar = ({ w }) => <div className="shimmer-bar" style={{ width: w }} />;
+  const acts = procedure.length ? procedure : [{}, {}, {}];
+  return (
+    <div className="editor-layout">
+      <div className="editor-main">
+        <p className="khung-loading-status" role="status">
+          <Icon name="sparkles" /> Đang đề xuất học liệu cho từng hoạt động…{" "}
+          <span className="muted">(thường ~15–25 giây)</span>
+        </p>
+        {acts.map((step, i) => (
+          <div key={step.phase_id || i} className="field-block card">
+            <p className="field-label">
+              <Icon name="clock" /> {step.phase || `Hoạt động ${i + 1}`}
+            </p>
+            <div className="propose-loading-list">
+              {[0, 1].map((j) => (
+                <div key={j} className="propose-loading-item" aria-busy="true">
+                  <span className="shimmer-bar propose-loading-box" />
+                  <div className="propose-loading-lines">
+                    <Bar w={j === 0 ? "64%" : "52%"} />
+                    <Bar w={j === 0 ? "90%" : "82%"} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <aside className="editor-side editor-side-follow">
+        <div className="card">
+          <h3>Chọn &amp; cấu hình học liệu</h3>
+          <p className="muted small">AI đang gợi ý loại học liệu cho từng hoạt động…</p>
+          <div className="propose-loading-side">
+            <Bar w="100%" />
+            <Bar w="100%" />
+          </div>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+function KhungLoading() {
+  const Bar = ({ w }) => <div className="shimmer-bar" style={{ width: w }} />;
+  return (
+    <div className="khung-loading" aria-busy="true">
+      <p className="khung-loading-status" role="status">
+        <Icon name="sparkles" /> Đang dựng khung giáo án…{" "}
+        <span className="muted">(thường ~30–40 giây)</span>
+      </p>
+      <EditorSection num="I" title="Mục tiêu bài học" hint="Tổng quan và mục tiêu theo CV 5512.">
+        <Bar w="92%" />
+        <Bar w="83%" />
+        <Bar w="88%" />
+      </EditorSection>
+      <EditorSection num="II" title="Thiết bị dạy học & học liệu" hint="AI đề xuất, bạn sửa được sau.">
+        <Bar w="70%" />
+        <Bar w="58%" />
+      </EditorSection>
+      <EditorSection num="III" title="Tiến trình dạy học" hint="Các hoạt động và thời lượng.">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="khung-loading-act">
+            <Bar w="38%" />
+            <Bar w="95%" />
+            <Bar w="86%" />
+          </div>
+        ))}
+      </EditorSection>
+    </div>
+  );
+}
+
+function Field({ id, icon, label, children, fieldKey, onRegen, regenBusy, sources, citation, onReset, canReset }) {
   return (
     <div className="field-block card" id={id}>
-      <p className="field-label">
-        <Icon name={icon} /> {label}
-      </p>
+      <div className="field-head">
+        <p className="field-label">
+          <Icon name={icon} /> {label}
+        </p>
+        {onReset && canReset && (
+          <button
+            type="button"
+            className="btn btn-xs btn-ghost field-reset"
+            title="Khôi phục ô này về bản gốc AI"
+            onClick={() => onReset(label)}
+          >
+            <Icon name="refresh" /> Bản gốc
+          </button>
+        )}
+      </div>
       {children}
       {fieldKey && (
         <FieldFooter
@@ -3049,25 +3547,52 @@ const OBJ_PARTS = [
   ["pham_chat", "3. Về phẩm chất"],
 ];
 
+// Mỗi dòng mục tiêu = 1 ô rich text (đậm/nghiêng/x₂… như các ô khác). Vẫn giữ cấu trúc 3 nhóm ×
+// danh sách dòng: mỗi phần tử mảng là 1 chuỗi HTML. Thêm/xóa dòng bằng nút (không còn textarea \n).
 function ObjectivesEditor({ value, onChange, errors, idPrefix }) {
   const obj = Array.isArray(value)
     ? { kien_thuc: value, nang_luc: [], pham_chat: [] }
     : value || {};
-  const setPart = (k) => (v) => onChange({ ...obj, [k]: v });
+  const linesOf = (k) => (Array.isArray(obj[k]) ? obj[k] : obj[k] ? [obj[k]] : []);
+  const setLines = (k, arr) => onChange({ ...obj, [k]: arr });
+  const updateLine = (k, i, v) => setLines(k, linesOf(k).map((l, idx) => (idx === i ? v : l)));
+  const addLine = (k) => setLines(k, [...linesOf(k), ""]);
+  const removeLine = (k, i) => setLines(k, linesOf(k).filter((_, idx) => idx !== i));
   return (
-    <div className="diff">
+    <div className="obj-editor">
       {OBJ_PARTS.map(([k, label]) => {
         const err = errors && errors[k];
+        const arr = linesOf(k);
         return (
-          <div key={k}>
+          <div key={k} className="obj-group">
             <label className="small">{label}</label>
-            <LinesTextarea
-              id={idPrefix ? `${idPrefix}-${k}` : undefined}
-              rows={3}
-              value={obj[k]}
-              onChange={setPart(k)}
-              className={err ? "in-err" : undefined}
-            />
+            {arr.map((line, i) => (
+              <div key={i} className="obj-line">
+                <div
+                  id={idPrefix ? `${idPrefix}-${k}-${i}` : undefined}
+                  className={`obj-line-rte${err ? " rtc-err" : ""}`}
+                >
+                  <RichTextCell
+                    value={line}
+                    onChange={(v) => updateLine(k, i, v)}
+                    placeholder="Nhập một mục tiêu…"
+                    live
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="obj-line-del"
+                  title="Xóa dòng"
+                  aria-label="Xóa dòng mục tiêu"
+                  onClick={() => removeLine(k, i)}
+                >
+                  <Icon name="x" />
+                </button>
+              </div>
+            ))}
+            <button type="button" className="linklike obj-add" onClick={() => addLine(k)}>
+              + Thêm dòng
+            </button>
             {err && <p className="field-err">{err}</p>}
           </div>
         );
@@ -3135,6 +3660,8 @@ function ProcedureEditor({ value, onChange, onGenPhieu, phieuBusy, onGenPhanCap,
                 onChange={(v) => update(i, k, v)}
                 placeholder={`Bấm để soạn ${label}…`}
               />
+              {/* Citation (Method B): nguồn RIÊNG cho từng ô a/b/c. */}
+              <SourceCite sources={s.sources_by_field?.[k]} />
             </div>
           ))}
           {!isWarmupPhase(s.phase) && (!isFlow || s.phieu_hoc_tap?.length > 0) && (

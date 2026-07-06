@@ -1,6 +1,6 @@
 """Pydantic schemas — hợp đồng API cố định giữa frontend và backend (mục 9).
 
-Schema lesson draft khớp mục 10 và field names trong sample_data/.
+Schema lesson draft khớp mục 10 và field names trong tests/fixtures/sample_data/.
 """
 from __future__ import annotations
 
@@ -1036,6 +1036,13 @@ class GenerateMaterialsResponse(BaseModel):
     materials: list[GeneratedMaterial] = Field(default_factory=list)
     stage: str = "generated"
     used_mock: bool = False
+
+
+class GenerateMaterialIn(BaseModel):
+    """Streaming học liệu: sinh MỘT học liệu đã chọn (FE gọi tuần tự -> hiện dần từng card)."""
+
+    phase_id: str
+    proposal_id: str
 
 
 class ApproveMaterialRequest(BaseModel):

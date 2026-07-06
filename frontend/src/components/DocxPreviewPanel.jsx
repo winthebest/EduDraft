@@ -72,7 +72,13 @@ function Bullets({ items }) {
   return (
     <ul className="gv-ul">
       {(items || []).map((it, i) => (
-        <li key={i}>{itemLine(it)}</li>
+        <li key={i}>
+          {typeof it === "string" && isRichText(it) ? (
+            <RichHtml value={it} mode="inline" />
+          ) : (
+            itemLine(it)
+          )}
+        </li>
       ))}
     </ul>
   );

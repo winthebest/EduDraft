@@ -376,10 +376,6 @@ export default function Shell({ children }) {
                   {ic.settings}
                   <span>Cài đặt</span>
                 </button>
-                <button type="button" className="tb-menu-item" role="menuitem" onClick={() => goSettings("preferences")}>
-                  {ic.sliders}
-                  <span>Tùy chọn</span>
-                </button>
                 <button type="button" className="tb-menu-item" role="menuitem" onClick={() => goSettings("subscription")}>
                   {ic.card}
                   <span>Gói dịch vụ</span>

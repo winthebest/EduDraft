@@ -71,7 +71,7 @@ graph TB
     AUTH --> DB
 ```
 
-> Nguồn `.mmd`: [`docs/diagrams/01-components.mmd`](docs/diagrams/01-components.mmd)
+> Nguồn `.mmd`: [`docs/diagrams/01-components.mmd`](diagrams/01-components.mmd)
 
 ## Components
 
@@ -82,7 +82,7 @@ graph TB
 - **Dev:** Vite proxy `/api` và `/health` → backend `:8000`. Prod: đặt `VITE_API_URL`.
 
 ### 2. Backend (FastAPI)
-- **API Design:** RESTful, mọi route dưới prefix `/api/v1` (xem [`docs/reference/API.md`](docs/reference/API.md)).
+- **API Design:** RESTful, mọi route dưới prefix `/api/v1` (xem [`docs/reference/API.md`](reference/API.md)).
 - **Auth:** `POST /auth/login` verify password rồi set JWT vào HttpOnly cookie; `GET /auth/me` khôi phục user; `POST /auth/logout` xóa cookie. `src/api/deps.py` đọc cookie và vẫn giữ Bearer fallback cho API client thủ công.
 - **CORS:** cấu hình từ `CORS_ORIGINS`.
 - **Lifespan:** khi khởi động gọi `init_db()` để tạo bảng + seed tài khoản demo.
@@ -93,7 +93,7 @@ graph TB
 - **State:** `GenState` (TypedDict, `total=False`) — `src/agents/state.py`. Mỗi node đọc/ghi phần của mình: `context`, `documents`, `sources`, `core`, `materials`, `quiz`, `draft`, `checklist`, cùng các biến điều khiển `core_attempts`, `regen_count`, `used_mock`, `warnings`.
 - **Nodes** (`src/agents/nodes/lesson_nodes.py`):
   - `validate` — normalize context (đảm bảo list/dict mặc định).
-  - `retrieve` — RAG semantic: chunk tài liệu + embed (Voyage) + semantic search top-k qua pgvector (chỉ chạy khi có document; xem [`docs/reference/RAG.md`](docs/reference/RAG.md)).
+  - `retrieve` — RAG semantic: chunk tài liệu + embed (Voyage) + semantic search top-k qua pgvector (chỉ chạy khi có document; xem [`docs/reference/RAG.md`](reference/RAG.md)).
   - `core` — sinh phần lõi giáo án (overview, objectives, procedure, safety…).
   - `extras` — sinh học liệu (slide_outline, homework) + quiz + answer key trong **1 call gộp** (giảm rate-limit); tách lại thành materials/quiz khi merge.
   - `merge` — gộp core + materials + quiz thành 1 draft.
@@ -120,7 +120,7 @@ graph LR
     CK -->|đạt / hết lượt| E([END])
 ```
 
-> Nguồn `.mmd`: [`docs/diagrams/03-agent-graph.mmd`](docs/diagrams/03-agent-graph.mmd)
+> Nguồn `.mmd`: [`docs/diagrams/03-agent-graph.mmd`](diagrams/03-agent-graph.mmd)
 
 ### 4. Database
 - **Type:** Postgres + pgvector (dev qua `docker compose up -d db`, production Supabase) đặt qua `DATABASE_URL`. SQLite chỉ là fallback zero-config + DB cho test.
@@ -134,7 +134,7 @@ graph LR
 ### 5. Retrieval (RAG semantic)
 - Implementation thật ở **`src/rag/`** (chunking → embeddings → vector store → retriever); `src/services/retrieval.py` chỉ là **adapter mỏng** giữ shape dict cũ để graph/API không phụ thuộc vào backend retrieval.
 - Tài liệu được chunk theo heading Markdown, embed bằng **Voyage AI** (`voyage-4`, 1024 chiều — API, không cần torch nên image prod nhẹ), upsert vào **pgvector** (bảng `rag_chunks` trong Postgres) với `stable_chunk_id` để upsert đè không tạo bản trùng, rồi **semantic search top-k** lọc theo scope của lần generate hiện tại.
-- Vector backend chọn qua `VECTOR_BACKEND`: **`pgvector`** (mặc định dev/prod — sống qua restart, khớp deploy) hoặc **`chroma`** (đĩa local, tùy chọn thử nhanh). Chi tiết: [`docs/reference/RAG.md`](docs/reference/RAG.md).
+- Vector backend chọn qua `VECTOR_BACKEND`: **`pgvector`** (mặc định dev/prod — sống qua restart, khớp deploy) hoặc **`chroma`** (đĩa local, tùy chọn thử nhanh). Chi tiết: [`docs/reference/RAG.md`](reference/RAG.md).
 
 ## Data Flow
 
@@ -194,7 +194,7 @@ sequenceDiagram
     API-->>FE: file .docx
 ```
 
-> Nguồn `.mmd`: [`docs/diagrams/02-dataflow.mmd`](docs/diagrams/02-dataflow.mmd)
+> Nguồn `.mmd`: [`docs/diagrams/02-dataflow.mmd`](diagrams/02-dataflow.mmd)
 
 ### Chi tiết — sinh một giáo án theo flow từng bước
 
@@ -222,7 +222,7 @@ graph LR
     end
 ```
 
-> Nguồn `.mmd`: [`docs/diagrams/04-deployment.mmd`](docs/diagrams/04-deployment.mmd)
+> Nguồn `.mmd`: [`docs/diagrams/04-deployment.mmd`](diagrams/04-deployment.mmd)
 
 - `Dockerfile` (multi-stage) build backend; `docker-compose.yml` chạy backend + Postgres.
 - Frontend build tĩnh (`npm run build` → `frontend/dist`), deploy riêng (vd Vercel) và trỏ `VITE_API_URL` về backend.

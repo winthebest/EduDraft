@@ -294,6 +294,85 @@ def generate_skeleton(
     return data, used_mock
 
 
+def generate_skeleton_outline(
+    context: dict[str, Any],
+    sources: list[dict[str, Any]] | None = None,
+    template: LessonTemplate | None = None,
+) -> tuple[dict[str, Any], bool]:
+    """Nấc 2 — ĐỢT 1 (outline): khung NHẸ để hiện nhanh cấu trúc. Như generate_skeleton nhưng
+    hoạt động CHỈ có phase/duration/muc_tieu (KHÔNG b) nội dung, c) sản phẩm — điền ở đợt 2).
+
+    Fallback (no key / lỗi) -> mock_skeleton ĐẦY ĐỦ: demo/lỗi nhận nội dung ngay, đợt 2 thành
+    no-op. Trả ``(outline, used_mock)``.
+    """
+    template = template or get_template(context.get("template_id"))
+    exemplar = exemplars.select_exemplar(context)
+    target = int(context.get("duration_minutes") or 45)
+    prompt = (
+        _context_block(context, sources)
+        + _template_block(template, exemplar=exemplar)
+        + "\n\nTạo KHUNG giáo án bám đúng khung trên — làm NHANH. Ở phần procedure CHỈ liệt kê "
+        "TÊN hoạt động và thời lượng (KHÔNG viết a) mục tiêu, b) nội dung, c) sản phẩm — để "
+        "bước sau). Trả JSON đúng khóa:\n"
+        '{"lesson_overview": str, '
+        '"objectives": {"kien_thuc": [str], "nang_luc": [str], "pham_chat": [str]}, '
+        '"key_concepts": [str], "chemical_equations": [str], '
+        '"procedure": [{"phase": str, "duration_minutes": int}], '
+        '"materials": [str]}\n'
+        f"Yêu cầu: tổng duration_minutes của procedure ≈ {target} phút. materials (mục II) là "
+        "DANH SÁCH DỰ KIẾN thiết bị dạy học & học liệu, ƯU TIÊN thiết bị/hóa chất GV đã khai."
+    )
+    data, used_mock = _llm_json(
+        prompt,
+        model=get_settings().resolved_generator_model,
+        no_key_fn=lambda: mock_data.mock_skeleton(context, template),
+        on_error_fn=lambda: mock_data.mock_skeleton(context, template),
+        label="skeleton-outline",
+    )
+    data["procedure"] = _assign_phase_ids(data.get("procedure") or [])
+    return data, used_mock
+
+
+def fill_skeleton_details(
+    context: dict[str, Any],
+    outline: dict[str, Any],
+    sources: list[dict[str, Any]] | None = None,
+) -> tuple[dict[str, Any], bool]:
+    """Nấc 2 — ĐỢT 2: điền a) MỤC TIÊU + b) NỘI DUNG + c) SẢN PHẨM cho MỌI hoạt động của outline
+    trong 1 call (dùng outline làm ngữ cảnh chung để mạch lạc). Trả ``({"procedure":[{phase_id,
+    muc_tieu,noi_dung,san_pham}]}, used_mock)``. Lỗi/không key -> rỗng (giữ outline, GV sinh lại)."""
+    procedure = outline.get("procedure") or []
+    if not procedure:
+        return {"procedure": []}, False
+    phases_block = json.dumps(
+        [
+            {
+                "phase_id": s.get("phase_id"),
+                "phase": s.get("phase"),
+                "duration_minutes": s.get("duration_minutes"),
+            }
+            for s in procedure
+        ],
+        ensure_ascii=False,
+    )
+    prompt = (
+        _context_block(context, sources)
+        + "\n\nĐÂY LÀ KHUNG (tên + thời lượng từng hoạt động):\n"
+        + phases_block
+        + "\n\nVới MỖI hoạt động ở trên, viết ĐỦ 3 phần: a) MỤC TIÊU (1-2 câu), b) NỘI DUNG (mô tả "
+        "hoạt động cụ thể), c) SẢN PHẨM (đầu ra mong đợi của học sinh) — bám sát nhau và bám SGK. "
+        "GIỮ NGUYÊN phase_id. Trả JSON:\n"
+        '{"procedure": [{"phase_id": str, "muc_tieu": str, "noi_dung": str, "san_pham": str}]}'
+    )
+    return _llm_json(
+        prompt,
+        model=get_settings().resolved_generator_model,
+        no_key_fn=lambda: {"procedure": []},
+        on_error_fn=lambda: {"procedure": []},
+        label="skeleton-details",
+    )
+
+
 # Danh mục loại học liệu AI có thể đề xuất ở Bước 3 (flow). label hiển thị cho GV; chỉ các
 # type trong đây mới hợp lệ (lọc bịa). Bước 6 (sinh học liệu) dispatch theo type này.
 MATERIAL_TYPES: dict[str, str] = {

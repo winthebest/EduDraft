@@ -66,13 +66,14 @@ def _short(text: str, n: int = 120) -> str:
 def objectives_list(draft: dict[str, Any]) -> list[str]:
     """Gộp mục tiêu thành 1 list, chấp nhận cả shape mới (dict 3 phần) lẫn cũ (list)."""
     objs = draft.get("objectives")
+    # Mục tiêu giờ có thể là rich text (RTE) -> strip HTML để kiểm độ dài/nội dung không dính thẻ.
     if isinstance(objs, dict):
         return [
-            x
+            plain(x)
             for key in ("kien_thuc", "nang_luc", "pham_chat")
             for x in (objs.get(key) or [])
         ]
-    return list(objs or [])
+    return [plain(x) for x in (objs or [])]
 
 
 def total_duration(draft: dict[str, Any]) -> int:
