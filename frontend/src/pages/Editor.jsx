@@ -1,12 +1,12 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api.js";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import DocxPreviewPanel, { GiaoAnDoc } from "../components/DocxPreviewPanel.jsx";
 import ExportPanel from "../components/ExportPanel.jsx";
 import SlideInputDialog from "../components/SlideInputDialog.jsx";
-import { FEATURE_SLIDES } from "../flags.js";
+import { FEATURE_SLIDES, FEATURE_SLIDE_STUDIO } from "../flags.js";
 import FlowStepper from "../components/FlowStepper.jsx";
 import Header from "../components/Header.jsx";
 import Icon from "../components/Icon.jsx";
@@ -113,6 +113,7 @@ const STATUS_META = {
 
 export default function Editor() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const generateInFlight = useRef(false);
   const [project, setProject] = useState(null);
   const [draft, setDraft] = useState(null);
@@ -1899,6 +1900,17 @@ export default function Editor() {
               onTogglePreview={inSyncReview ? undefined : () => setPreviewOpen((v) => !v)}
               previewOpen={previewOpen}
             />
+
+            {FEATURE_SLIDE_STUDIO && (
+              <button
+                className="btn block"
+                style={{ marginTop: 10 }}
+                onClick={() => navigate(`/projects/${id}/slides`)}
+                title="Sinh bộ slide bài giảng từ giáo án — sửa, thêm slide, trình chiếu, xuất HTML"
+              >
+                <Icon name="dashboard" /> Slide Studio
+              </button>
+            )}
 
           </aside>
           ) : (

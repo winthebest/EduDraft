@@ -9,6 +9,7 @@ import Login from "./pages/Login.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import LessonForm from "./pages/LessonForm.jsx";
 import Editor from "./pages/Editor.jsx";
+import SlideStudio from "./pages/SlideStudio.jsx";
 import Settings from "./pages/Settings.jsx";
 import Support from "./pages/Support.jsx";
 import Feedback from "./pages/Feedback.jsx";
@@ -99,6 +100,7 @@ export default function App() {
         <Route path="/my-messages" element={<MyMessages />} />
         <Route path="/projects/new" element={<LessonForm />} />
         <Route path="/projects/:id" element={<Editor />} />
+        <Route path="/projects/:id/slides" element={<SlideStudio />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/support" element={<Support />} />
         <Route path="/feedback" element={<Feedback />} />
