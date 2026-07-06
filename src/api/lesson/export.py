@@ -1,4 +1,5 @@
 """Xuất giáo án: DOCX đơn + bộ ZIP (giáo án + phiếu HS + đáp án GV) (mục 9)."""
+
 from __future__ import annotations
 
 import io
@@ -17,6 +18,7 @@ router = APIRouter(prefix="/projects", tags=["projects"])
 
 @router.get("/{project_id}/export.docx")
 async def export_docx(project_id: int, db: DbDep, user: UserDep) -> Response:
+    """Xuất giáo án ra file .docx (CV 5512) để tải; chủ sở hữu -> đánh dấu đã xuất."""
     project, access = get_readable(db, project_id, user)
     draft = repositories.get_draft(db, project_id)
     if draft is None:
@@ -31,9 +33,7 @@ async def export_docx(project_id: int, db: DbDep, user: UserDep) -> Response:
     filename = f"giao_an_{project_id}.docx"
     return Response(
         content=data,
-        media_type=(
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-        ),
+        media_type=("application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
@@ -47,9 +47,7 @@ async def export_bundle(project_id: int, db: DbDep, user: UserDep) -> Response:
     project, access = get_readable(db, project_id, user)
     draft = repositories.get_draft(db, project_id)
     if draft is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Chưa có draft để export."
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chưa có draft để export.")
     context = build_context(project)
     content = draft.content_json or {}
     artifacts = {

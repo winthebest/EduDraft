@@ -8,6 +8,7 @@ Rule-based, không gọi LLM. Bố cục chuẩn:
 Mỗi học liệu đã duyệt được gán ``appendix_no`` (1..N) để II/III/phụ lục cùng trỏ một số.
 Deterministic -> dễ test, nhanh.
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -23,9 +24,7 @@ def _build_to_chuc(refs: str) -> str:
     )
 
 
-def assemble_giaoan(
-    content: dict[str, Any], preserve_phases: set[str] | None = None
-) -> dict[str, Any]:
+def assemble_giaoan(content: dict[str, Any], preserve_phases: set[str] | None = None) -> dict[str, Any]:
     """Trả về ``content`` mới đã đồng bộ theo chuẩn CV 5512: cập nhật materials (mục II),
     procedure (mục III — dẫn chiếu) và đánh số phụ lục cho học liệu đã duyệt (``appendix_no``).
     Chỉ dùng học liệu giáo viên đã duyệt (``approved``); nội dung đầy đủ để export render ở phụ lục.

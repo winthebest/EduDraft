@@ -7,6 +7,7 @@ trượt; vượt ngưỡng -> khoá tạm và trả 429. Đăng nhập THÀNH C
 PBKDF2 đã làm mỗi lần thử tốn ~chục ms, nhưng không chặn được kẻ thử hàng loạt -> lớp này
 giới hạn tần suất để chặn dò mật khẩu.
 """
+
 from __future__ import annotations
 
 import threading
@@ -45,10 +46,7 @@ def assert_not_locked(ip: str) -> None:
             retry = max(1, int(_WINDOW_S - (now - fails[0])))
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=(
-                    "Quá nhiều lần đăng nhập thất bại. "
-                    f"Vui lòng thử lại sau ~{max(1, retry // 60)} phút."
-                ),
+                detail=(f"Quá nhiều lần đăng nhập thất bại. Vui lòng thử lại sau ~{max(1, retry // 60)} phút."),
                 headers={"Retry-After": str(retry)},
             )
 
@@ -86,10 +84,7 @@ def assert_demo_quota(ip: str, max_per_hour: int) -> None:
             retry = max(1, int(_DEMO_WINDOW_S - (now - hits[0])))
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=(
-                    "Bạn đã tạo quá nhiều tài khoản dùng thử. "
-                    f"Vui lòng thử lại sau ~{max(1, retry // 60)} phút."
-                ),
+                detail=(f"Bạn đã tạo quá nhiều tài khoản dùng thử. Vui lòng thử lại sau ~{max(1, retry // 60)} phút."),
                 headers={"Retry-After": str(retry)},
             )
 
@@ -122,10 +117,7 @@ def assert_forgot_quota(ip: str) -> None:
             retry = max(1, int(_FORGOT_WINDOW_S - (now - hits[0])))
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=(
-                    "Bạn đã gửi quá nhiều yêu cầu. "
-                    f"Vui lòng thử lại sau ~{max(1, retry // 60)} phút."
-                ),
+                detail=(f"Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau ~{max(1, retry // 60)} phút."),
                 headers={"Retry-After": str(retry)},
             )
 

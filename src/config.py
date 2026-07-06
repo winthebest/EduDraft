@@ -288,10 +288,7 @@ class Settings(BaseSettings):
     @property
     def azure_ocr_available(self) -> bool:
         """True khi đã cấu hình endpoint + key Azure Document Intelligence."""
-        return bool(
-            self.azure_document_intelligence_endpoint.strip()
-            and self.azure_document_intelligence_key.strip()
-        )
+        return bool(self.azure_document_intelligence_endpoint.strip() and self.azure_document_intelligence_key.strip())
 
     @property
     def llm_available(self) -> bool:
@@ -305,4 +302,5 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
+    """Settings toàn cục (đọc .env 1 lần, cache theo lru_cache)."""
     return Settings()

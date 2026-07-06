@@ -9,6 +9,7 @@ Chi phí: gộp embed tất cả hoạt động vào 1 call (embed_queries) rồ
 KHÔNG re-embed tài liệu. Rất rẻ với text-embedding-v4 (free 1M token). RAG là phụ trợ: mọi lỗi
 đều nuốt (best-effort) để không làm gãy lượt sinh khung.
 """
+
 from __future__ import annotations
 
 import json
@@ -18,6 +19,7 @@ import re
 from src.config import get_settings
 from src.rag import vector_store as rag_vector_store
 from src.rag.embeddings import embed_queries
+from src.rag.schemas import SearchResult
 from src.services.llm import LLMError, call_json, llm_available
 from src.services.rich_text import plain_if_rich
 
@@ -30,11 +32,66 @@ _MAX_HIGHLIGHT_SENTENCES = 2
 _MIN_TOKEN_OVERLAP = 2
 # Hư từ tiếng Việt (bỏ khi so khớp để không "khớp" nhờ từ nối vô nghĩa).
 _STOPWORDS = {
-    "và", "của", "các", "là", "một", "cho", "với", "trong", "được", "có", "những", "để",
-    "khi", "này", "đó", "thì", "mà", "ở", "ra", "vào", "lên", "hay", "hoặc", "như", "về",
-    "theo", "trên", "dưới", "sau", "trước", "cũng", "đã", "sẽ", "bị", "làm", "gì", "nào",
-    "thế", "rất", "không", "chưa", "còn", "nếu", "vì", "do", "bởi", "tại", "nên", "hơn",
-    "đến", "từ", "bằng", "qua", "thành", "sự", "việc", "học", "sinh", "hs", "gv",
+    "và",
+    "của",
+    "các",
+    "là",
+    "một",
+    "cho",
+    "với",
+    "trong",
+    "được",
+    "có",
+    "những",
+    "để",
+    "khi",
+    "này",
+    "đó",
+    "thì",
+    "mà",
+    "ở",
+    "ra",
+    "vào",
+    "lên",
+    "hay",
+    "hoặc",
+    "như",
+    "về",
+    "theo",
+    "trên",
+    "dưới",
+    "sau",
+    "trước",
+    "cũng",
+    "đã",
+    "sẽ",
+    "bị",
+    "làm",
+    "gì",
+    "nào",
+    "thế",
+    "rất",
+    "không",
+    "chưa",
+    "còn",
+    "nếu",
+    "vì",
+    "do",
+    "bởi",
+    "tại",
+    "nên",
+    "hơn",
+    "đến",
+    "từ",
+    "bằng",
+    "qua",
+    "thành",
+    "sự",
+    "việc",
+    "học",
+    "sinh",
+    "hs",
+    "gv",
 }
 # Tách câu: giữ ranh giới liền mạch (union các span = đúng text gốc) để dựng lại không lệch.
 _SENT_BOUNDARY_RE = re.compile(r"[.!?…]+\s+|\n+")
@@ -42,10 +99,7 @@ _SENT_BOUNDARY_RE = re.compile(r"[.!?…]+\s+|\n+")
 
 def _content_tokens(text: str) -> set[str]:
     """Tập từ khoá (bỏ hư từ, bỏ từ 1 ký tự) để đối chiếu lexical."""
-    return {
-        t for t in _TOKEN_RE.findall((text or "").lower())
-        if len(t) >= 2 and t not in _STOPWORDS
-    }
+    return {t for t in _TOKEN_RE.findall((text or "").lower()) if len(t) >= 2 and t not in _STOPWORDS}
 
 
 def _sentence_spans(text: str) -> list[tuple[int, int]]:
@@ -78,8 +132,7 @@ def _build_parts(text: str, query_tokens: set[str]) -> list[dict]:
         scored.append((overlap, i))
     # Top câu theo số từ khoá chung, chỉ giữ câu đạt ngưỡng.
     hits = {
-        i for overlap, i in sorted(scored, reverse=True)[:_MAX_HIGHLIGHT_SENTENCES]
-        if overlap >= _MIN_TOKEN_OVERLAP
+        i for overlap, i in sorted(scored, reverse=True)[:_MAX_HIGHLIGHT_SENTENCES] if overlap >= _MIN_TOKEN_OVERLAP
     }
     if not hits:
         return [{"text": text, "hit": False}]
@@ -105,7 +158,7 @@ def _field_query(step: dict, field: str) -> str:
     return v.strip() if isinstance(v, str) else ""
 
 
-def _to_citation(result, query_tokens: set[str]) -> dict:
+def _to_citation(result: SearchResult, query_tokens: set[str]) -> dict:
     """SearchResult -> dict citation cho FE. Gửi ĐOẠN ĐẦY ĐỦ + ``parts`` (mảnh tô đậm câu khớp)
     + vị trí (trang / thứ tự đoạn) để hiển thị 'Nguồn N · file · Trang X · Đoạn Y'."""
     text = (result.text or "").strip()
@@ -140,10 +193,7 @@ def attach_activity_sources(procedure: list[dict], *, project_id: int) -> None:
 
     # (chỉ số hoạt động, tên ô, câu truy vấn) cho MỌI ô a/b/c có nội dung.
     targets = [
-        (i, field, q)
-        for i, step in enumerate(procedure)
-        for field in _CITE_FIELDS
-        if (q := _field_query(step, field))
+        (i, field, q) for i, step in enumerate(procedure) for field in _CITE_FIELDS if (q := _field_query(step, field))
     ]
     if not targets:
         return
@@ -157,9 +207,7 @@ def attach_activity_sources(procedure: list[dict], *, project_id: int) -> None:
     min_score = s.rag_citation_min_score
     for (idx, field, query), emb in zip(targets, embeddings):
         try:
-            results = rag_vector_store.query_chunks(
-                query, top_k=top_k, project_id=project_id, query_embedding=emb
-            )
+            results = rag_vector_store.query_chunks(query, top_k=top_k, project_id=project_id, query_embedding=emb)
         except Exception as exc:  # noqa: BLE001 - 1 ô lỗi không kéo cả khung
             logger.warning("citation: query ô %s#%d lỗi: %s", field, idx, exc, exc_info=True)
             continue
@@ -174,8 +222,8 @@ def attach_activity_sources(procedure: list[dict], *, project_id: int) -> None:
 # Chấm CĂN CỨ (faithfulness) — đoạn trích có HỖ TRỢ nội dung ô không (LLM-judge, batched)
 # --------------------------------------------------------------------------- #
 _VERDICTS = {"supported", "partial", "unrelated"}
-_JUDGE_MAX_PASSAGE = 700   # cắt đoạn nguồn khi đưa vào judge để chặn phình token
-_JUDGE_BATCH = 12          # số cặp (nội dung, nguồn) mỗi call judge
+_JUDGE_MAX_PASSAGE = 700  # cắt đoạn nguồn khi đưa vào judge để chặn phình token
+_JUDGE_BATCH = 12  # số cặp (nội dung, nguồn) mỗi call judge
 _JUDGE_SYSTEM = (
     "Bạn là trợ lý kiểm chứng CĂN CỨ cho giáo án. Với mỗi mục gồm 'noi_dung' (câu trong "
     "giáo án) và 'nguon' (đoạn trích SGK), hãy xác định đoạn trích có LÀM CĂN CỨ cho nội "
@@ -187,9 +235,9 @@ def _judge_batch(payload: list[dict]) -> dict[int, str]:
     """Gọi model đánh giá cho 1 lô cặp (id, noi_dung, nguon) -> {id: verdict}. Lỗi -> {}."""
     prompt = (
         "Với MỖI mục dưới đây, chấm 'verdict':\n"
-        "- \"supported\": đoạn trích nêu đúng ý/thông tin của noi_dung.\n"
-        "- \"partial\": có liên quan nhưng chỉ hỗ trợ một phần / thiếu ý chính.\n"
-        "- \"unrelated\": không hỗ trợ / lạc đề.\n"
+        '- "supported": đoạn trích nêu đúng ý/thông tin của noi_dung.\n'
+        '- "partial": có liên quan nhưng chỉ hỗ trợ một phần / thiếu ý chính.\n'
+        '- "unrelated": không hỗ trợ / lạc đề.\n'
         'Trả JSON: {"results": [{"id": <số>, "verdict": "supported|partial|unrelated"}]}\n\n'
         + json.dumps(payload, ensure_ascii=False)
     )

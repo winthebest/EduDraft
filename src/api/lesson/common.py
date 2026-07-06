@@ -2,11 +2,13 @@
 
 Tách khỏi lesson_routes.py (trước ~1000 dòng) để mỗi nhóm endpoint nằm 1 file dễ đọc.
 """
+
 from __future__ import annotations
 
 import logging
 
 from fastapi import HTTPException, status
+from sqlalchemy.orm import Session
 
 from src.config import get_settings
 from src.models.db_models import LessonProject, User
@@ -32,9 +34,8 @@ def retrieve_or_degrade(documents: list[dict], context: dict) -> list[dict]:
         return []
 
 
-def to_out(
-    db, project: LessonProject, *, access: str = "owner", owner_name: str = ""
-) -> ProjectOut:
+def to_out(db: Session, project: LessonProject, *, access: str = "owner", owner_name: str = "") -> ProjectOut:
+    """ORM project -> ProjectOut (kèm cờ has_draft, quyền truy cập, tên chủ sở hữu)."""
     out = ProjectOut.model_validate(project)
     out.has_draft = repositories.get_draft(db, project.id) is not None
     out.access = access
@@ -43,6 +44,7 @@ def to_out(
 
 
 def build_context(project: LessonProject) -> dict:
+    """Gom metadata project thành context truyền cho generator/xuất bản."""
     return {
         "title": project.title,
         "subject": project.subject,
@@ -64,14 +66,15 @@ def build_context(project: LessonProject) -> dict:
     }
 
 
-def get_owned(db, project_id: int, user) -> LessonProject:
+def get_owned(db: Session, project_id: int, user: User) -> LessonProject:
+    """Project user SỞ HỮU hoặc 404 — dùng cho các endpoint GHI (người được chia sẻ không qua)."""
     project = repositories.get_project(db, project_id, user.id)
     if project is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy project")
     return project
 
 
-def get_readable(db, project_id: int, user) -> tuple[LessonProject, str]:
+def get_readable(db: Session, project_id: int, user: User) -> tuple[LessonProject, str]:
     """Project + quyền: 'owner' nếu sở hữu, hoặc role chia sẻ ('viewer'). Không có quyền -> 404.
 
     3 nguồn quyền đọc: sở hữu > chia sẻ 1-1 (LessonShare) > bài trong tổ chuyên môn mà
@@ -88,12 +91,10 @@ def get_readable(db, project_id: int, user) -> tuple[LessonProject, str]:
             return project, share.role
         if repositories.lesson_in_user_groups(db, project_id, user.id):
             return project, "viewer"
-    raise HTTPException(
-        status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy project"
-    )
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy project")
 
 
-def set_stage(db, project: LessonProject, target: str) -> None:
+def set_stage(db: Session, project: LessonProject, target: str) -> None:
     """Chuyển stage trong flow: chỉ tiến 1 bước, cho phép lùi (GV quay lại sửa).
 
     Nhảy tiến >1 bước -> 409 (FLOW_TAO_GIAO_AN_PLAN.md §2). No-op nếu trùng stage hiện tại.
@@ -104,9 +105,7 @@ def set_stage(db, project: LessonProject, target: str) -> None:
     try:
         ci, ti = STAGE_ORDER.index(current), STAGE_ORDER.index(target)
     except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail=f"Stage không hợp lệ: {target}"
-        ) from exc
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Stage không hợp lệ: {target}") from exc
     if ti > ci + 1:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -115,7 +114,7 @@ def set_stage(db, project: LessonProject, target: str) -> None:
     repositories.update_project(db, project, {"stage": target})
 
 
-def mark_draft_dirty(db, project: LessonProject) -> None:
+def mark_draft_dirty(db: Session, project: LessonProject) -> None:
     """Nội dung đã đổi sau khi chốt/xuất -> đưa giáo án về trạng thái bản nháp."""
     if (project.status or "draft") != "draft":
         repositories.update_project(db, project, {"status": "draft"})

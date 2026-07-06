@@ -10,6 +10,7 @@ Trạng thái theo % cao nhất giữa các chiều: <80 normal · 80–90 warni
 
 Service KHÔNG phụ thuộc FastAPI: `over_limit()` trả message để caller quyết định cách chặn.
 """
+
 from __future__ import annotations
 
 from sqlalchemy import func, select
@@ -176,9 +177,7 @@ def status_all(db: Session, user_ids: list[int] | None = None) -> dict[int, dict
         cost_stmt = cost_stmt.where(UsageEvent.user_id.in_(user_ids))
         lessons_stmt = lessons_stmt.where(LessonProject.owner_id.in_(user_ids))
 
-    cost_tok = {
-        uid: (float(c), int(t)) for uid, c, t in db.execute(cost_stmt).all()
-    }
+    cost_tok = {uid: (float(c), int(t)) for uid, c, t in db.execute(cost_stmt).all()}
     lessons_by = {uid: int(n) for uid, n in db.execute(lessons_stmt).all()}
 
     ids_iter = user_ids if user_ids is not None else db.scalars(select(User.id))
@@ -231,7 +230,4 @@ def over_limit(db: Session, user_id: int, *, force: bool = False) -> str | None:
     label = _DIM_LABEL.get(dim, dim)
     used = st["usage"][dim]
     limit = st["limits"][dim]
-    return (
-        f"Đã vượt hạn mức {label} tháng này ({used}/{limit}). "
-        "Liên hệ quản trị viên để nâng hạn mức."
-    )
+    return f"Đã vượt hạn mức {label} tháng này ({used}/{limit}). Liên hệ quản trị viên để nâng hạn mức."

@@ -4,12 +4,14 @@ Quy tắc quyền đã chốt: mọi thành viên (kể cả gv_moi) được ch
 (xin góp ý); quyền quản trị (đổi role/xóa TV/đổi mã mời) + duyệt/ghim CHỈ tổ trưởng.
 Chia sẻ kiểu live-view (không snapshot) — muốn sửa thì Nhân bản (POST /projects/{id}/duplicate).
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Response, status
+from sqlalchemy.orm import Session
 
 from src.api.deps import DbDep, UserDep
-from src.models.db_models import Group, GroupMember, LessonProject, User
+from src.models.db_models import Group, GroupLesson, GroupMember, LessonProject, User
 from src.models.schemas import (
     GroupCreate,
     GroupDetailOut,
@@ -27,7 +29,7 @@ from src.storage import repositories
 router = APIRouter(prefix="/groups", tags=["groups"])
 
 
-def _member_or_404(db, group_id: int, user) -> tuple[Group, GroupMember]:
+def _member_or_404(db: Session, group_id: int, user: User) -> tuple[Group, GroupMember]:
     """Tổ + tư cách thành viên CHÍNH THỨC của user.
 
     Không phải thành viên -> 404 (không lộ tồn tại tổ). Người mới nhập mã đang CHỜ duyệt
@@ -36,9 +38,7 @@ def _member_or_404(db, group_id: int, user) -> tuple[Group, GroupMember]:
     group = repositories.get_group(db, group_id)
     member = repositories.get_member(db, group_id, user.id) if group else None
     if group is None or member is None or member.status != "active":
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tổ chuyên môn"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tổ chuyên môn")
     return group, member
 
 
@@ -50,9 +50,7 @@ def _require_to_truong(member: GroupMember) -> None:
         )
 
 
-def _group_out(
-    group: Group, my_role: str, stats: dict, my_status: str = "active"
-) -> GroupOut:
+def _group_out(group: Group, my_role: str, stats: dict, my_status: str = "active") -> GroupOut:
     return GroupOut(
         id=group.id,
         name=group.name,
@@ -82,11 +80,10 @@ async def create_group(payload: GroupCreate, db: DbDep, user: UserDep) -> GroupO
 
 @router.get("", response_model=list[GroupOut])
 async def list_my_groups(db: DbDep, user: UserDep) -> list[GroupOut]:
+    """Danh sách tổ user tham gia (kèm số thành viên/chờ duyệt/bài)."""
     rows = repositories.list_groups_for_user(db, user.id)
     stats = repositories.group_stats(db, [g.id for g, _, _ in rows])
-    return [
-        _group_out(g, role, stats.get(g.id, {}), my_status=st) for g, role, st in rows
-    ]
+    return [_group_out(g, role, stats.get(g.id, {}), my_status=st) for g, role, st in rows]
 
 
 @router.post("/join", response_model=GroupOut)
@@ -99,29 +96,22 @@ async def join_group(payload: GroupJoin, db: DbDep, user: UserDep) -> GroupOut:
     """
     group = repositories.get_group_by_invite_code(db, payload.invite_code)
     if group is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Mã mời không đúng."
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Mã mời không đúng.")
     member = repositories.get_member(db, group.id, user.id)
     if member is None:
-        member = repositories.add_member(
-            db, group.id, user.id, role="gv_moi", status="pending"
-        )
+        member = repositories.add_member(db, group.id, user.id, role="gv_moi", status="pending")
     stats = repositories.group_stats(db, [group.id]).get(group.id, {})
     return _group_out(group, member.role, stats, my_status=member.status)
 
 
 @router.get("/{group_id}", response_model=GroupDetailOut)
 async def group_detail(group_id: int, db: DbDep, user: UserDep) -> GroupDetailOut:
+    """Chi tiết 1 tổ: thành viên, yêu cầu chờ duyệt (chỉ tổ trưởng thấy), bài đã chia sẻ."""
     group, member = _member_or_404(db, group_id, user)
     members = repositories.list_members(db, group_id)
     role_by_user = {u.id: m.role for m, u in members}
     # Yêu cầu chờ duyệt chỉ hiện cho tổ trưởng (người có quyền duyệt/từ chối).
-    pending = (
-        repositories.list_pending_members(db, group_id)
-        if member.role == "to_truong"
-        else []
-    )
+    pending = repositories.list_pending_members(db, group_id) if member.role == "to_truong" else []
     lessons = [
         GroupLessonRow(
             project_id=p.id,
@@ -188,14 +178,8 @@ async def update_member_role(
     _require_to_truong(me)
     target = repositories.get_member(db, group_id, uid)
     if target is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy thành viên"
-        )
-    if (
-        target.user_id == user.id
-        and payload.role != "to_truong"
-        and repositories.count_to_truong(db, group_id) <= 1
-    ):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy thành viên")
+    if target.user_id == user.id and payload.role != "to_truong" and repositories.count_to_truong(db, group_id) <= 1:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Tổ cần ít nhất 1 tổ trưởng — hãy bổ nhiệm tổ trưởng khác trước.",
@@ -212,9 +196,7 @@ async def update_member_role(
 
 
 @router.post("/{group_id}/members/{uid}/approve", response_model=GroupMemberRow)
-async def approve_member(
-    group_id: int, uid: int, db: DbDep, user: UserDep
-) -> GroupMemberRow:
+async def approve_member(group_id: int, uid: int, db: DbDep, user: UserDep) -> GroupMemberRow:
     """Tổ trưởng DUYỆT một yêu cầu tham gia (pending -> active). Không có yêu cầu -> 404.
 
     Từ chối yêu cầu = xóa thành viên pending qua DELETE /members/{uid} (dùng chung).
@@ -250,20 +232,13 @@ async def remove_member(group_id: int, uid: int, db: DbDep, user: UserDep) -> Re
     # Rời/hủy của chính mình: chỉ cần có dòng thành viên (active HOẶC pending).
     # Xóa/từ chối người khác: phải là tổ trưởng chính thức (active).
     if group is None or me is None or (uid != user.id and me.status != "active"):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tổ chuyên môn"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tổ chuyên môn")
     if uid != user.id:
         _require_to_truong(me)
     target = repositories.get_member(db, group_id, uid)
     if target is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy thành viên"
-        )
-    if (
-        target.role == "to_truong"
-        and repositories.count_to_truong(db, group_id) <= 1
-    ):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy thành viên")
+    if target.role == "to_truong" and repositories.count_to_truong(db, group_id) <= 1:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Tổ cần ít nhất 1 tổ trưởng — hãy bổ nhiệm tổ trưởng khác trước.",
@@ -282,9 +257,7 @@ async def remove_member(group_id: int, uid: int, db: DbDep, user: UserDep) -> Re
     response_model=GroupLessonRow,
     status_code=status.HTTP_201_CREATED,
 )
-async def share_lesson(
-    group_id: int, payload: GroupLessonShare, db: DbDep, user: UserDep
-) -> GroupLessonRow:
+async def share_lesson(group_id: int, payload: GroupLessonShare, db: DbDep, user: UserDep) -> GroupLessonRow:
     """Chia sẻ giáo án của MÌNH vào tổ (mọi thành viên — gv_moi cũng được, để xin góp ý)."""
     _, member = _member_or_404(db, group_id, user)
     project = repositories.get_project(db, payload.project_id, user.id)
@@ -320,7 +293,7 @@ async def share_lesson(
     )
 
 
-def _group_lesson_or_404(db, group_id: int, project_id: int):
+def _group_lesson_or_404(db: Session, group_id: int, project_id: int) -> GroupLesson:
     row = repositories.get_group_lesson(db, group_id, project_id)
     if row is None:
         raise HTTPException(
@@ -330,12 +303,8 @@ def _group_lesson_or_404(db, group_id: int, project_id: int):
     return row
 
 
-@router.delete(
-    "/{group_id}/lessons/{project_id}", status_code=status.HTTP_204_NO_CONTENT
-)
-async def unshare_lesson(
-    group_id: int, project_id: int, db: DbDep, user: UserDep
-) -> Response:
+@router.delete("/{group_id}/lessons/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def unshare_lesson(group_id: int, project_id: int, db: DbDep, user: UserDep) -> Response:
     """Gỡ bài khỏi tổ — người đã chia sẻ hoặc tổ trưởng."""
     _, member = _member_or_404(db, group_id, user)
     row = _group_lesson_or_404(db, group_id, project_id)
@@ -349,22 +318,18 @@ async def unshare_lesson(
 
 
 @router.post("/{group_id}/lessons/{project_id}/approve", response_model=GroupLessonRow)
-async def toggle_approve(
-    group_id: int, project_id: int, db: DbDep, user: UserDep
-) -> GroupLessonRow:
+async def toggle_approve(group_id: int, project_id: int, db: DbDep, user: UserDep) -> GroupLessonRow:
     """Duyệt / bỏ duyệt bài (tổ trưởng, toggle shared <-> approved)."""
     return _toggle_lesson(db, group_id, project_id, user, field="status")
 
 
 @router.post("/{group_id}/lessons/{project_id}/pin", response_model=GroupLessonRow)
-async def toggle_pin(
-    group_id: int, project_id: int, db: DbDep, user: UserDep
-) -> GroupLessonRow:
+async def toggle_pin(group_id: int, project_id: int, db: DbDep, user: UserDep) -> GroupLessonRow:
     """Ghim / bỏ ghim bài lên đầu danh sách (tổ trưởng, toggle)."""
     return _toggle_lesson(db, group_id, project_id, user, field="pinned")
 
 
-def _toggle_lesson(db, group_id: int, project_id: int, user, *, field: str) -> GroupLessonRow:
+def _toggle_lesson(db: Session, group_id: int, project_id: int, user: User, *, field: str) -> GroupLessonRow:
     _, member = _member_or_404(db, group_id, user)
     _require_to_truong(member)
     row = _group_lesson_or_404(db, group_id, project_id)
@@ -409,9 +374,7 @@ async def list_messages(
     _member_or_404(db, group_id, user)
     if project_id is not None:
         _group_lesson_or_404(db, group_id, project_id)
-    rows = repositories.list_group_messages(
-        db, group_id, after_id=after_id, project_id=project_id
-    )
+    rows = repositories.list_group_messages(db, group_id, after_id=after_id, project_id=project_id)
     return [
         GroupMessageRow(
             id=m.id,
@@ -430,9 +393,8 @@ async def list_messages(
     response_model=GroupMessageRow,
     status_code=status.HTTP_201_CREATED,
 )
-async def post_message(
-    group_id: int, payload: GroupMessageCreate, db: DbDep, user: UserDep
-) -> GroupMessageRow:
+async def post_message(group_id: int, payload: GroupMessageCreate, db: DbDep, user: UserDep) -> GroupMessageRow:
+    """Đăng tin nhắn tổ hoặc bình luận dưới 1 bài đã chia sẻ (nếu có project_id)."""
     _member_or_404(db, group_id, user)
     if payload.project_id is not None:
         _group_lesson_or_404(db, group_id, payload.project_id)

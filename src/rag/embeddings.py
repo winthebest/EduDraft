@@ -9,12 +9,14 @@ Provider chọn qua ``EMBEDDING_PROVIDER``:
 
 Đường embedding local (SentenceTransformers) đã bỏ để image prod không kéo torch (~2GB).
 """
+
 from __future__ import annotations
 
 import logging
 import random
 import time
 from functools import lru_cache
+from typing import Any
 
 from src.config import get_settings
 
@@ -29,7 +31,7 @@ _DASHSCOPE_MAX_BATCH = 10
 # DashScope (Alibaba text-embedding-v4) — OpenAI-compatible
 # --------------------------------------------------------------------------- #
 @lru_cache
-def _get_openai_client():
+def _get_openai_client() -> Any:
     """OpenAI client trỏ DashScope (dùng chung key/base_url với LLM). 1 lần/process."""
     try:
         from openai import OpenAI
@@ -80,13 +82,14 @@ def _dashscope_embed(texts: list[str]) -> list[list[float]]:
             except transient as exc:  # noqa: PERF203 - retry loop, không phải hot path
                 if attempt == s.voyage_max_retries:
                     raise
-                delay = min(
-                    s.voyage_retry_base_delay * (2 ** attempt), s.voyage_retry_max_delay
-                )
+                delay = min(s.voyage_retry_base_delay * (2**attempt), s.voyage_retry_max_delay)
                 delay += random.uniform(0, delay * 0.25)
                 logger.warning(
                     "DashScope embed %s, thử lại sau %.2fs (lần %d/%d)",
-                    type(exc).__name__, delay, attempt + 1, s.voyage_max_retries,
+                    type(exc).__name__,
+                    delay,
+                    attempt + 1,
+                    s.voyage_max_retries,
                 )
                 time.sleep(delay)
     return out
@@ -109,38 +112,37 @@ def _transient_errors() -> tuple[type[Exception], ...]:
 
 
 @lru_cache
-def _get_voyage_client():
+def _get_voyage_client() -> Any:
     """Khởi tạo Voyage client một lần mỗi process (đọc VOYAGE_API_KEY)."""
     try:
         import voyageai
     except ImportError as exc:
-        raise RuntimeError(
-            "Missing dependency: install `voyageai` to enable Voyage embeddings."
-        ) from exc
+        raise RuntimeError("Missing dependency: install `voyageai` to enable Voyage embeddings.") from exc
 
     return voyageai.Client(api_key=get_settings().voyage_api_key or None)
 
 
-def _voyage_embed_call(client, batch: list[str], *, model: str, input_type: str, dimension: int):
+def _voyage_embed_call(client: Any, batch: list[str], *, model: str, input_type: str, dimension: int) -> Any:
     """Gọi ``client.embed`` với retry+backoff cho lỗi THOÁNG QUA (429/timeout/5xx)."""
     settings = get_settings()
     transient = _transient_errors()
     for attempt in range(settings.voyage_max_retries + 1):
         try:
-            return client.embed(
-                batch, model=model, input_type=input_type, output_dimension=dimension
-            )
+            return client.embed(batch, model=model, input_type=input_type, output_dimension=dimension)
         except transient as exc:  # noqa: PERF203 - retry loop, không phải hot path
             if attempt == settings.voyage_max_retries:
                 raise
             delay = min(
-                settings.voyage_retry_base_delay * (2 ** attempt),
+                settings.voyage_retry_base_delay * (2**attempt),
                 settings.voyage_retry_max_delay,
             )
             delay += random.uniform(0, delay * 0.25)  # jitter chống nhiều call đồng pha
             logger.warning(
                 "Voyage %s, thử lại sau %.2fs (lần %d/%d)",
-                type(exc).__name__, delay, attempt + 1, settings.voyage_max_retries,
+                type(exc).__name__,
+                delay,
+                attempt + 1,
+                settings.voyage_max_retries,
             )
             time.sleep(delay)
 
@@ -154,8 +156,11 @@ def _voyage_embed(texts: list[str], *, input_type: str) -> list[list[float]]:
     for start in range(0, len(texts), _VOYAGE_MAX_BATCH):
         batch = texts[start : start + _VOYAGE_MAX_BATCH]
         result = _voyage_embed_call(
-            client, batch, model=settings.voyage_model,
-            input_type=input_type, dimension=settings.embedding_dimension,
+            client,
+            batch,
+            model=settings.voyage_model,
+            input_type=input_type,
+            dimension=settings.embedding_dimension,
         )
         out.extend(result.embeddings)
     return out

@@ -1,4 +1,5 @@
 """FR-16 — Endpoint thư viện template giáo án (CV 5512)."""
+
 from __future__ import annotations
 
 from fastapi import APIRouter

@@ -4,6 +4,7 @@ Tách lesson_routes.py (~1000 dòng) thành các nhóm: projects (CRUD + chia s�
 (nguồn RAG), flow (các bước soạn), generate (sinh/đánh giá/draft), export. routes.py chỉ cần
 include ``lesson.router``.
 """
+
 from fastapi import APIRouter
 
 from src.api.lesson import documents, export, flow, generate, projects, slides

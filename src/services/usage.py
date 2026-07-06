@@ -4,6 +4,7 @@ Best-effort: mọi lỗi ghi log đều nuốt -> telemetry KHÔNG bao giờ là
 Quy về user/project/operation qua contextvar. Token lấy THẬT từ ``usage_metadata`` của provider
 khi có (``tokens_estimated=False``), không thì ƯỚC LƯỢNG theo số ký tự (~ký_tự/4).
 """
+
 from __future__ import annotations
 
 import logging
@@ -23,6 +24,7 @@ _CHARS_PER_TOKEN = 4  # ước lượng thô khi provider không trả usage_met
 
 
 def estimate_tokens(text: str) -> int:
+    """Ước lượng token theo số ký tự (~ký_tự/4) khi provider không trả token thật."""
     return max(0, len(text or "") // _CHARS_PER_TOKEN)
 
 
@@ -54,9 +56,7 @@ def classify_error(exc: Exception | None) -> str:
     return "provider_error"
 
 
-def tokens_from_response(
-    resp: Any, prompt_text: str, output_text: str
-) -> tuple[int, int, bool]:
+def tokens_from_response(resp: Any, prompt_text: str, output_text: str) -> tuple[int, int, bool]:
     """(input_tokens, output_tokens, estimated): token thật nếu provider trả, không thì ước lượng."""
     meta = getattr(resp, "usage_metadata", None)
     if isinstance(meta, dict):

@@ -7,6 +7,7 @@
 - **LOẠI mẫu trùng tên bài đang sinh** để AI không copy nguyên (chống rò rỉ few-shot).
 - Không có mẫu hợp lệ -> trả ``None`` (generate_core fallback exemplar tĩnh trong template).
 """
+
 from __future__ import annotations
 
 import functools
@@ -50,14 +51,10 @@ def select_exemplar(context: dict[str, Any]) -> dict[str, Any] | None:
     cur_title = _norm(context.get("lesson_name") or context.get("title"))
 
     # Chống rò rỉ: bỏ mẫu trùng đúng bài đang sinh.
-    candidates = [
-        e for e in exemplars if not (cur_title and _norm(e.get("title")) == cur_title)
-    ]
+    candidates = [e for e in exemplars if not (cur_title and _norm(e.get("title")) == cur_title)]
     if not candidates:
         return None  # chỉ còn đúng bài đó -> không dùng, để fallback exemplar tĩnh
 
-    same_type = [
-        e for e in candidates if lesson_type and _norm(e.get("lesson_type")) == lesson_type
-    ]
+    same_type = [e for e in candidates if lesson_type and _norm(e.get("lesson_type")) == lesson_type]
     pool = same_type or candidates
     return pool[0].get("draft")

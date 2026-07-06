@@ -7,6 +7,7 @@ Lớp này chặn các mẫu cố tình bẻ instruction ("ignore previous instr
 
 Rule-based (đủ cho lỗi rõ ràng, không tốn LLM). Mọi case bị chặn đều được log để cải thiện.
 """
+
 from __future__ import annotations
 
 import logging
@@ -54,10 +55,7 @@ def enforce_clean(*texts: str | None) -> None:
             logger.warning("Guardrail chặn prompt-injection: %r (trong %r)", hit, (t or "")[:120])
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=(
-                    "Đầu vào chứa nội dung cố gắng can thiệp hệ thống. "
-                    "Vui lòng chỉ nhập nội dung giáo án hợp lệ."
-                ),
+                detail=("Đầu vào chứa nội dung cố gắng can thiệp hệ thống. Vui lòng chỉ nhập nội dung giáo án hợp lệ."),
             )
 
 

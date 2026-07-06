@@ -8,6 +8,7 @@ dispatcher đổi backend qua VECTOR_BACKEND mà caller không đổi.
 Không thêm dependency: dùng psycopg2 (đã có) + cast chuỗi ``[v1,v2,..]::vector`` thay vì
 package pgvector. Embedding khóa Voyage 1024 chiều -> cột ``vector(<dim>)`` cố định.
 """
+
 from __future__ import annotations
 
 import json
@@ -61,9 +62,7 @@ def _ensure_schema() -> None:
                 """
             )
         )
-        conn.execute(
-            text(f"CREATE INDEX IF NOT EXISTS {_TABLE}_project_idx ON {_TABLE} (project_id)")
-        )
+        conn.execute(text(f"CREATE INDEX IF NOT EXISTS {_TABLE}_project_idx ON {_TABLE} (project_id)"))
         conn.execute(
             text(
                 f"CREATE INDEX IF NOT EXISTS {_TABLE}_embedding_idx ON {_TABLE} "
@@ -118,9 +117,7 @@ def existing_chunk_ids(project_id: int) -> set[str]:
     _ensure_schema()
     try:
         with engine.connect() as conn:
-            rows = conn.execute(
-                text(f"SELECT id FROM {_TABLE} WHERE project_id = :pid"), {"pid": project_id}
-            )
+            rows = conn.execute(text(f"SELECT id FROM {_TABLE} WHERE project_id = :pid"), {"pid": project_id})
             return {r[0] for r in rows}
     except Exception:
         logger.warning("existing_chunk_ids(project_id=%s) lỗi, coi như rỗng", project_id, exc_info=True)
@@ -200,7 +197,5 @@ def query_chunks(
     ]
     # Fallback mềm: lọc content_type ra rỗng -> query lại bỏ lọc (vẫn giữ project_id).
     if not out and content_types:
-        return query_chunks(
-            query, top_k=top_k, project_id=project_id, query_embedding=query_embedding
-        )
+        return query_chunks(query, top_k=top_k, project_id=project_id, query_embedding=query_embedding)
     return out
