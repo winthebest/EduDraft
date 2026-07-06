@@ -86,7 +86,6 @@ cd frontend && npm install && npm run dev
 ├── eval/results/        # Evaluation deliverable (report, metrics, cost, guardrails)
 ├── evidences/           # Eval scripts (python -m evidences.*) + manual evidences + screenshots
 ├── resources/           # Runtime data: exemplars/ + templates/ (load bởi src/services)
-├── presentation/        # Demo materials
 ├── Dockerfile           # Multi-stage build
 ├── docker-compose.yml   # Backend + Postgres
 └── .github/workflows/   # CI/CD pipelines
