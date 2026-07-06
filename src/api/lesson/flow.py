@@ -210,7 +210,6 @@ async def fill_skeleton_details(project_id: int, db: DbDep, user: QuotaUserDep) 
     phase_id vào draft hiện có. Cần đã có outline (draft). Lỗi/không key -> giữ nguyên outline."""
     project = get_owned(db, project_id, user)
     draft, outline = _draft_content_or_404(db, project_id)
-    documents = _project_documents(db, project_id)
     context = build_context(project)
     src_chunks = list(draft.source_chunks_json or [])
     db.close()
