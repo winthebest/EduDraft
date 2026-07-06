@@ -1,4 +1,5 @@
 """Auth routes: đăng ký, đăng nhập JWT qua HttpOnly cookie, đăng xuất."""
+
 from __future__ import annotations
 
 import json
@@ -93,6 +94,7 @@ def _clear_auth_cookie(response: Response) -> None:
 
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
 async def register(payload: RegisterRequest, response: Response, db: DbDep) -> AuthResponse:
+    """Đăng ký tài khoản mới + đặt cookie phiên; email đã tồn tại -> 409."""
     email = _normalize_email(payload.email)
     if repositories.get_user_by_email(db, email) is not None:
         raise HTTPException(
@@ -123,18 +125,15 @@ async def register(payload: RegisterRequest, response: Response, db: DbDep) -> A
 
 
 @router.post("/login", response_model=AuthResponse)
-async def login(
-    payload: LoginRequest, request: Request, response: Response, db: DbDep
-) -> AuthResponse:
+async def login(payload: LoginRequest, request: Request, response: Response, db: DbDep) -> AuthResponse:
+    """Đăng nhập bằng email/mật khẩu + đặt cookie phiên; chống dò mật khẩu theo IP."""
     ip = login_throttle.client_ip(request)
     login_throttle.assert_not_locked(ip)  # 429 nếu IP đã thất bại quá nhiều lần
     email = _normalize_email(payload.email)
     user = repositories.get_user_by_email(db, email)
     # Xác minh PBKDF2 (CPU-bound) ở threadpool -> nhiều login song song không đóng băng
     # event loop (nếu không, /health cũng treo và Render restart -> 502 khi đông người).
-    password_ok = user is not None and await run_in_threadpool(
-        verify_password, payload.password, user.password_hash
-    )
+    password_ok = user is not None and await run_in_threadpool(verify_password, payload.password, user.password_hash)
     if not password_ok:
         login_throttle.record_failure(ip)
         raise HTTPException(
@@ -152,9 +151,7 @@ async def login(
 
 
 @router.post("/demo", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
-async def demo_login(
-    payload: DemoLoginRequest, request: Request, response: Response, db: DbDep
-) -> AuthResponse:
+async def demo_login(payload: DemoLoginRequest, request: Request, response: Response, db: DbDep) -> AuthResponse:
     """Nút 'dùng thử nhanh': tạo acc demo MỚI mỗi click rồi đăng nhập luôn (set cookie).
 
     - kind='user'  -> role user, workspace riêng, hạn mức giáo án/tháng chặn CỨNG.
@@ -201,9 +198,7 @@ async def demo_login(
 
     # Hạn mức cứng cho acc demo role user (admin_viewer không sinh giáo án).
     if not is_admin and settings.demo_lesson_limit > 0:
-        repositories.upsert_quota(
-            db, user.id, {"monthly_lesson_limit": settings.demo_lesson_limit}
-        )
+        repositories.upsert_quota(db, user.id, {"monthly_lesson_limit": settings.demo_lesson_limit})
 
     login_throttle.record_demo(ip)
     _set_auth_cookie(response, _create_user_token(user))
@@ -212,6 +207,7 @@ async def demo_login(
 
 @router.get("/me", response_model=UserOut)
 async def me(user: UserDep) -> UserOut:
+    """Thông tin tài khoản đang đăng nhập (giải mã từ cookie/token)."""
     return _user_out(user)
 
 
@@ -224,18 +220,15 @@ async def update_me(payload: UpdateProfileRequest, user: UserDep, db: DbDep) -> 
 
 @router.post("/logout")
 async def logout(response: Response) -> dict:
+    """Đăng xuất: xóa cookie phiên."""
     _clear_auth_cookie(response)
     return {"status": "ok"}
 
 
 @router.post("/change-password")
-async def change_password(
-    payload: ChangePasswordRequest, user: UserDep, db: DbDep
-) -> dict:
+async def change_password(payload: ChangePasswordRequest, user: UserDep, db: DbDep) -> dict:
     """Đổi mật khẩu: cần mật khẩu hiện tại đúng, mật khẩu mới khác mật khẩu cũ."""
-    if not await run_in_threadpool(
-        verify_password, payload.current_password, user.password_hash
-    ):
+    if not await run_in_threadpool(verify_password, payload.current_password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Mật khẩu hiện tại không đúng",
@@ -251,9 +244,7 @@ async def change_password(
 
 
 @router.post("/forgot-password")
-async def forgot_password(
-    payload: ForgotPasswordRequest, request: Request, db: DbDep
-) -> dict:
+async def forgot_password(payload: ForgotPasswordRequest, request: Request, db: DbDep) -> dict:
     """Quên mật khẩu (công khai): tự đặt lại mật khẩu NGAY, KHÔNG xác minh danh tính.
 
     CẢNH BÁO BẢO MẬT: không có bước xác minh (email/OTP) nên ai biết email cũng đổi
@@ -282,9 +273,7 @@ async def forgot_password(
 
 def _verify_google_credential(credential: str, client_id: str) -> dict:
     """Xác thực ID token Google qua endpoint tokeninfo (không cần thư viện crypto thêm)."""
-    url = "https://oauth2.googleapis.com/tokeninfo?" + urllib.parse.urlencode(
-        {"id_token": credential}
-    )
+    url = "https://oauth2.googleapis.com/tokeninfo?" + urllib.parse.urlencode({"id_token": credential})
     try:
         with urllib.request.urlopen(url, timeout=10) as resp:  # noqa: S310 (URL cố định)
             info = json.loads(resp.read().decode("utf-8"))
@@ -299,9 +288,7 @@ def _verify_google_credential(credential: str, client_id: str) -> dict:
             detail="Token Google không khớp ứng dụng",
         )
     if info.get("iss") not in ("accounts.google.com", "https://accounts.google.com"):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Token Google không hợp lệ"
-        )
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token Google không hợp lệ")
     if str(info.get("email_verified", "")).lower() != "true":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -311,9 +298,7 @@ def _verify_google_credential(credential: str, client_id: str) -> dict:
 
 
 @router.post("/google", response_model=AuthResponse)
-def google_login(
-    payload: GoogleLoginRequest, response: Response, db: DbDep
-) -> AuthResponse:
+def google_login(payload: GoogleLoginRequest, response: Response, db: DbDep) -> AuthResponse:
     """Đăng nhập bằng Google: xác thực ID token, tự tạo tài khoản nếu email chưa có."""
     settings = get_settings()
     if not settings.google_client_id:
@@ -334,8 +319,6 @@ def google_login(
             password_hash=hash_password(secrets.token_urlsafe(32)),
         )
     if not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, detail="Tài khoản đã bị khóa"
-        )
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tài khoản đã bị khóa")
     _set_auth_cookie(response, _create_user_token(user))
     return _auth_response(user)

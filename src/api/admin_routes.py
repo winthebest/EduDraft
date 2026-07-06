@@ -1,13 +1,15 @@
 """Admin routes: quản lý user (chỉ admin). Liệt kê, đổi vai trò, khóa/mở, xóa."""
+
 from __future__ import annotations
 
 from collections import defaultdict
+from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
 from src.api.deps import AdminDep, AdminWriteDep, DbDep
-from src.models.db_models import LessonProject, User
+from src.models.db_models import AdminAuditLog, LessonProject, SupportMessage, UsageEvent, User
 from src.models.schemas import (
     AdminLessonRow,
     AdminProjectOut,
@@ -76,7 +78,7 @@ def _to_admin_out(
     user: User,
     *,
     usage: dict | None = None,
-    today=None,
+    today: datetime | None = None,
     quota_st: dict | None = None,
     project_count: int | None = None,
     projects_today: int | None = None,
@@ -86,11 +88,7 @@ def _to_admin_out(
     if project_count is None:
         project_count = repositories.count_projects_for_user(db, user.id)
     if projects_today is None:
-        projects_today = (
-            repositories.count_projects_today_for_user(db, user.id, today)
-            if today is not None
-            else 0
-        )
+        projects_today = repositories.count_projects_today_for_user(db, user.id, today) if today is not None else 0
     return UserAdminOut(
         id=user.id,
         email=user.email,
@@ -107,7 +105,7 @@ def _to_admin_out(
     )
 
 
-def _to_event_row(e, emails: dict[int, str]) -> UsageEventRow:
+def _to_event_row(e: UsageEvent, emails: dict[int, str]) -> UsageEventRow:
     return UsageEventRow(
         id=e.id,
         created_at=e.created_at,
@@ -130,7 +128,7 @@ def _to_event_row(e, emails: dict[int, str]) -> UsageEventRow:
     )
 
 
-def _to_audit_row(log, emails: dict[int, str]) -> AuditLogRow:
+def _to_audit_row(log: AdminAuditLog, emails: dict[int, str]) -> AuditLogRow:
     return AuditLogRow(
         id=log.id,
         created_at=log.created_at,
@@ -204,11 +202,13 @@ async def list_users(
 
 @router.get("/metrics/overview")
 async def metrics_overview(db: DbDep, admin: AdminDep) -> dict:
+    """Số liệu tổng quan hệ thống (hôm nay/tháng) cho dashboard admin."""
     return metrics.overview(db)
 
 
 @router.get("/metrics/dashboard")
 async def metrics_dashboard(db: DbDep, admin: AdminDep, range: str = "7d") -> dict:
+    """Dữ liệu dashboard theo khoảng ``range`` + ghép cảnh báo hạn mức user."""
     data = metrics.dashboard(db, range)
     # Ghép cảnh báo hạn mức (user gần/đã vượt) vào danh sách cảnh báo vận hành.
     data["alerts"] = data.get("alerts", []) + quota.alerts(db)
@@ -217,16 +217,19 @@ async def metrics_dashboard(db: DbDep, admin: AdminDep, range: str = "7d") -> di
 
 @router.get("/metrics/timeseries")
 async def metrics_timeseries(db: DbDep, admin: AdminDep, range: str = "7d") -> list[dict]:
+    """Chuỗi thời gian dùng/chi phí theo ``range`` để vẽ biểu đồ."""
     return metrics.timeseries(db, range)
 
 
 @router.get("/ai/errors")
 async def ai_errors(db: DbDep, admin: AdminDep) -> dict:
+    """Thống kê lỗi LLM (loại lỗi, tỷ lệ) cho trang giám sát AI."""
     return metrics.errors_overview(db)
 
 
 @router.get("/ai/costs")
 async def ai_costs(db: DbDep, admin: AdminDep) -> dict:
+    """Thống kê chi phí LLM theo model/nhà cung cấp."""
     return metrics.costs_overview(db)
 
 
@@ -267,7 +270,7 @@ async def audit_logs(db: DbDep, admin: AdminDep, page: int = 1, page_size: int =
     return AuditLogPage(total=total, page=page, page_size=page_size, items=items)
 
 
-def _message_row(m, emails: dict[int, str]) -> MessageRow:
+def _message_row(m: SupportMessage, emails: dict[int, str]) -> MessageRow:
     return MessageRow(
         id=m.id,
         kind=m.kind,
@@ -293,42 +296,30 @@ async def list_messages(
     page_size: int = 50,
 ) -> MessagePage:
     """Hộp thư Hỗ trợ & Góp ý từ người dùng (kind: support|feedback; archived=True -> Kho)."""
-    total, rows = repositories.list_messages(
-        db, kind=kind, archived=archived, page=page, page_size=page_size
-    )
+    total, rows = repositories.list_messages(db, kind=kind, archived=archived, page=page, page_size=page_size)
     emails = {u.id: u.email for u in repositories.list_users(db)}
     items = [_message_row(m, emails) for m in rows]
     counts = MessageCounts(**repositories.message_counts(db))
-    return MessagePage(
-        total=total, page=page, page_size=page_size, items=items, counts=counts
-    )
+    return MessagePage(total=total, page=page, page_size=page_size, items=items, counts=counts)
 
 
 @router.patch("/messages/{message_id}", response_model=MessageRow)
-async def update_message(
-    message_id: int, payload: MessageStatusUpdate, db: DbDep, admin: AdminWriteDep
-) -> MessageRow:
+async def update_message(message_id: int, payload: MessageStatusUpdate, db: DbDep, admin: AdminWriteDep) -> MessageRow:
     """Đánh dấu tin đã đọc / chưa đọc."""
     msg = repositories.get_message(db, message_id)
     if msg is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tin nhắn"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tin nhắn")
     repositories.update_message_status(db, msg, payload.status)
     emails = {u.id: u.email for u in repositories.list_users(db)}
     return _message_row(msg, emails)
 
 
 @router.post("/messages/{message_id}/reply", response_model=MessageRow)
-async def reply_message(
-    message_id: int, payload: MessageReplyRequest, db: DbDep, admin: AdminWriteDep
-) -> MessageRow:
+async def reply_message(message_id: int, payload: MessageReplyRequest, db: DbDep, admin: AdminWriteDep) -> MessageRow:
     """Admin gửi phản hồi cho 1 tin. Góp ý ẩn danh (không có user_id) thì không trả lời được."""
     msg = repositories.get_message(db, message_id)
     if msg is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tin nhắn"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tin nhắn")
     if msg.user_id is None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -344,9 +335,7 @@ async def delete_message(message_id: int, db: DbDep, admin: AdminWriteDep) -> Re
     """Xóa hẳn 1 tin Hỗ trợ/Góp ý."""
     msg = repositories.get_message(db, message_id)
     if msg is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tin nhắn"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tin nhắn")
     repositories.delete_message(db, msg)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -356,9 +345,7 @@ async def user_detail(user_id: int, db: DbDep, admin: AdminDep) -> UserDetailOut
     """Chi tiết 1 user: thông tin + giáo án + lượt gọi AI + lịch sử thao tác (mục 5)."""
     user = repositories.get_user_by_id(db, user_id)
     if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy user"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy user")
 
     usage_map = metrics.by_user(db)
     quota_st = quota.status(db, user.id)
@@ -371,16 +358,10 @@ async def user_detail(user_id: int, db: DbDep, admin: AdminDep) -> UserDetailOut
     )
     emails = {u.id: u.email for u in repositories.list_users(db)}
     mat_counts = repositories.material_counts_by_project(db)
-    lessons = [
-        _to_lesson_row(p, user, mat_counts)
-        for p in repositories.list_projects(db, user.id)
-    ]
+    lessons = [_to_lesson_row(p, user, mat_counts) for p in repositories.list_projects(db, user.id)]
     _, events = metrics.list_usage_events(db, page=1, page_size=20, user_id=user.id)
     event_rows = [_to_event_row(e, emails) for e in events]
-    audit_rows = [
-        _to_audit_row(a, emails)
-        for a in repositories.audit_logs_for_target(db, "user", user.id)
-    ]
+    audit_rows = [_to_audit_row(a, emails) for a in repositories.audit_logs_for_target(db, "user", user.id)]
     last_active = events[0].created_at if events else None
     return UserDetailOut(
         user=user_out,
@@ -397,22 +378,16 @@ async def get_quota(user_id: int, db: DbDep, admin: AdminDep) -> QuotaStatusOut:
     """Tình trạng hạn mức tháng của user (hạn mức + đã dùng + %)."""
     user = repositories.get_user_by_id(db, user_id)
     if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy user"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy user")
     return QuotaStatusOut(**quota.status(db, user_id))
 
 
 @router.patch("/users/{user_id}/quota", response_model=QuotaStatusOut)
-async def update_quota(
-    user_id: int, payload: QuotaUpdate, db: DbDep, admin: AdminWriteDep
-) -> QuotaStatusOut:
+async def update_quota(user_id: int, payload: QuotaUpdate, db: DbDep, admin: AdminWriteDep) -> QuotaStatusOut:
     """Đặt hạn mức RIÊNG cho user (override mặc định) — ghi audit (mục 11)."""
     user = repositories.get_user_by_id(db, user_id)
     if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy user"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy user")
     data = payload.model_dump(exclude_unset=True)
     if not data:
         raise HTTPException(
@@ -445,9 +420,7 @@ async def lessons(db: DbDep, admin: AdminDep, q: str = "") -> list[AdminLessonRo
     rows: list[AdminLessonRow] = []
     for p in repositories.list_all_projects(db):
         owner = users.get(p.owner_id)
-        if term and term not in (p.title or "").lower() and term not in (
-            (owner.email if owner else "").lower()
-        ):
+        if term and term not in (p.title or "").lower() and term not in ((owner.email if owner else "").lower()):
             continue
         rows.append(
             AdminLessonRow(
@@ -503,10 +476,7 @@ async def settings(db: DbDep, admin: AdminDep) -> dict:
     pricing_map, default = all_pricing()
     cfg = get_settings()
     return {
-        "pricing": [
-            {"model": m, "input_per_1k": i, "output_per_1k": o}
-            for m, (i, o) in pricing_map.items()
-        ],
+        "pricing": [{"model": m, "input_per_1k": i, "output_per_1k": o} for m, (i, o) in pricing_map.items()],
         "default_pricing": {"input_per_1k": default[0], "output_per_1k": default[1]},
         "baselines": metrics.BASELINES,
         "quota": {
@@ -557,14 +527,11 @@ async def content(db: DbDep, admin: AdminDep) -> list[AdminUserContent]:
 
 
 @router.patch("/users/{user_id}", response_model=UserAdminOut)
-async def update_user(
-    user_id: int, payload: UserAdminUpdate, db: DbDep, admin: AdminWriteDep
-) -> UserAdminOut:
+async def update_user(user_id: int, payload: UserAdminUpdate, db: DbDep, admin: AdminWriteDep) -> UserAdminOut:
+    """Cập nhật user (vai trò, khóa/mở...) — chỉ admin có quyền ghi."""
     user = repositories.get_user_by_id(db, user_id)
     if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy user"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy user")
 
     data = payload.model_dump(exclude_none=True)
     if not data:
@@ -622,11 +589,10 @@ async def update_user(
 
 @router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_user(user_id: int, db: DbDep, admin: AdminWriteDep) -> Response:
+    """Xóa user + dữ liệu phụ thuộc; chặn admin tự xóa chính mình."""
     user = repositories.get_user_by_id(db, user_id)
     if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy user"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy user")
     if user.id == admin.id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

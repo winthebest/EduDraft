@@ -4,6 +4,7 @@ LangGraph imports this module, while the real RAG implementation lives under
 `src.rag`. Keeping this adapter means the graph and API do not need to know
 whether retrieval is backed by keyword search, ChromaDB, or another vector DB.
 """
+
 from __future__ import annotations
 
 import logging

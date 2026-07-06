@@ -3,6 +3,7 @@
 Chỉ xử lý PDF dạng text (pypdf). PDF scan ảnh sẽ trả ít/không có text -> cờ
 ``low_confidence`` để frontend nhắc giáo viên rà lại / nhập tay. Không gọi vision LLM.
 """
+
 from __future__ import annotations
 
 import base64
@@ -13,6 +14,7 @@ import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from typing import Any
 
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
@@ -34,20 +36,52 @@ OCR_RENDER_DPI = 180
 # Từ khóa miền Hóa học THPT, ĐÃ BỎ DẤU để so khớp không phụ thuộc dấu. Đủ phổ biến để tài
 # liệu Hóa thật luôn trúng nhiều từ, còn tài liệu lạc môn gần như trúng 0.
 _CHEM_KEYWORDS = (
-    "hoa hoc", "phan ung", "nguyen tu", "phan tu", "nguyen to", "electron",
-    "proton", "notron", "neutron", "ion", "lien ket", "orbital", "obitan",
-    "chu ki", "chu ky", "bang tuan hoan", "hop chat", "don chat", "oxi hoa",
-    "hoa tri", "so oxi hoa", "dung dich", "kim loai", "phi kim", "axit", "acid",
-    "bazo", "muoi", "mol", "cau hinh electron", "lop vo", "hidro", "hydro",
-    "cacbon", "dong vi", "hat nhan", "do am dien", "cong thuc hoa hoc",
-    "phuong trinh hoa hoc", "nang luong ion hoa", "chat khi",
+    "hoa hoc",
+    "phan ung",
+    "nguyen tu",
+    "phan tu",
+    "nguyen to",
+    "electron",
+    "proton",
+    "notron",
+    "neutron",
+    "ion",
+    "lien ket",
+    "orbital",
+    "obitan",
+    "chu ki",
+    "chu ky",
+    "bang tuan hoan",
+    "hop chat",
+    "don chat",
+    "oxi hoa",
+    "hoa tri",
+    "so oxi hoa",
+    "dung dich",
+    "kim loai",
+    "phi kim",
+    "axit",
+    "acid",
+    "bazo",
+    "muoi",
+    "mol",
+    "cau hinh electron",
+    "lop vo",
+    "hidro",
+    "hydro",
+    "cacbon",
+    "dong vi",
+    "hat nhan",
+    "do am dien",
+    "cong thuc hoa hoc",
+    "phuong trinh hoa hoc",
+    "nang luong ion hoa",
+    "chat khi",
 )
 # Ký hiệu công thức/phản ứng hóa học mạnh: chỉ số dưới Unicode (H₂O), mũi tên phản ứng.
 _CHEM_SYMBOL_CHARS = "₀₁₂₃₄₅₆₇₈₉→⇌⇋"
 # Khớp theo RANH GIỚI TỪ để "ion" không ăn nhầm "function"/"option" trong đề lập trình.
-_CHEM_RE = re.compile(
-    r"\b(?:" + "|".join(re.escape(k) for k in _CHEM_KEYWORDS) + r")\b"
-)
+_CHEM_RE = re.compile(r"\b(?:" + "|".join(re.escape(k) for k in _CHEM_KEYWORDS) + r")\b")
 # Text ngắn hơn ngưỡng này (OCR hỏng / scan trắng) -> không đủ căn cứ, KHÔNG chặn.
 _TOPIC_MIN_CHARS = 200
 # Cần ít nhất bấy nhiêu tín hiệu Hóa (đếm loại khác nhau) mới coi là ĐÚNG môn.
@@ -55,9 +89,7 @@ _TOPIC_MIN_HITS = 2
 
 
 def _strip_accents(text: str) -> str:
-    return "".join(
-        c for c in unicodedata.normalize("NFD", text) if unicodedata.category(c) != "Mn"
-    )
+    return "".join(c for c in unicodedata.normalize("NFD", text) if unicodedata.category(c) != "Mn")
 
 
 def subject_off_topic(text: str) -> bool:
@@ -74,6 +106,7 @@ def subject_off_topic(text: str) -> bool:
     if any(ch in text for ch in _CHEM_SYMBOL_CHARS):
         hits += 2  # có công thức/mũi tên phản ứng -> gần như chắc là Hóa
     return hits < _TOPIC_MIN_HITS
+
 
 _OCR_SYSTEM = (
     "Bạn là công cụ OCR cho sách giáo khoa Hóa học THPT lớp 10 tiếng Việt. "
@@ -150,9 +183,7 @@ def ocr_pdf(data: bytes) -> PdfExtractResult:
     try:
         import fitz  # PyMuPDF
     except ImportError as exc:  # pragma: no cover - phụ thuộc môi trường
-        raise PdfIngestError(
-            "Thiếu thư viện pymupdf để OCR PDF scan (pip install pymupdf)."
-        ) from exc
+        raise PdfIngestError("Thiếu thư viện pymupdf để OCR PDF scan (pip install pymupdf).") from exc
 
     try:
         doc = fitz.open(stream=data, filetype="pdf")
@@ -191,7 +222,7 @@ def ocr_pdf(data: bytes) -> PdfExtractResult:
     )
 
 
-def _azure_analyze(client, pdf_bytes: bytes, retries: int = 2):
+def _azure_analyze(client: Any, pdf_bytes: bytes, retries: int = 2) -> Any:
     """Gọi prebuilt-layout (output Markdown) với retry/backoff (F0 hay bị throttle 429).
 
     Dùng prebuilt-layout thay prebuilt-read để giữ cấu trúc trang: tiêu đề -> heading

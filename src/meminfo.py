@@ -3,6 +3,7 @@
 Render free 512MB; nếu generate đẩy RSS chạm trần -> OOM -> worker bị kill -> 502.
 Log con số này để biết app cách trần bao xa mà không cần gói VIP.
 """
+
 from __future__ import annotations
 
 

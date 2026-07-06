@@ -1,4 +1,5 @@
 """Typed data contracts for the RAG pipeline."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -57,4 +58,3 @@ class SearchResult:
             "score": self.score,
             "content_type": (self.metadata or {}).get("content_type", ""),
         }
-

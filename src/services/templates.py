@@ -4,6 +4,7 @@
 ``LessonTemplate``. FR-03 sẽ dùng ``get_template()`` để lấy khung + exemplar
 khi sinh giáo án.
 """
+
 from __future__ import annotations
 
 import functools

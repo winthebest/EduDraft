@@ -5,6 +5,7 @@ Nhánh + loop để LangGraph thực sự cần thiết (theo chapter-03):
 - Nhánh an toàn: thiếu safety_notes ở bài thí nghiệm -> quay lại core.
 - Vòng lặp checklist: còn fail sửa được và chưa hết lượt -> regenerate nhóm thiếu.
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -35,7 +36,8 @@ def decision_after_checklist(state: GenState) -> str:
     return END
 
 
-def build_generator_graph():
+def build_generator_graph() -> Any:
+    """Dựng + compile graph sinh giáo án: validate→retrieve→core→extras→merge→checklist(→regen)."""
     graph = StateGraph(GenState)
 
     graph.add_node("validate", validate_node)
@@ -49,20 +51,14 @@ def build_generator_graph():
 
     graph.set_entry_point("validate")
     # Nhánh retrieval có điều kiện
-    graph.add_conditional_edges(
-        "validate", route_after_validate, {"retrieve": "retrieve", "core": "core"}
-    )
+    graph.add_conditional_edges("validate", route_after_validate, {"retrieve": "retrieve", "core": "core"})
     graph.add_edge("retrieve", "core")
     # Nhánh an toàn (loop về core nếu thiếu safety); qua được thì sang extras
-    graph.add_conditional_edges(
-        "core", safety_gate, {"core": "core", "materials": "extras"}
-    )
+    graph.add_conditional_edges("core", safety_gate, {"core": "core", "materials": "extras"})
     graph.add_edge("extras", "merge")
     graph.add_edge("merge", "checklist")
     # Vòng lặp checklist -> regenerate -> merge lại
-    graph.add_conditional_edges(
-        "checklist", decision_after_checklist, {"regen": "regen", END: END}
-    )
+    graph.add_conditional_edges("checklist", decision_after_checklist, {"regen": "regen", END: END})
     graph.add_edge("regen", "merge")
 
     return graph.compile()
@@ -71,9 +67,7 @@ def build_generator_graph():
 generator_graph = build_generator_graph()
 
 
-def run_generator(
-    context: dict[str, Any], documents: list[dict] | None = None
-) -> dict[str, Any]:
+def run_generator(context: dict[str, Any], documents: list[dict] | None = None) -> dict[str, Any]:
     """Chạy graph 1 lần, trả về kết quả đã chuẩn hóa cho legacy/internal callers."""
     initial: GenState = {
         "context": context,
@@ -106,5 +100,3 @@ def _result_from_state(state: dict[str, Any]) -> dict[str, Any]:
         "warnings": state.get("warnings", []),
         "used_mock": state.get("used_mock", False),
     }
-
-

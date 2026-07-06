@@ -11,6 +11,7 @@ font/cỡ chữ/canh lề/bảng vì chuẩn trình bày CV 5512 do export_docx 
 - ``html_to_text``   : hạ về text thuần cho evaluator/checklist/prompt LLM.
 - export_docx        : parse subset này -> run python-docx (walker riêng bên đó).
 """
+
 from __future__ import annotations
 
 import re
@@ -25,8 +26,24 @@ _RICH_RE = re.compile(r"^\s*<(p|ul|ol)[\s>]", re.IGNORECASE)
 
 # Tập tag được phép — khớp toolbar RichTextCell (FE) và walker export_docx.
 _ALLOWED_TAGS = {
-    "p", "br", "strong", "b", "em", "i", "u", "s", "strike", "del",
-    "mark", "sub", "sup", "ul", "ol", "li", "a", "span",
+    "p",
+    "br",
+    "strong",
+    "b",
+    "em",
+    "i",
+    "u",
+    "s",
+    "strike",
+    "del",
+    "mark",
+    "sub",
+    "sup",
+    "ul",
+    "ol",
+    "li",
+    "a",
+    "span",
 }
 _ALLOWED_ATTRIBUTES = {
     "a": {"href"},

@@ -3,6 +3,7 @@
 Endpoint stateless (không gắn project): trả về text trích được, KHÔNG lưu DB.
 Giáo viên sửa text rồi mới lưu nguồn qua POST /projects/{id}/documents.
 """
+
 from __future__ import annotations
 
 import logging
@@ -40,9 +41,7 @@ async def extract_pdf(user: UserDep, file: UploadFile = File(...)) -> PdfExtract
         # free 1 worker). Đẩy sang thread giải phóng loop phục vụ request khác trong lúc chờ.
         result = await run_in_threadpool(extract_pdf_smart, data)
     except PdfIngestError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
-        ) from exc
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
     elapsed = round(time.perf_counter() - started, 2)
     logger.info(
         "extract-pdf: %s (%d pages, %d KB) trong %.2fs (ocr=%s)",

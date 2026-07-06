@@ -8,6 +8,7 @@ Mặc định TẮT (`SELF_PING_ENABLED=false`). Lưu ý: ping nội bộ chỉ 
 sống — nếu instance đã ngủ thì không có gì chạy để ping. Để chắc chắn, kết hợp một cron
 NGOÀI (GitHub Actions) ping URL công khai — xem `.github/workflows/keepalive.yml`.
 """
+
 from __future__ import annotations
 
 import asyncio

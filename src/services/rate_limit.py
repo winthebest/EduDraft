@@ -12,11 +12,13 @@ Thứ tự lấy giới hạn (rpm, conc) cho 1 model:
 Dùng threading primitives vì ``call_json`` chạy trong threadpool (blocking) — chờ ở đây = xếp
 hàng thay vì bị 429. Per-process: nhiều instance Render cần Redis (chưa làm — [[llm-provider-qwen-dashscope]]).
 """
+
 from __future__ import annotations
 
 import logging
 import threading
 import time
+from collections.abc import Iterator
 from contextlib import contextmanager
 
 from src.config import get_settings
@@ -26,15 +28,15 @@ logger = logging.getLogger(__name__)
 # Trần MẶC ĐỊNH per-model — đặt DƯỚI trần thật DashScope (Singapore, nguồn: Model Studio Rate
 # limits) để có margin an toàn. qwq-plus là CỔ CHAI (60 RPM / 100k TPM) -> giữ thấp.
 _DEFAULT_MODEL_LIMITS: dict[str, tuple[int, int]] = {
-    "qwen3-max": (300, 8),        # trần 600 RPM / 1M TPM
-    "qwen-turbo": (300, 8),       # 600 RPM / 5M TPM
-    "qwen-flash": (300, 8),       # 600 RPM / 5M TPM
-    "qwen3.5-plus": (500, 12),    # 15000 RPM / 5M TPM
-    "qwen3.7-plus": (500, 12),    # 15000 RPM / 5M TPM
-    "qwen3.5-flash": (500, 12),   # 15000 RPM / 5M TPM
-    "qwq-plus": (40, 2),          # 60 RPM / 100k TPM — cổ chai, giữ thấp
-    "qwen-vl-plus": (200, 5),     # vision (OCR)
-    "qwen-vl-max": (200, 5),      # vision (OCR)
+    "qwen3-max": (300, 8),  # trần 600 RPM / 1M TPM
+    "qwen-turbo": (300, 8),  # 600 RPM / 5M TPM
+    "qwen-flash": (300, 8),  # 600 RPM / 5M TPM
+    "qwen3.5-plus": (500, 12),  # 15000 RPM / 5M TPM
+    "qwen3.7-plus": (500, 12),  # 15000 RPM / 5M TPM
+    "qwen3.5-flash": (500, 12),  # 15000 RPM / 5M TPM
+    "qwq-plus": (40, 2),  # 60 RPM / 100k TPM — cổ chai, giữ thấp
+    "qwen-vl-plus": (200, 5),  # vision (OCR)
+    "qwen-vl-max": (200, 5),  # vision (OCR)
 }
 
 _lock = threading.Lock()  # bảo vệ các dict per-model bên dưới (giữ ngắn, KHÔNG giữ khi sleep)
@@ -80,14 +82,14 @@ def _space_out(model: str, rpm: int) -> None:
     with _lock:
         now = time.monotonic()
         start = max(now, _next_allowed.get(model, 0.0))  # suất của caller này
-        _next_allowed[model] = start + interval          # đặt trước cho caller kế
+        _next_allowed[model] = start + interval  # đặt trước cho caller kế
         sleep_for = start - now
     if sleep_for > 0:
         time.sleep(sleep_for)
 
 
 @contextmanager
-def llm_slot(model: str):
+def llm_slot(model: str) -> Iterator[None]:
     """Giữ 1 'suất' gọi LLM cho MODEL: chiếm slot đồng thời + giãn cách RPM riêng model.
 
     No-op nếu model không có giới hạn (rpm & conc <= 0). ``model`` rỗng -> dùng fallback global.
@@ -103,7 +105,8 @@ def llm_slot(model: str):
                 # Fail-open: quá hạn chờ -> chạy tiếp không giữ slot (tránh khoá cứng) nhưng cảnh báo.
                 logger.warning(
                     "llm_slot[%s]: chờ suất đồng thời quá %ds -> bỏ qua giới hạn (fail-open)",
-                    model, timeout,
+                    model,
+                    timeout,
                 )
         else:
             sema.acquire()

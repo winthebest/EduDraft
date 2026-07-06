@@ -1,10 +1,12 @@
 import asyncio
 import logging
 import time
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from src.api.routes import router
 from src.config import get_settings
@@ -33,7 +35,8 @@ _request_logger = logging.getLogger("edudraft.request")
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Vòng đời app: cấu hình log, seed DB, self-ping tùy chọn; dọn task khi tắt."""
     settings = get_settings()
     install_request_id_log_factory()  # gắn request_id vào mọi log record (để trace)
     logging.basicConfig(
@@ -59,9 +62,7 @@ async def lifespan(app: FastAPI):
         from src.services.self_ping import self_ping_loop
 
         ping_url = settings.self_ping_url or f"http://localhost:{settings.app_port}/health"
-        ping_task = asyncio.create_task(
-            self_ping_loop(ping_url, settings.self_ping_interval_seconds)
-        )
+        ping_task = asyncio.create_task(self_ping_loop(ping_url, settings.self_ping_interval_seconds))
 
     yield
 
@@ -92,6 +93,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
 class ObservabilityMiddleware:
     """Pure ASGI middleware: gắn request_id + log mọi request (kèm exception/traceback).
 
@@ -101,10 +103,10 @@ class ObservabilityMiddleware:
     gì + ở file/dòng nào) rồi ném tiếp để FastAPI trả 500. Bỏ qua /health.
     """
 
-    def __init__(self, app):
+    def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
-    async def __call__(self, scope, receive, send):
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or scope.get("path") == "/health":
             await self.app(scope, receive, send)
             return
@@ -115,7 +117,8 @@ class ObservabilityMiddleware:
         start = time.perf_counter()
         status = {"code": 500}
 
-        async def send_wrapper(message):
+        async def send_wrapper(message: Message) -> None:
+            """Chộp status code từ event http.response.start để log rồi chuyển tiếp."""
             if message["type"] == "http.response.start":
                 status["code"] = message["status"]
             await send(message)
@@ -124,9 +127,7 @@ class ObservabilityMiddleware:
             await self.app(scope, receive, send_wrapper)
         except Exception:
             elapsed_ms = (time.perf_counter() - start) * 1000
-            _request_logger.exception(
-                "%s %s -> LỖI CHƯA XỬ LÝ sau %.0fms [rid=%s]", method, path, elapsed_ms, rid
-            )
+            _request_logger.exception("%s %s -> LỖI CHƯA XỬ LÝ sau %.0fms [rid=%s]", method, path, elapsed_ms, rid)
             raise
         elapsed_ms = (time.perf_counter() - start) * 1000
         _request_logger.info("%s %s -> %d trong %.0fms", method, path, status["code"], elapsed_ms)
@@ -138,5 +139,6 @@ app.include_router(router, prefix="/api/v1")
 
 
 @app.get("/health")
-async def health():
+async def health() -> dict[str, str]:
+    """Healthcheck nhẹ (bỏ qua log/middleware) cho Render + self-ping."""
     return {"status": "ok", "env": settings.app_env}

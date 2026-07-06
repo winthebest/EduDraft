@@ -1,4 +1,5 @@
 """Stable identifiers for vector-store chunks."""
+
 from __future__ import annotations
 
 import hashlib
@@ -44,4 +45,3 @@ def stable_chunk_id(chunk: RagChunk | dict[str, Any]) -> str:
             ]
         )
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()
-

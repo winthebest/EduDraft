@@ -5,6 +5,7 @@ với cổng gác ``review_skeleton``: gọi ``llm.call_json`` (model classify -
 không có key -> DEGRADE về heuristic (keyword ``subject_off_topic`` + regex số/tên bài). KHÔNG
 bao giờ raise: content-check không được làm gãy bước upload.
 """
+
 from __future__ import annotations
 
 import logging
@@ -28,7 +29,7 @@ _SYSTEM = (
     'Schema JSON: {"is_chemistry": true|false, "confidence": "high"|"medium"|"low", '
     '"detected_lesson": string, "reason": string}\n'
     "- is_chemistry: tài liệu có phải nội dung môn Hóa học không.\n"
-    '- confidence: mức chắc chắn của kết luận is_chemistry.\n'
+    "- confidence: mức chắc chắn của kết luận is_chemistry.\n"
     '- detected_lesson: tên bài nhận ra, dạng "Bài N: <tên bài>" nếu có số bài; không rõ thì "".\n'
     "- reason: 1 câu ngắn tiếng Việt giải thích kết luận."
 )

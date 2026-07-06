@@ -1,4 +1,5 @@
 """Documents (nguồn RAG): thêm tài liệu, nạp kho (ingest), liệt kê (mục 9)."""
+
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, status
@@ -18,13 +19,10 @@ router = APIRouter(prefix="/projects", tags=["projects"])
     response_model=DocumentOut,
     status_code=status.HTTP_201_CREATED,
 )
-async def add_document(
-    project_id: int, payload: DocumentCreate, db: DbDep, user: UserDep
-) -> DocumentOut:
+async def add_document(project_id: int, payload: DocumentCreate, db: DbDep, user: UserDep) -> DocumentOut:
+    """Thêm 1 tài liệu nguồn (dán text) vào project của user."""
     get_owned(db, project_id, user)
-    doc = repositories.add_document(
-        db, project_id, user.id, payload.filename, payload.content
-    )
+    doc = repositories.add_document(db, project_id, user.id, payload.filename, payload.content)
     return DocumentOut.model_validate(doc)
 
 
@@ -42,10 +40,7 @@ async def ingest_documents(project_id: int, db: DbDep, user: UserDep) -> IngestO
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Project chưa có tài liệu nguồn để nạp.",
         )
-    documents = [
-        {"id": d.id, "project_id": project_id, "filename": d.filename, "content": d.content}
-        for d in docs
-    ]
+    documents = [{"id": d.id, "project_id": project_id, "filename": d.filename, "content": d.content} for d in docs]
     try:
         summary = await run_in_threadpool(ingest_project, documents, project_id=project_id)
     except Exception as exc:  # noqa: BLE001 - đánh dấu failed + báo lỗi rõ cho người dùng
@@ -72,9 +67,7 @@ async def ingest_documents(project_id: int, db: DbDep, user: UserDep) -> IngestO
 
 
 @router.get("/{project_id}/documents", response_model=list[DocumentOut])
-async def list_project_documents(
-    project_id: int, db: DbDep, user: UserDep
-) -> list[DocumentOut]:
+async def list_project_documents(project_id: int, db: DbDep, user: UserDep) -> list[DocumentOut]:
     """Liệt kê tài liệu nguồn của project kèm status nạp kho (uploaded/embedded/failed)."""
     get_readable(db, project_id, user)
     return [DocumentOut.model_validate(d) for d in repositories.list_documents(db, project_id)]
