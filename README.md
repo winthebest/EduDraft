@@ -63,7 +63,7 @@ cd frontend && npm install && npm run dev
 - App **tự tạo bảng + seed tài khoản demo** khi khởi động. **Tài khoản demo:** `demo@edudraft.ai` / `demo123`.
 - Health check: `GET http://localhost:8000/health` · Swagger UI: `http://localhost:8000/docs`.
 - Dev/prod dùng Postgres + pgvector (`docker compose up -d db`); SQLite chỉ là fallback zero-config + DB cho test.
-- Kiến trúc & cấu hình chi tiết: [`ARCHITECTURE.md`](ARCHITECTURE.md) · [`docs/reference/API.md`](docs/reference/API.md) · [`docs/reference/RAG.md`](docs/reference/RAG.md).
+- Kiến trúc & cấu hình chi tiết: [`docs/architecture.md`](docs/architecture.md) · [`docs/reference/API.md`](docs/reference/API.md) · [`docs/reference/RAG.md`](docs/reference/RAG.md).
 
 ## Project Structure
 
@@ -81,12 +81,11 @@ cd frontend && npm install && npm run dev
 │   ├── config.py        # Pydantic Settings
 │   └── main.py          # App entry point
 ├── frontend/            # React + Vite (Dashboard / LessonForm / Editor)
-├── input_test/          # Chứa file pdf là các SGK hoá lớp 10 bao gồm ch2,4,7
-├── tests/               # pytest (test_api, test_agents, test_services, test_rag)
-├── docs/                # architecture_diagram, Diagrams/ (mmd), reference/ (API, RAG, PRD, LLM_JUDGE, FLOW_LLM_COST)
+├── tests/               # pytest + fixtures/ (pdf SGK hoá 10, sample_data mock outputs chạy không cần key)
+├── docs/                # architecture, journal, worklog, video-demo, evaluation, pitch-deck.pdf, assets/, Diagrams/, reference/
 ├── eval/results/        # Evaluation deliverable (report, metrics, cost, guardrails)
-├── evidences/           # Eval scripts + manual test evidences + screenshots
-├── sample_data/         # Bài mẫu + mock outputs (chạy không cần API key)
+├── evidences/           # Eval scripts (python -m evidences.*) + manual evidences + screenshots
+├── resources/           # Runtime data: exemplars/ + templates/ (load bởi src/services)
 ├── presentation/        # Demo materials
 ├── Dockerfile           # Multi-stage build
 ├── docker-compose.yml   # Backend + Postgres
@@ -120,16 +119,16 @@ cd frontend && npm install && npm run dev
 
 ## Deliverables Checklist
 
-- [x] Source Code (GitHub)
+- [x] Source Code (GitHub) — `src/`
 - [x] README.md
-- [x] Architecture Diagram (`docs/architecture_diagram.md`)
+- [x] Architecture Diagram (`docs/architecture.md` · sơ đồ: `docs/architecture_diagram.md`)
 - [x] AI Logs (auto-collected — `usage_events` + LangSmith)
 - [x] Live URL / Deploy
-- [x] Video Demo
-- [x] Pitch Deck (`presentation/`)
-- [x] Weekly Journal (`JOURNAL.md`)
-- [x] Worklog (`WORKLOG.md`)
-- [x] Evaluation Evidence (`eval/results/` — report · metrics · cost · guardrails)
+- [x] Video Demo (`docs/video-demo.md`)
+- [x] Pitch Deck (`docs/pitch-deck.pdf`)
+- [x] Weekly Journal (`docs/journal.md`)
+- [x] Worklog (`docs/worklog.md`)
+- [x] Evaluation (`docs/evaluation.md` · evidence: `eval/results/` — report · metrics · cost · guardrails)
 
 ## Team
 

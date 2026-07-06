@@ -1,7 +1,7 @@
 # Architecture Diagram — EduDraft AI
 
 > 📌 Tài liệu kiến trúc đầy đủ (mô tả components, design decisions, security, deployment)
-> được hợp nhất tại **[`../ARCHITECTURE.md`](../ARCHITECTURE.md)**. File này giữ ở đúng
+> được hợp nhất tại **[`architecture.md`](architecture.md)**. File này giữ ở đúng
 > deliverable path `/docs/architecture_diagram.md` và tóm tắt các sơ đồ chính.
 >
 > Sơ đồ nhúng trực tiếp bằng **Mermaid** (render live trên GitHub/VS Code) — không dùng ảnh
@@ -164,4 +164,4 @@ graph LR
 
 ---
 
-Chi tiết: [`../ARCHITECTURE.md`](../ARCHITECTURE.md) · API: [`reference/API.md`](reference/API.md) · RAG: [`reference/RAG.md`](reference/RAG.md)
+Chi tiết: [`architecture.md`](architecture.md) · API: [`reference/API.md`](reference/API.md) · RAG: [`reference/RAG.md`](reference/RAG.md)

@@ -1,6 +1,6 @@
 """Pydantic schemas — hợp đồng API cố định giữa frontend và backend (mục 9).
 
-Schema lesson draft khớp mục 10 và field names trong sample_data/.
+Schema lesson draft khớp mục 10 và field names trong tests/fixtures/sample_data/.
 """
 from __future__ import annotations
 
