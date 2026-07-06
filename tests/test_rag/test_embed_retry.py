@@ -41,6 +41,8 @@ class _FakeClient:
 def _fast_retry(monkeypatch):
     """Ép thông số retry cố định + bỏ sleep để test nhanh, không phụ thuộc .env."""
     s = get_settings()
+    # Test này kiểm nhánh retry của VOYAGE -> ép provider=voyage (mặc định giờ là dashscope).
+    monkeypatch.setattr(s, "embedding_provider", "voyage", raising=False)
     monkeypatch.setattr(s, "voyage_max_retries", 2, raising=False)
     monkeypatch.setattr(s, "voyage_retry_base_delay", 0.75, raising=False)
     monkeypatch.setattr(s, "voyage_retry_max_delay", 4.0, raising=False)

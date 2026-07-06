@@ -2361,6 +2361,15 @@ function SkeletonStage({ draft, setField, onDuyet, onUpdate, returning = false, 
               ? "Cập nhật khung sẽ lưu thay đổi rồi quay lại màn Đồng bộ. Học liệu đã tạo được GIỮ NGUYÊN (không đề xuất lại) — nếu khung đổi nhiều, dùng cảnh báo phía trên để tạo lại / đồng bộ lại học liệu."
               : "Khung gồm mục tiêu, thiết bị dự kiến và tiến trình các hoạt động. Duyệt xong sẽ sang bước đề xuất học liệu."}
           </p>
+          {draft.khung_sources?.length > 0 && (
+            <div className="skel-khung-src">
+              <SourceCite sources={draft.khung_sources} label="Nguồn của khung" />
+              <p className="muted small">
+                Các đoạn tài liệu (SGK/PDF) đã đưa vào để AI sinh khung. Mỗi hoạt động phía trái
+                có thể có chip <b>Nguồn</b> riêng chỉ ra đoạn bám nhất.
+              </p>
+            </div>
+          )}
           <div className="side-actions">
             {returning ? (
               <button className="btn btn-primary block" data-tour="primary-action" onClick={handleUpdate} disabled={Boolean(busy)}>
@@ -2475,6 +2484,87 @@ function Typewriter({ value, typing, children }) {
 
 // Tiến trình ở bước khung: chỉ a) Mục tiêu, b) Nội dung, c) Sản phẩm — chưa tổ chức
 // thực hiện / phiếu (để bước sinh học liệu). Không thêm/xóa hoạt động ở đây để giữ phase_id.
+// Citation khung — chip "Nguồn (n)" mở ra popover các đoạn SGK đã góp phần sinh nội dung.
+// "Độ liên quan" định tính (ẩn % kỹ thuật): ưu tiên phán định của model (verdict), fallback điểm.
+const RELEVANCE = {
+  cao: { cls: "ok", label: "Cao" },
+  tb: { cls: "warn", label: "Trung bình" },
+  thap: { cls: "low", label: "Thấp" },
+};
+function citeRelevance(c) {
+  if (c.verdict === "supported") return RELEVANCE.cao;
+  if (c.verdict === "partial") return RELEVANCE.tb;
+  if (c.verdict === "unrelated") return RELEVANCE.thap;
+  const s = typeof c.score === "number" ? c.score : 0; // fallback khi chưa chấm căn cứ
+  if (s >= 0.8) return RELEVANCE.cao;
+  if (s >= 0.65) return RELEVANCE.tb;
+  return RELEVANCE.thap;
+}
+// Dòng vị trí: "Nguồn N · <tên tài liệu> · Trang X · Đoạn Y" (bỏ phần thiếu dữ liệu).
+function citeLocation(c, ordinal) {
+  const bits = [`Nguồn ${ordinal}`];
+  bits.push((c.filename || "Tài liệu").replace(/\.(pdf|md|docx?|txt)$/i, ""));
+  if (c.page) bits.push(`Trang ${c.page}`);
+  if (c.doan) bits.push(`Đoạn ${c.doan}`);
+  else if (c.heading) bits.push(c.heading);
+  return bits.join(" · ");
+}
+
+// 1 đoạn trích: dòng vị trí + NGUYÊN đoạn dài (tô đậm câu được dùng) + "Độ liên quan".
+function CitePassage({ c, ordinal }) {
+  const parts =
+    Array.isArray(c.parts) && c.parts.length
+      ? c.parts
+      : [{ text: (c.text || "").trim(), hit: false }]; // draft cũ chưa có parts -> hiện phẳng
+  const rel = citeRelevance(c);
+  return (
+    <div className="src-cite-item">
+      <div className="src-cite-locrow">
+        <Icon name="bookmark" className="src-cite-loc-ic" />
+        <span className="src-cite-loc-text">{citeLocation(c, ordinal)}</span>
+      </div>
+      <blockquote className="src-cite-quote">
+        {parts.map((p, i) =>
+          p.hit ? (
+            <mark key={i} className="src-cite-hit">{p.text}</mark>
+          ) : (
+            <span key={i}>{p.text}</span>
+          ),
+        )}
+      </blockquote>
+      <div className="src-cite-foot">
+        <span className="src-cite-rel-label">Độ liên quan:</span>
+        <span className={`src-cite-rel-tag ${rel.cls}`}>{rel.label}</span>
+      </div>
+    </div>
+  );
+}
+
+// Citation của 1 ô — chip "Nguồn (n)" mở ra danh sách nguồn (đánh số, có vị trí trang/đoạn).
+function SourceCite({ sources, label = "Nguồn" }) {
+  const list = sources || [];
+  if (list.length === 0) return null;
+  return (
+    <details className="src-cite">
+      <summary className="src-cite-chip" title="Các đoạn tài liệu góp phần sinh nội dung này">
+        <Icon name="book" className="src-cite-chip-ic" />
+        <span className="src-cite-chip-label">{label}</span>
+        <span className="src-cite-chip-count">{list.length}</span>
+        <Icon name="chevronDown" className="src-cite-caret" />
+      </summary>
+      <div className="src-cite-groups">
+        <p className="src-cite-hint">
+          Đoạn trích từ tài liệu của bạn; <mark className="src-cite-hit">phần in đậm</mark> là
+          nội dung khớp nhất với ô này.
+        </p>
+        {list.map((c, i) => (
+          <CitePassage key={i} c={c} ordinal={i + 1} />
+        ))}
+      </div>
+    </details>
+  );
+}
+
 function SkeletonProcedureEditor({ value, onChange, max, errors, detailsPending = false, typing = false }) {
   const update = (i, k, v) => onChange(value.map((s, idx) => (idx === i ? { ...s, [k]: v } : s)));
   // Số phút mỗi hoạt động không vượt quá thời lượng bài (clamp khi nhập).
@@ -2535,6 +2625,8 @@ function SkeletonProcedureEditor({ value, onChange, max, errors, detailsPending 
                     {err[k] && <p className="field-err">{label}: {err[k]}</p>}
                   </>
                 )}
+                {/* Citation (Method B): nguồn RIÊNG cho từng ô a/b/c. */}
+                <SourceCite sources={s.sources_by_field?.[k]} />
               </div>
             ))}
           </div>
@@ -3568,6 +3660,8 @@ function ProcedureEditor({ value, onChange, onGenPhieu, phieuBusy, onGenPhanCap,
                 onChange={(v) => update(i, k, v)}
                 placeholder={`Bấm để soạn ${label}…`}
               />
+              {/* Citation (Method B): nguồn RIÊNG cho từng ô a/b/c. */}
+              <SourceCite sources={s.sources_by_field?.[k]} />
             </div>
           ))}
           {!isWarmupPhase(s.phase) && (!isFlow || s.phieu_hoc_tap?.length > 0) && (

@@ -24,6 +24,8 @@ _OCR_FAIL_MARKER_RE = re.compile(
 # Comment trang (PageHeader/PageFooter/PageBreak) và tag <figure>/</figure> đứng riêng:
 # không phải nội dung học -> bỏ trước khi chunk.
 _HTML_COMMENT_RE = re.compile(r"^\s*<!--.*-->\s*$")
+# Marker sang trang do OCR (Azure prebuilt-layout) chèn -> đếm để gắn số TRANG cho chunk.
+_PAGEBREAK_RE = re.compile(r"<!--\s*PageBreak\s*-->", re.IGNORECASE)
 _FIGURE_TAG_RE = re.compile(r"^\s*</?figure>\s*$", re.IGNORECASE)
 # <figcaption>...</figcaption>: giữ phần text bên trong (thường là "Hình x.y ..."), bỏ tag.
 _FIGCAPTION_RE = re.compile(r"<figcaption>(.*?)</figcaption>", re.IGNORECASE | re.DOTALL)
@@ -197,6 +199,7 @@ def chunk_documents(
         heading = ""
         intro_zone = True  # còn ở vùng mở đầu (trước mục đánh số 1) -> nơi có warm-up
         chunk_index = 0
+        current_page = 1  # tăng mỗi <!-- PageBreak --> -> số trang (theo file) của chunk
         buf_parts: list[str] = []   # các đoạn của chunk đang gom
         buf_len = 0
         para_lines: list[str] = []  # các dòng của đoạn đang đọc
@@ -221,6 +224,8 @@ def chunk_documents(
             chunk_metadata = {
                 **(doc.metadata or {}),
                 "content_type": content_type,
+                "page": current_page,      # số trang (theo file OCR) để hiển thị nguồn
+                "chunk_index": chunk_index,  # thứ tự đoạn trong tài liệu -> "Đoạn N"
             }
             chunk_data = {
                 "project_id": doc.project_id,
@@ -255,6 +260,9 @@ def chunk_documents(
             if _OCR_FAIL_MARKER_RE.match(raw):
                 continue  # bỏ marker trang OCR lỗi
             stripped = raw.strip()
+            if _PAGEBREAK_RE.search(stripped):
+                current_page += 1  # sang trang mới (đếm trước khi bỏ comment)
+                continue
             if _FIGURE_TAG_RE.match(stripped) or _HTML_COMMENT_RE.match(stripped):
                 continue  # bỏ tag <figure>/</figure> và comment trang
             if _TABLE_TAG_RE.match(stripped):

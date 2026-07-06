@@ -927,6 +927,75 @@ textarea.json-bad { border-color: var(--fail); box-shadow: 0 0 0 2px var(--fail-
 .proc-field label { font-weight: 700; color: var(--ink-soft); }
 .proc-phase { font-weight: 700; font-size: 1.02rem; }
 
+/* Citation khung (Method B) — chip "Nguồn (n)" + panel các đoạn SGK góp phần. */
+.src-cite { margin: 0.15rem 0 0.35rem; }
+
+/* Chip: pill coral nhạt, icon sách + nhãn + badge đếm + mũi tên xoay khi mở. */
+.src-cite-chip {
+  display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer;
+  font-size: 0.8rem; font-weight: 600; color: var(--primary-d);
+  background: var(--primary-fade); border: 1px solid transparent;
+  border-radius: 999px; padding: 0.28rem 0.7rem; width: fit-content;
+  list-style: none; user-select: none; transition: background var(--t), border-color var(--t);
+}
+.src-cite-chip::-webkit-details-marker, .src-cite-chip::marker { display: none; content: ""; }
+.src-cite-chip:hover { border-color: var(--primary); }
+.src-cite-chip-ic { width: 0.95rem; height: 0.95rem; }
+.src-cite-chip-count {
+  display: inline-grid; place-items: center; min-width: 1.15rem; height: 1.15rem;
+  padding: 0 0.28rem; border-radius: 999px; background: var(--primary); color: #fff;
+  font-size: 0.72rem; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.src-cite-caret { width: 0.85rem; height: 0.85rem; transition: transform var(--t); opacity: 0.8; }
+.src-cite[open] > .src-cite-chip { background: var(--primary); color: #fff; }
+.src-cite[open] > .src-cite-chip .src-cite-chip-count { background: rgba(255, 255, 255, 0.25); }
+.src-cite[open] > .src-cite-chip .src-cite-caret { transform: rotate(180deg); }
+
+/* Panel: danh sách nguồn (đánh số), mỗi nguồn 1 thẻ có dòng vị trí + trích đoạn + độ liên quan. */
+.src-cite-groups {
+  display: grid; gap: 0.5rem; margin: 0.5rem 0 0.15rem;
+  animation: srcCiteIn 180ms ease-out;
+}
+@keyframes srcCiteIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.src-cite-hint { margin: 0 0 0.1rem; font-size: 0.76rem; color: var(--muted); line-height: 1.45; }
+/* Phần được dùng: in đậm + tô sáng vàng nhạt (không chỉ dựa vào màu -> có cả đậm). */
+.src-cite-hit {
+  background: #fdf0c4; color: inherit; font-weight: 700;
+  border-radius: 3px; padding: 0 0.1em; box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.src-cite-item {
+  display: grid; gap: 0.45rem; padding: 0.6rem 0.7rem; background: var(--surface);
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+}
+/* Dòng vị trí: "Nguồn N · Tài liệu · Trang X · Đoạn Y". */
+.src-cite-locrow { display: flex; align-items: baseline; gap: 0.35rem; }
+.src-cite-loc-ic { width: 0.85rem; height: 0.85rem; color: var(--primary); flex: none; transform: translateY(1px); }
+.src-cite-loc-text {
+  font-size: 0.78rem; font-weight: 700; color: var(--ink-soft); line-height: 1.4; word-break: break-word;
+}
+/* Trích đoạn kiểu quote: gạch coral bên trái + nền kem, tách rõ khỏi ô editor. */
+.src-cite-quote {
+  margin: 0; padding: 0.4rem 0.6rem; border-left: 3px solid var(--primary);
+  background: var(--surface-2); border-radius: 0 8px 8px 0;
+  font-size: 0.84rem; line-height: 1.55; color: var(--ink-soft); white-space: pre-wrap;
+}
+/* Độ liên quan: nhãn chữ + tag định tính (Cao/Trung bình/Thấp) — KHÔNG hiện % kỹ thuật. */
+.src-cite-foot { display: flex; align-items: center; gap: 0.4rem; }
+.src-cite-rel-label { font-size: 0.76rem; color: var(--muted); }
+.src-cite-rel-tag {
+  font-size: 0.74rem; font-weight: 700; padding: 0.1rem 0.5rem; border-radius: 999px;
+}
+.src-cite-rel-tag.ok { color: var(--pass); background: var(--pass-bg); }
+.src-cite-rel-tag.warn { color: var(--warn); background: var(--warn-bg); }
+.src-cite-rel-tag.low { color: var(--muted); background: var(--surface-2); }
+.skel-khung-src { margin: 0.5rem 0 0.75rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .src-cite-groups { animation: none; }
+  .src-cite-caret, .src-cite-chip { transition: none; }
+}
+
 .diff { display: grid; gap: 0.6rem; }
 .diff textarea { min-height: 5rem; field-sizing: content; }
 
