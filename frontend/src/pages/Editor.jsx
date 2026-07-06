@@ -2373,15 +2373,6 @@ function SkeletonStage({ draft, setField, onDuyet, onUpdate, returning = false, 
               ? "Cập nhật khung sẽ lưu thay đổi rồi quay lại màn Đồng bộ. Học liệu đã tạo được GIỮ NGUYÊN (không đề xuất lại) — nếu khung đổi nhiều, dùng cảnh báo phía trên để tạo lại / đồng bộ lại học liệu."
               : "Khung gồm mục tiêu, thiết bị dự kiến và tiến trình các hoạt động. Duyệt xong sẽ sang bước đề xuất học liệu."}
           </p>
-          {draft.khung_sources?.length > 0 && (
-            <div className="skel-khung-src">
-              <SourceCite sources={draft.khung_sources} label="Nguồn của khung" />
-              <p className="muted small">
-                Các đoạn tài liệu (SGK/PDF) đã đưa vào để AI sinh khung. Mỗi hoạt động phía trái
-                có thể có chip <b>Nguồn</b> riêng chỉ ra đoạn bám nhất.
-              </p>
-            </div>
-          )}
           <div className="side-actions">
             {returning ? (
               <button className="btn btn-primary block" data-tour="primary-action" onClick={handleUpdate} disabled={Boolean(busy)}>
