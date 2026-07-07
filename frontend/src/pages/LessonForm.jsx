@@ -50,24 +50,27 @@ const ADMIN_EMAILS = (import.meta.env.VITE_ADMIN_EMAILS || "demo@edudraft.ai")
 
 // Tài liệu mẫu cho giáo viên CHƯA CÓ file nguồn — SGK Hóa 10 đặt sẵn ở frontend/public/samples.
 // Bấm 1 file -> điền sẵn tên bài/khối rồi trích như upload thường (bộ sách giữ mặc định KNTT).
+// title KHÔNG kèm "Bài N:" — số bài in trong SGK khác cách đánh số & không phải lúc nào cũng
+// nằm trong đoạn OCR đầu, nên bộ đoán số bài (content_check) dễ báo lệch mềm ("có vẻ là Bài 10").
+// Bỏ số ở title -> không so số bài -> không cảnh báo giả cho file mẫu đã biết chắc nội dung.
+// (label vẫn giữ số bài để giáo viên nhận diện nhanh.)
 const SAMPLE_DOCS = [
   {
-    file: "/samples/bai-2-thanh-phan-nguyen-tu.pdf",
-    label: "Bài 2 · Thành phần của nguyên tử",
-    title: "Bài 2: Thành phần của nguyên tử",
+    file: "/samples/bai-11-lien-ket-ion.pdf",
+    label: "Bài 11 · Liên kết ion",
+    title: "Liên kết ion",
     grade_level: 10,
   },
   {
-    file: "/samples/bai-4-mo-hinh-orbital-nguyen-tu.pdf",
-    label: "Bài 4 · Mô hình & orbital nguyên tử",
-    title: "Bài 4: Mô hình nguyên tử và orbital nguyên tử",
+    file: "/samples/bai-15-phan-ung-oxi-hoa-khu.pdf",
+    label: "Bài 15 · Phản ứng oxi hóa – khử",
+    title: "Phản ứng oxi hóa - khử",
     grade_level: 10,
   },
   {
-    file: "/samples/bai-7.pdf",
-    label: "Bài 7 · Xu hướng biến đổi tính chất",
-    title:
-      "Bài 7: Xu hướng biến đổi một số tính chất của đơn chất, biến đổi thành phần và tính chất của hợp chất trong một chu kì và trong một nhóm",
+    file: "/samples/bai-19-toc-do-phan-ung.pdf",
+    label: "Bài 19 · Tốc độ phản ứng",
+    title: "Tốc độ phản ứng",
     grade_level: 10,
   },
 ];

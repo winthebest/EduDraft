@@ -118,9 +118,9 @@ const MATERIALS = [
 ];
 
 const CASES = [
-  { ic: I.users, t: "Giáo viên cá nhân", d: "Soạn nhanh bản nháp, chỉnh theo phong cách dạy, xuất Word/PDF." },
-  { ic: I.grid, t: "Tổ chuyên môn", d: "Thống nhất cấu trúc giáo án, chia sẻ học liệu, rà nội dung dễ hơn." },
-  { ic: I.shield, t: "Nhà trường", d: "Chuẩn hóa quy trình soạn, giảm thời gian chuẩn bị và quản lý tài liệu." },
+  { ic: I.users, t: "Giáo viên cá nhân", d: "Soạn nhanh bản nháp đúng cấu trúc, chỉnh theo phong cách dạy của mình rồi xuất Word/PDF." },
+  { ic: I.grid, t: "Tổ chuyên môn", d: "Thống nhất khung giáo án, chia sẻ và chuẩn hóa học liệu, rà nội dung của nhau dễ hơn." },
+  { ic: I.shield, t: "Nhà trường", d: "Chuẩn hóa quy trình soạn bài, giảm thời gian chuẩn bị và quản lý kho tài liệu tập trung." },
 ];
 
 const PRICING = [
@@ -132,10 +132,10 @@ const PRICING = [
     note: "có hạn mức tạo",
     cta: "Tạo giáo án miễn phí",
     items: [
-      "Hạn mức tạo cho các bước lõi (khung · học liệu · đồng bộ)",
-      "Tạo giáo án đúng cấu trúc, phiếu học tập, câu hỏi, trắc nghiệm, bảng kiểm, trò chơi",
-      "Rà soát nhanh & chỉnh nội dung trong hạn mức",
-      "Chỉnh bản A4 trực tiếp · xuất Word/PDF",
+      "Hạn mức tạo cho các bước lõi: khung giáo án · học liệu · đồng bộ",
+      "Đầy đủ loại học liệu: phiếu học tập, câu hỏi, trắc nghiệm, bảng kiểm, bài tập phân hóa",
+      "Chỉnh bản A4 trực tiếp và rà soát trong hạn mức",
+      "Xuất Word/PDF, có bản cho học sinh và bản cho giáo viên",
       "Ngữ cảnh đầu vào giới hạn (chủ đề, yêu cầu cần đạt, tài liệu tải lên)",
     ],
   },
@@ -147,12 +147,11 @@ const PRICING = [
     note: "định hướng tương lai",
     cta: "Sắp ra mắt",
     items: [
-      "Tạo không giới hạn",
+      "Tạo giáo án & học liệu không giới hạn",
       "Biến góp ý rà soát thành bản chỉnh tự động",
       "Thêm rubric, hỗ trợ đọc & bản dịch cho học liệu",
-      "Tạo slide bài giảng & hình ảnh minh họa",
-      "Xử lý bài dài & nhiều tài liệu hơn, bám sát nhiều yêu cầu cần đạt hơn",
-      "Không gian Tổ chuyên môn: chia sẻ & chuẩn hóa giáo án",
+      "Xử lý bài dài, nhiều tài liệu nguồn, bám sát nhiều yêu cầu cần đạt hơn",
+      "Không gian Tổ chuyên môn: chia sẻ & chuẩn hóa giáo án toàn tổ",
     ],
   },
 ];
@@ -169,16 +168,16 @@ const REVIEW_CHECK = [
 
 const VALUES = ["Đúng cấu trúc giáo án", "Bản HS + bản GV", "Xuất Word/PDF", "Bảo vệ nội dung chỉnh tay"];
 const PROBLEMS = [
-  "Mất thời gian chuyển qua lại giữa nhiều file Word.",
-  "Học liệu và hoạt động dạy học dễ rời rạc.",
-  "Sửa một phần nhưng phải kiểm tra lại toàn bộ giáo án.",
-  "AI tạo nhanh nhưng bản cuối vẫn cần giáo viên rà soát kỹ.",
+  "Viết lại khung giáo án cho từng bài, dù cấu trúc gần như giống nhau.",
+  "Mỗi loại học liệu (phiếu, câu hỏi, đề, đáp án) là một file Word riêng.",
+  "Ghép học liệu vào đúng hoạt động rồi canh lại định dạng thủ công.",
+  "Sửa một chỗ nhưng phải dò lại toàn bộ giáo án để khỏi lệch.",
 ];
 const DIFF_BULLETS = [
-  "Chỉnh trực tiếp trên bản A4 trước khi xuất.",
+  "Chỉnh trực tiếp trên bản A4 trước khi xuất — khỏi tải ra Word rồi sửa.",
   "Sửa theo từng phần: mục tiêu, hoạt động, học liệu, đánh giá.",
   "Không tự ghi đè nội dung bạn đã chỉnh tay.",
-  "Khi học liệu thay đổi, hệ thống báo để bạn chọn cập nhật hoặc để sau.",
+  "Học liệu thay đổi → hệ thống báo để bạn chọn cập nhật hoặc để sau.",
 ];
 const SYNC_BULLETS = [
   "Biết học liệu nào đã thay đổi sau lần đồng bộ.",
@@ -291,12 +290,13 @@ export default function Landing() {
             <div className="lp-hero-copy">
               <span className="lp-eyebrow">{I.spark} Soạn theo Công văn 5512</span>
               <h1 className="lp-h1">
-                Soạn giáo án CV 5512 nhanh hơn,<br />
-                <span className="grad">học liệu đồng bộ hơn</span>
+                Soạn giáo án nhanh hơn,<br />
+                <span className="grad">chuẩn cấu trúc, sẵn học liệu</span>
               </h1>
               <p className="lp-lead">
-                EduDraft AI dẫn bạn qua 6 bước: tạo khung giáo án, tạo học liệu theo từng hoạt
-                động, chỉnh bản A4 trực tiếp và xuất Word/PDF sau khi rà soát — tất cả trong một chỗ.
+                Từ thông tin bài học đến bản Word/PDF hoàn chỉnh chỉ trong 6 bước: tạo khung giáo án,
+                sinh học liệu theo từng hoạt động, chỉnh bản A4 trực tiếp và rà soát trước khi xuất —
+                nhanh hơn nhiều so với soạn tay, mà vẫn đúng chuẩn Công văn 5512.
               </p>
               <div className="lp-cta-row">
                 <Link to={appHref} className="lp-btn primary lg">Tạo giáo án miễn phí {I.arrow}</Link>
@@ -337,11 +337,11 @@ export default function Landing() {
           <div className="lp-why">
             <div className="lp-why-copy">
               <span className="lp-kicker">Vấn đề</span>
-              <h2 className="lp-h2">Soạn giáo án không khó. Khó là sửa, đồng bộ và xuất bản cho đúng.</h2>
+              <h2 className="lp-h2">Cái tốn thời gian nhất không phải viết khung — mà là sửa, ghép và rà lại.</h2>
               <p className="lp-sub">
-                Giáo viên thường làm nhiều việc lặp lại: viết khung, tạo phiếu học tập, soạn câu hỏi,
-                chỉnh lại bản Word, rồi ghép học liệu vào đúng hoạt động. Mỗi lần sửa học liệu, bản
-                giáo án lại dễ lệch hoặc phải rà lại từ đầu.
+                Với mỗi bài, giáo viên lặp lại gần như cùng một chuỗi việc trên nhiều file Word rời rạc.
+                Chỉ cần sửa một học liệu, cả giáo án lại có nguy cơ lệch và phải dò lại từ đầu — đó
+                mới là chỗ ngốn thời gian nhất, chứ không phải lúc bắt đầu.
               </p>
               <Bullets items={PROBLEMS} />
             </div>
@@ -422,10 +422,11 @@ export default function Landing() {
           <div className="lp-why">
             <div className="lp-why-copy">
               <span className="lp-kicker">Điểm khác biệt</span>
-              <h2 className="lp-h2">Chỉnh bản A4 như Word, nhưng vẫn giữ cấu trúc giáo án</h2>
+              <h2 className="lp-h2">Chỉnh bản A4 như Word — nhưng không làm vỡ cấu trúc giáo án</h2>
               <p className="lp-sub">
-                Ở bước cuối, bạn bấm thẳng vào bản A4 để sửa. Mỗi phần được quản lý theo block, nên
-                hệ thống biết phần nào bạn đã chỉnh tay, phần nào còn khớp học liệu và phần nào cần xem lại.
+                Ở bước cuối, bạn bấm thẳng vào bản in để sửa như trên Word. Vì mỗi phần được quản lý
+                theo block, EduDraft biết chỗ nào bạn đã chỉnh tay, chỗ nào còn khớp học liệu và chỗ
+                nào cần xem lại — nên sửa nhanh mà không sợ hỏng bố cục hay mất công định dạng.
               </p>
               <Bullets items={DIFF_BULLETS} />
             </div>
@@ -525,7 +526,11 @@ export default function Landing() {
         <section className="lp-section">
           <div className="lp-section-head">
             <span className="lp-kicker">Đối tượng</span>
-            <h2 className="lp-h2">Dùng cho giáo viên cá nhân, tổ chuyên môn và nhà trường</h2>
+            <h2 className="lp-h2">Hợp với giáo viên cá nhân, tổ chuyên môn và nhà trường</h2>
+            <p className="lp-sub">
+              Dù bạn soạn cho riêng mình hay chuẩn hóa cho cả tổ, EduDraft rút ngắn quãng đường từ ý
+              tưởng đến bản giáo án hoàn chỉnh — và giữ mọi tài liệu ở cùng một chỗ.
+            </p>
           </div>
           <div className="lp-features">
             {CASES.map((c) => (
@@ -544,7 +549,8 @@ export default function Landing() {
             <span className="lp-kicker">Gói dịch vụ</span>
             <h2 className="lp-h2">Bắt đầu miễn phí — bản Pro đang được phát triển</h2>
             <p className="lp-sub">
-              Hiện tại EduDraft miễn phí (có hạn mức tạo). Gói Pro — không giới hạn và nhiều tính năng hơn — đang trong lộ trình phát triển.
+              Bạn có thể tạo giáo án hoàn chỉnh ngay hôm nay với gói miễn phí (có hạn mức tạo). Gói Pro —
+              tạo không giới hạn và nhiều tính năng nâng cao — đang trong lộ trình phát triển.
             </p>
           </div>
           <div className="lp-pricing lp-pricing-2">

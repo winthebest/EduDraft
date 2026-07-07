@@ -6,7 +6,7 @@ import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import DocxPreviewPanel, { GiaoAnDoc } from "../components/DocxPreviewPanel.jsx";
 import ExportPanel from "../components/ExportPanel.jsx";
 import SlideInputDialog from "../components/SlideInputDialog.jsx";
-import { FEATURE_SLIDES, FEATURE_SLIDE_STUDIO } from "../flags.js";
+import { FEATURE_SLIDES } from "../flags.js";
 import FlowStepper from "../components/FlowStepper.jsx";
 import Header from "../components/Header.jsx";
 import Icon from "../components/Icon.jsx";
@@ -1901,17 +1901,6 @@ export default function Editor() {
               previewOpen={previewOpen}
             />
 
-            {FEATURE_SLIDE_STUDIO && (
-              <button
-                className="btn block"
-                style={{ marginTop: 10 }}
-                onClick={() => navigate(`/projects/${id}/slides`)}
-                title="Sinh bộ slide bài giảng từ giáo án — sửa, thêm slide, trình chiếu, xuất HTML"
-              >
-                <Icon name="dashboard" /> Slide Studio
-              </button>
-            )}
-
           </aside>
           ) : (
             <button
@@ -3064,6 +3053,9 @@ const MV_LABELS = {
   image_url: "Hình minh họa", image: "Hình minh họa",
   video_url: "Liên kết video", video_link: "Liên kết video", video: "Liên kết video",
   huong_dan: "Hướng dẫn", huongdan: "Hướng dẫn", guide: "Hướng dẫn",
+  // Định hướng đáp án bản GV (LLM hay sinh key không dấu -> tránh hiện "Dinh huong dap an")
+  dinh_huong_dap_an: "Định hướng đáp án", dinh_huong_tra_loi: "Định hướng trả lời",
+  dinh_huong: "Định hướng",
   // Phân hóa (key tiếng Anh do LLM sinh ra)
   for_struggling_students: "Học sinh cần hỗ trợ", struggling_students: "Học sinh cần hỗ trợ",
   struggling: "Học sinh cần hỗ trợ", basic: "Học sinh cần hỗ trợ", ho_tro: "Học sinh cần hỗ trợ",

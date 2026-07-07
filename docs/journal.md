@@ -151,3 +151,75 @@
 - [ ] Thu nhập feedback từ các bạn, cải thiện product
 
 ---
+
+## Week 5: 29/06/2026 - 05/07/2026
+
+### Mục tiêu tuần này
+- [x] Gia cố chống 429/503 (rate-limit per-model, one-shot resilience)
+- [x] Tổ chuyên môn (chia sẻ/duyệt giáo án nội bộ, chat/mã mời)
+- [x] PDF content validation (kiểm nội dung sau OCR, chặn tài liệu lạc môn)
+- [x] Ổn định luồng soạn bài + gọn UX cho beta
+- [x] QuizEditor thân thiện · SelectMenu · quên mật khẩu
+
+### Đã hoàn thành
+- Resilience LLM: cấu hình rate limit (`LLM_MAX_RPM`/`LLM_MAX_CONCURRENCY`), giảm tải Pro one-shot (tách `CORE_MODEL` + cap regen core), Retry-After + timeout slot + guard endpoint `/generate`; bật lại "sinh nhanh toàn bộ" sau khi gia cố; cuối tuần chuyển hẳn sang **rate limiter per-model** (thay cổng global) + throttle `call_vision`.
+- Tổ chuyên môn: redesign chat/mã mời/danh sách + căn vai trò & icon; tổ trưởng duyệt yêu cầu vào tổ bằng mã mời.
+- PDF validation: kiểm nội dung PDF sau OCR bằng LLM (verdict **mềm**, không chặn cứng) + chặn soạn bài khi tài liệu nguồn không phải môn Hóa (verdict **chắc chắn**); tách model riêng cho bước đánh giá (`EVALUATOR_MODEL`).
+- Editor/UX: QuizEditor thay JSON thô, clamp số câu/nhiệm vụ học liệu 1..10, streaming khung 2 đợt + sinh học liệu per-item (hiện dần), combobox chọn/nhập tên bài + khóa bộ sách KNTT, guardrail cảnh báo dây chuyền + nút Cập nhật khung, slides + SSE streaming + model thinking cho cổng gác.
+- App/infra: phân trang admin, OCR bền qua điều hướng, bắt buộc nguồn SGK, hiển thị giờ Việt Nam (Asia/Ho_Chi_Minh), auth băm PBKDF2 ra threadpool + tinh chỉnh pool DB, nhả DB session khi gọi LLM + khóa tạo bài khi đang generate, khai báo rate-limit (conc=2/rpm=8) + `ADMIN_EMAIL`/`ADMIN_PASSWORD` trên Render.
+
+**Phân công:** Tiển — resilience LLM (per-model limiter), tổ chuyên môn, PDF validation, ổn định luồng soạn bài, streaming, infra/admin; Hùng — QuizEditor, SelectMenu (fix overlap), quên mật khẩu, settings khối lớp 10/11/12, landing CTA đăng ký, lesson-form OCR lock + fix đường dẫn hook, export PDF đánh dấu đã xuất, các fix editor (nút Sửa/Duyệt thẳng hàng, sticky cột hành động).
+
+### Khó khăn & Giải pháp
+| Khó khăn | Giải pháp | Kết quả |
+|----------|-----------|---------|
+| 429/503 khi Pro one-shot nặng | Tách `CORE_MODEL` + cap regen + Retry-After + rate limiter per-model | Ổn định, bật lại được one-shot |
+| Tài liệu nguồn lạc môn (không phải Hóa) | LLM kiểm nội dung sau OCR + verdict chắc chắn chặn | Tránh sinh giáo án sai môn |
+| Slot LLM chờ vô hạn gây treo request | Timeout slot + fail-open (`LLM_SLOT_ACQUIRE_TIMEOUT`) | Không kẹt request |
+
+### Bài học
+- Rate limit theo **từng model** (trần DashScope là per-model) hiệu quả hơn một cổng global.
+- Verdict **mềm** (cảnh báo, để GV tự quyết) vừa an toàn vừa không cản trở người dùng.
+
+### Kế hoạch tuần sau
+- [ ] Tái cấu trúc repo theo layout deliverable
+- [ ] Citation nguồn theo từng ô khung + embedding DashScope v4
+- [ ] Slide Studio: sinh bộ slide HTML từ giáo án
+- [ ] Chuẩn hóa type hints/docstring toàn `src`
+
+---
+
+## Week 6: 06/07/2026 - 07/07/2026
+
+### Mục tiêu tuần này
+- [x] Tái cấu trúc repo theo layout deliverable
+- [x] Citation nguồn theo từng ô khung + embedding DashScope v4
+- [x] Chuẩn hóa type hints 100% + docstring + ruff format
+- [x] Thử Slide Studio rồi quyết định **gỡ khỏi phạm vi beta**
+
+### Đã hoàn thành
+- Repo: tái cấu trúc theo layout deliverable; xóa `presentation/` (pitch deck đã có ở `docs/pitch-deck.pdf`); fix ruff F841 (biến `documents` không dùng).
+- RAG citation: trích dẫn nguồn theo **từng ô khung** (Method B — truy hồi ngược) + chuyển embedding sang **DashScope `text-embedding-v4`** (free 1M token, chung key Qwen).
+- Chất lượng code: type hints 100% + docstring public API + ruff format toàn `src`.
+- Editor: refactor bỏ panel "Nguồn của khung" ở màn Duyệt khung cho gọn.
+- Slide Studio (thử nghiệm): dựng bộ sinh slide bài giảng HTML từ giáo án (registry template + các mức AI), **nhưng sau đó gỡ khỏi sản phẩm** — xóa toàn bộ `frontend/src/slides/*` + `SlideStudio.jsx`, tắt cờ `FEATURE_SLIDES=false` để tập trung cho beta.
+
+**Phân công:** Tiển — toàn bộ (repo refactor, citation + đổi embedding, chuẩn hóa code, thử & gỡ Slide Studio).
+
+### Khó khăn & Giải pháp
+| Khó khăn | Giải pháp | Kết quả |
+|----------|-----------|---------|
+| Voyage tốn phí + cần key riêng | Chuyển embedding sang DashScope v4 (free, chung key Qwen) | Giảm phụ thuộc & chi phí |
+| Slide Studio phình phạm vi, chưa cần cho beta | Gỡ khỏi sản phẩm (xóa `slides/*`, tắt `FEATURE_SLIDES`) | Sản phẩm gọn, tập trung soạn giáo án |
+
+### Bài học
+- Gom evidence + chuẩn layout deliverable sớm giúp đóng gói nộp nhanh.
+- Chung một key cho cả LLM và embedding (DashScope) đơn giản hóa cấu hình.
+- Dám **cắt tính năng thử nghiệm** (Slide Studio) để giữ phạm vi beta gọn, đúng trọng tâm.
+
+### Kế hoạch tuần sau
+- [ ] Thu thập feedback beta từ giáo viên
+- [ ] Chốt evidence evaluation cuối (`eval/results/`)
+- [ ] Bỏ mock fallback thầm lặng ở production (báo lỗi trung thực)
+
+---

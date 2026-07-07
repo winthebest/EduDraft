@@ -14,10 +14,11 @@
 | Hạng mục | File |
 |----------|------|
 | Báo cáo tổng hợp | [`../eval/results/report.md`](../eval/results/report.md) |
-| Metrics đánh giá | [`../eval/results/evaluation_metrics.md`](../eval/results/evaluation_metrics.md) |
+| Metrics đánh giá (gồm RAGAS) | [`../eval/results/eval_metrics_report.md`](../eval/results/eval_metrics_report.md) |
 | Chi phí LLM | [`../eval/results/cost_report.md`](../eval/results/cost_report.md) |
 | Guardrails / an toàn | [`../eval/results/guardrails.md`](../eval/results/guardrails.md) |
-| Scripts + evidence tay | [`../evidences/`](../evidences/) |
+| Độ bền & fallback (chaos harness) | [`../eval/chaos_eval/`](../eval/chaos_eval/) |
+| Scripts + evidence tay + screenshots | [`../eval/`](../eval/) |
 | Test tự động | [`../tests/`](../tests/) |
 
 ## Cách chạy lại

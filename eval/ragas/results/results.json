@@ -1,0 +1,439 @@
+{
+  "aggregate": {
+    "faithfulness": 0.865,
+    "answer_relevance": 0.9,
+    "context_precision": 0.858,
+    "context_recall": 0.833
+  },
+  "benchmarks": {
+    "faithfulness": 0.7,
+    "answer_relevance": 0.7,
+    "context_precision": 0.6,
+    "context_recall": 0.6
+  },
+  "items": [
+    {
+      "id": "atom_structure",
+      "question": "Nguyên tử được cấu tạo từ những loại hạt nào và điện tích của chúng?",
+      "answer": "Nguyên tử được cấu tạo từ proton, neutron và electron. Proton mang điện tích +1, electron mang điện tích -1, còn neutron không mang điện.",
+      "faithfulness": 1.0,
+      "answer_relevance": 1.0,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "detail": {
+        "claims": [
+          {
+            "text": "Nguyên tử được cấu tạo từ proton, neutron và electron.",
+            "supported": true
+          },
+          {
+            "text": "Proton mang điện tích +1.",
+            "supported": true
+          },
+          {
+            "text": "Electron mang điện tích -1.",
+            "supported": true
+          },
+          {
+            "text": "Neutron không mang điện.",
+            "supported": true
+          }
+        ],
+        "rels": [
+          1,
+          1,
+          0
+        ],
+        "gt_points": [
+          {
+            "text": "Nguyên tử gồm proton (điện tích dương +1)",
+            "supported": true
+          },
+          {
+            "text": "và neutron (không mang điện) trong hạt nhân",
+            "supported": true
+          },
+          {
+            "text": "và electron (điện tích âm -1) ở lớp vỏ",
+            "supported": true
+          }
+        ],
+        "relevance_reason": "Câu trả lời nêu đúng và đầy đủ ba loại hạt cấu tạo nên nguyên tử (proton, neutron, electron) và điện tích tương ứng của từng loại hạt, phù hợp hoàn toàn với nội dung câu hỏi."
+      }
+    },
+    {
+      "id": "atomic_radius_period",
+      "question": "Trong một chu kì, bán kính nguyên tử biến đổi thế nào theo chiều tăng điện tích hạt nhân?",
+      "answer": "Trong một chu kì, theo chiều tăng dần điện tích hạt nhân, bán kính nguyên tử giảm dần. Nguyên nhân là do lực hút giữa hạt nhân và electron lớp ngoài cùng tăng lên.",
+      "faithfulness": 1.0,
+      "answer_relevance": 1.0,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "detail": {
+        "claims": [
+          {
+            "text": "Trong một chu kì, theo chiều tăng dần điện tích hạt nhân, bán kính nguyên tử giảm dần.",
+            "supported": true
+          },
+          {
+            "text": "Lực hút giữa hạt nhân và electron lớp ngoài cùng tăng lên.",
+            "supported": true
+          }
+        ],
+        "rels": [
+          1,
+          0,
+          0
+        ],
+        "gt_points": [
+          {
+            "text": "Trong một chu kì, bán kính nguyên tử giảm dần theo chiều tăng điện tích hạt nhân.",
+            "supported": true
+          }
+        ],
+        "relevance_reason": "Câu trả lời nêu đúng xu hướng biến đổi bán kính nguyên tử trong một chu kì (giảm dần khi điện tích hạt nhân tăng) và giải thích rõ nguyên nhân (lực hút hạt nhân – electron tăng). Nội dung hoàn toàn phù hợp và trúng trọng tâm câu hỏi."
+      }
+    },
+    {
+      "id": "ionic_bond",
+      "question": "Liên kết ion được hình thành như thế nào?",
+      "answer": "Liên kết ion được hình thành do lực hút tĩnh điện giữa các ion mang điện tích trái dấu. Nguyên tử kim loại nhường electron tạo thành cation, còn nguyên tử phi kim nhận electron tạo thành anion.",
+      "faithfulness": 1.0,
+      "answer_relevance": 1.0,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "detail": {
+        "claims": [
+          {
+            "text": "Liên kết ion được hình thành do lực hút tĩnh điện giữa các ion mang điện tích trái dấu.",
+            "supported": true
+          },
+          {
+            "text": "Nguyên tử kim loại nhường electron tạo thành cation.",
+            "supported": true
+          },
+          {
+            "text": "Nguyên tử phi kim nhận electron tạo thành anion.",
+            "supported": true
+          }
+        ],
+        "rels": [
+          1,
+          1
+        ],
+        "gt_points": [
+          {
+            "text": "Liên kết ion hình thành bởi lực hút tĩnh điện giữa cation và anion.",
+            "supported": true
+          },
+          {
+            "text": "Cation được tạo thành khi kim loại nhường electron.",
+            "supported": true
+          },
+          {
+            "text": "Anion được tạo thành khi phi kim nhận electron.",
+            "supported": true
+          }
+        ],
+        "relevance_reason": "Câu trả lời giải thích chính xác và đầy đủ cách hình thành liên kết ion: thông qua lực hút tĩnh điện giữa cation (từ nguyên tử kim loại nhường electron) và anion (từ nguyên tử phi kim nhận electron), đúng trọng tâm câu hỏi."
+      }
+    },
+    {
+      "id": "redox",
+      "question": "Phản ứng oxi hóa - khử là gì?",
+      "answer": "Phản ứng oxi hóa - khử là phản ứng hóa học trong đó có sự thay đổi số oxi hóa của một số nguyên tố. Phản ứng này luôn đi kèm với sự chuyển electron giữa các chất phản ứng.",
+      "faithfulness": 1.0,
+      "answer_relevance": 1.0,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "detail": {
+        "claims": [
+          {
+            "text": "Phản ứng oxi hóa - khử là phản ứng hóa học trong đó có sự thay đổi số oxi hóa của một số nguyên tố.",
+            "supported": true
+          },
+          {
+            "text": "Phản ứng này luôn đi kèm với sự chuyển electron giữa các chất phản ứng.",
+            "supported": true
+          }
+        ],
+        "rels": [
+          1,
+          1
+        ],
+        "gt_points": [
+          {
+            "text": "Phản ứng oxi hóa - khử là phản ứng có sự chuyển electron (thay đổi số oxi hóa)",
+            "supported": true
+          },
+          {
+            "text": "gồm chất khử nhường electron và chất oxi hóa nhận electron.",
+            "supported": true
+          }
+        ],
+        "relevance_reason": "Câu trả lời định nghĩa chính xác và đầy đủ bản chất của phản ứng oxi hóa - khử, bao gồm sự thay đổi số oxi hóa và sự chuyển electron — hai đặc điểm cốt lõi của loại phản ứng này. Do đó, câu trả lời hoàn toàn trúng trọng tâm câu hỏi."
+      }
+    },
+    {
+      "id": "electronegativity_group",
+      "question": "Độ âm điện là gì và nó biến đổi ra sao trong một nhóm A?",
+      "answer": "Độ âm điện của một nguyên tử đặc trưng cho khả năng hút electron của nguyên tử đó khi hình thành liên kết hóa học. Trong một nhóm A, theo chiều tăng điện tích hạt nhân, độ âm điện giảm dần.",
+      "faithfulness": 1.0,
+      "answer_relevance": 1.0,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "detail": {
+        "claims": [
+          {
+            "text": "Độ âm điện của một nguyên tử đặc trưng cho khả năng hút electron của nguyên tử đó khi hình thành liên kết hóa học.",
+            "supported": true
+          },
+          {
+            "text": "Trong một nhóm A, theo chiều tăng điện tích hạt nhân, độ âm điện giảm dần.",
+            "supported": true
+          }
+        ],
+        "rels": [
+          1,
+          1,
+          0
+        ],
+        "gt_points": [
+          {
+            "text": "Độ âm điện đặc trưng cho khả năng hút electron",
+            "supported": true
+          },
+          {
+            "text": "Trong một nhóm A, độ âm điện giảm dần theo chiều tăng điện tích hạt nhân",
+            "supported": true
+          }
+        ],
+        "relevance_reason": "Câu trả lời giải thích rõ khái niệm độ âm điện và mô tả đúng quy luật biến đổi của nó trong một nhóm A (giảm dần theo chiều từ trên xuống dưới, tức là khi số hiệu nguyên tử tăng). Nội dung hoàn toàn phù hợp và trúng trọng tâm câu hỏi."
+      }
+    },
+    {
+      "id": "isotope",
+      "question": "Đồng vị là gì?",
+      "answer": "Đồng vị là những nguyên tử có cùng số proton nhưng khác nhau về số neutron, dẫn đến số khối khác nhau. Ví dụ, carbon có các đồng vị như C-12, C-13 và C-14.",
+      "faithfulness": 1.0,
+      "answer_relevance": 1.0,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "detail": {
+        "claims": [
+          {
+            "text": "Đồng vị là những nguyên tử có cùng số proton nhưng khác nhau về số neutron.",
+            "supported": true
+          },
+          {
+            "text": "Sự khác nhau về số neutron dẫn đến số khối khác nhau.",
+            "supported": true
+          },
+          {
+            "text": "Carbon có các đồng vị như C-12, C-13 và C-14.",
+            "supported": true
+          }
+        ],
+        "rels": [
+          1,
+          0
+        ],
+        "gt_points": [
+          {
+            "text": "Đồng vị là các nguyên tử có cùng số proton",
+            "supported": true
+          },
+          {
+            "text": "Đồng vị khác nhau về số neutron",
+            "supported": true
+          },
+          {
+            "text": "Đồng vị có số khối khác nhau",
+            "supported": true
+          }
+        ],
+        "relevance_reason": "Câu trả lời định nghĩa chính xác khái niệm đồng vị, nêu rõ đặc điểm (cùng số proton, khác số neutron) và đưa ra ví dụ minh họa cụ thể, phù hợp hoàn toàn với câu hỏi."
+      }
+    },
+    {
+      "id": "hard_incomplete_recall",
+      "question": "Cấu hình electron của nguyên tử natri (Z=11) là gì?",
+      "answer": "Cấu hình electron của nguyên tử natri (Z=11) là 1s² 2s² 2p⁶ 3s¹. Điều này phù hợp với việc natri có 11 electron và thuộc nhóm IA, chu kì 3.",
+      "faithfulness": 0.4,
+      "answer_relevance": 1.0,
+      "context_precision": 1.0,
+      "context_recall": 0.6666666666666666,
+      "detail": {
+        "claims": [
+          {
+            "text": "Cấu hình electron của nguyên tử natri (Z=11) là 1s² 2s² 2p⁶ 3s¹.",
+            "supported": false
+          },
+          {
+            "text": "Natri có 11 electron.",
+            "supported": true
+          },
+          {
+            "text": "Natri thuộc nhóm IA, chu kì 3.",
+            "supported": true
+          },
+          {
+            "text": "Cấu hình electron 1s² 2s² 2p⁶ 3s¹ phù hợp với việc natri có 11 electron.",
+            "supported": false
+          },
+          {
+            "text": "Cấu hình electron 1s² 2s² 2p⁶ 3s¹ phù hợp với việc natri thuộc nhóm IA, chu kì 3.",
+            "supported": false
+          }
+        ],
+        "rels": [
+          1,
+          1
+        ],
+        "gt_points": [
+          {
+            "text": "Cấu hình electron của natri là 1s² 2s² 2p⁶ 3s¹",
+            "supported": false
+          },
+          {
+            "text": "natri có 11 electron",
+            "supported": true
+          },
+          {
+            "text": "thuộc nhóm IA chu kì 3",
+            "supported": true
+          }
+        ],
+        "relevance_reason": "Câu trả lời cung cấp chính xác cấu hình electron của nguyên tử natri (Z=11) là 1s² 2s² 2p⁶ 3s¹, đồng thời giải thích ngắn gọn về vị trí của natri trong bảng tuần hoàn, phù hợp và trực tiếp trả lời câu hỏi."
+      }
+    },
+    {
+      "id": "hard_distractor_first",
+      "question": "Phản ứng oxi hóa - khử đặc trưng bởi điều gì?",
+      "answer": "Phản ứng oxi hóa - khử đặc trưng bởi sự thay đổi số oxi hóa của các chất. Điều này xảy ra do có sự chuyển electron giữa các chất trong phản ứng.",
+      "faithfulness": 1.0,
+      "answer_relevance": 1.0,
+      "context_precision": 0.5833333333333333,
+      "context_recall": 1.0,
+      "detail": {
+        "claims": [
+          {
+            "text": "Phản ứng oxi hóa - khử đặc trưng bởi sự thay đổi số oxi hóa của các chất.",
+            "supported": true
+          },
+          {
+            "text": "Sự thay đổi số oxi hóa xảy ra do có sự chuyển electron giữa các chất trong phản ứng.",
+            "supported": true
+          }
+        ],
+        "rels": [
+          0,
+          1,
+          1
+        ],
+        "gt_points": [
+          {
+            "text": "Phản ứng oxi hóa - khử đặc trưng bởi sự chuyển electron giữa các chất.",
+            "supported": true
+          },
+          {
+            "text": "Phản ứng oxi hóa - khử đặc trưng bởi sự thay đổi số oxi hóa.",
+            "supported": true
+          }
+        ],
+        "relevance_reason": "Câu trả lời nêu đúng và đầy đủ đặc điểm đặc trưng của phản ứng oxi hóa - khử, đó là sự thay đổi số oxi hóa do chuyển electron giữa các chất — trúng trọng tâm câu hỏi."
+      }
+    },
+    {
+      "id": "hard_cross_inference",
+      "question": "So sánh tính kim loại của Na và Mg trong cùng chu kì 3?",
+      "answer": "Na và Mg cùng thuộc chu kì 3. Theo chiều tăng điện tích hạt nhân, tính kim loại giảm dần. Vì Na đứng trước Mg nên tính kim loại của Na mạnh hơn Mg.",
+      "faithfulness": 0.25,
+      "answer_relevance": 1.0,
+      "context_precision": 1.0,
+      "context_recall": 0.6666666666666666,
+      "detail": {
+        "claims": [
+          {
+            "text": "Na và Mg cùng thuộc chu kì 3.",
+            "supported": false
+          },
+          {
+            "text": "Theo chiều tăng điện tích hạt nhân, tính kim loại giảm dần.",
+            "supported": true
+          },
+          {
+            "text": "Na đứng trước Mg.",
+            "supported": false
+          },
+          {
+            "text": "Tính kim loại của Na mạnh hơn Mg.",
+            "supported": false
+          }
+        ],
+        "rels": [
+          1
+        ],
+        "gt_points": [
+          {
+            "text": "Na có tính kim loại mạnh hơn Mg",
+            "supported": true
+          },
+          {
+            "text": "trong chu kì 3 tính kim loại giảm dần từ trái sang phải",
+            "supported": true
+          },
+          {
+            "text": "Na đứng trước Mg",
+            "supported": false
+          }
+        ],
+        "relevance_reason": "Câu trả lời trực tiếp so sánh tính kim loại của Na và Mg trong chu kì 3, nêu đúng quy luật biến đổi tính kim loại trong một chu kì (giảm dần theo chiều tăng điện tích hạt nhân) và kết luận chính xác rằng Na có tính kim loại mạnh hơn Mg. Nội dung trúng trọng tâm và đầy đủ."
+      }
+    },
+    {
+      "id": "hard_out_of_scope",
+      "question": "Nêu các ứng dụng của phản ứng oxi hóa - khử trong đời sống?",
+      "answer": "Ngữ cảnh không cung cấp thông tin về ứng dụng của phản ứng oxi hóa - khử trong đời sống. Do đó, không thể nêu các ứng dụng dựa trên ngữ cảnh đã cho.",
+      "faithfulness": 1.0,
+      "answer_relevance": 0.0,
+      "context_precision": 0.0,
+      "context_recall": 0.0,
+      "detail": {
+        "claims": [
+          {
+            "text": "Ngữ cảnh không cung cấp thông tin về ứng dụng của phản ứng oxi hóa - khử trong đời sống.",
+            "supported": true
+          },
+          {
+            "text": "Không thể nêu các ứng dụng dựa trên ngữ cảnh đã cho.",
+            "supported": true
+          }
+        ],
+        "rels": [
+          0
+        ],
+        "gt_points": [
+          {
+            "text": "Phản ứng oxi hóa - khử được ứng dụng trong pin và ắc quy",
+            "supported": false
+          },
+          {
+            "text": "Phản ứng oxi hóa - khử được ứng dụng trong luyện kim",
+            "supported": false
+          },
+          {
+            "text": "Phản ứng oxi hóa - khử được ứng dụng trong đốt cháy nhiên liệu",
+            "supported": false
+          },
+          {
+            "text": "Phản ứng oxi hóa - khử được ứng dụng trong chống ăn mòn kim loại",
+            "supported": false
+          }
+        ],
+        "relevance_reason": "Câu trả lời không nêu được bất kỳ ứng dụng nào của phản ứng oxi hóa - khử trong đời sống như yêu cầu của câu hỏi, mà chỉ nói rằng 'ngữ cảnh không cung cấp thông tin', trong khi câu hỏi không yêu cầu dựa trên một ngữ cảnh cụ thể nào. Do đó, câu trả lời hoàn toàn lạc đề."
+      }
+    }
+  ],
+  "model": "qwen3-max (judge, temp=0)"
+}

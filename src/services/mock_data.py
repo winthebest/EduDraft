@@ -124,8 +124,7 @@ def mock_core(ctx: dict[str, Any], template: LessonTemplate | None = None) -> di
     return {
         "lesson_overview": (
             f"Bài học về {topic} giúp học sinh hình thành kiến thức trọng tâm, "
-            "luyện tập qua ví dụ và vận dụng vào tình huống thực tế. "
-            "(Bản nháp do AI tạo — giáo viên cần kiểm tra chuyên môn và an toàn trước khi dùng.)"
+            "luyện tập qua ví dụ và vận dụng vào tình huống thực tế."
         ),
         "objectives": objectives,
         "key_concepts": key_concepts,

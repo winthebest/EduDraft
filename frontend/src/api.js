@@ -11,12 +11,71 @@ function handleUnauthorized() {
   }
 }
 
+// --- Thông báo lỗi thân thiện thay cho số status trần / "Failed to fetch" ---------
+// Lỗi hạ tầng (5xx / mất mạng) không có detail -> dùng map dưới. Lỗi nghiệp vụ 4xx
+// backend đã trả detail tiếng Việt -> ưu tiên detail đó.
+const STATUS_MSG = {
+  400: "Yêu cầu không hợp lệ. Vui lòng kiểm tra lại thông tin.",
+  401: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+  403: "Bạn không có quyền thực hiện thao tác này.",
+  404: "Không tìm thấy nội dung — có thể đã bị xóa hoặc bạn không có quyền xem.",
+  409: "Nội dung này đã tồn tại hoặc đang được xử lý. Vui lòng kiểm tra lại.",
+  422: "Dữ liệu chưa hợp lệ. Vui lòng kiểm tra lại các trường đã nhập.",
+  429: "Bạn thao tác hơi nhanh hoặc đã dùng hết lượt. Vui lòng thử lại sau ít phút.",
+  500: "Có lỗi bất ngờ ở máy chủ. Vui lòng thử lại — nếu vẫn lỗi, báo cho nhóm hỗ trợ.",
+  502: "Máy chủ đang quá tải hoặc vừa khởi động lại. Vui lòng đợi khoảng 30 giây rồi thử lại.",
+  503: "Hệ thống đang khởi động. Vui lòng đợi khoảng 30 giây rồi thử lại.",
+  504: "Yêu cầu mất nhiều thời gian hơn dự kiến. Bài có thể vẫn đang được sinh — thử tải lại sau ít phút.",
+};
+const NETWORK_MSG = "Không có kết nối tới máy chủ. Kiểm tra Internet rồi thử lại.";
+// Detail kỹ thuật/tiếng Anh mặc định của FastAPI -> bỏ qua, dùng thông báo tiếng Việt theo status.
+const GENERIC_DETAILS = new Set([
+  "Not authenticated",
+  "Could not validate credentials",
+  "Not Found",
+  "Internal Server Error",
+  "Method Not Allowed",
+  "Unprocessable Entity",
+]);
+
+function friendlyError(status, detail) {
+  const d = typeof detail === "string" ? detail.trim() : "";
+  // detail rỗng, chỉ là số status, hoặc là câu kỹ thuật mặc định -> dùng map theo status.
+  if (d && d !== String(status) && !GENERIC_DETAILS.has(d)) return d;
+  return STATUS_MSG[status] || `Đã có lỗi xảy ra (mã ${status}). Vui lòng thử lại.`;
+}
+
+// fetch bọc bắt lỗi mạng: đổi "Failed to fetch" -> thông báo mất kết nối (giữ nguyên AbortError).
+async function safeFetch(url, opts) {
+  try {
+    return await fetch(url, opts);
+  } catch (err) {
+    if (err && err.name === "AbortError") throw err; // huỷ chủ động -> caller tự xử lý
+    const e = new Error(NETWORK_MSG);
+    e.status = 0;
+    throw e;
+  }
+}
+
+// Response !ok -> ném Error thân thiện, kèm .status để UI phân loại (toast 5xx vs trang 404...).
+async function throwHttpError(res) {
+  let detail = "";
+  try {
+    detail = (await res.json()).detail; // 422 trả mảng -> friendlyError bỏ qua, dùng map
+  } catch {
+    /* body không phải JSON (vd 502/503 trả HTML) */
+  }
+  const err = new Error(friendlyError(res.status, detail));
+  err.status = res.status;
+  throw err;
+}
+
 async function request(
   path,
   { method = "GET", body, auth = true, signal, keepSessionOn401 = false } = {}
 ) {
   const headers = body !== undefined ? { "Content-Type": "application/json" } : {};
-  const res = await fetch(`${BASE}${path}`, {
+  const res = await safeFetch(`${BASE}${path}`, {
     method,
     headers,
     credentials: "include",
@@ -28,14 +87,7 @@ async function request(
     // Trừ khi endpoint tự dùng 401 làm lỗi nghiệp vụ (vd: sai mật khẩu hiện tại
     // khi đổi mật khẩu) -> giữ phiên, để caller hiển thị lỗi tại chỗ.
     if (res.status === 401 && auth && !keepSessionOn401) handleUnauthorized();
-    let detail = `${res.status}`;
-    try {
-      const data = await res.json();
-      detail = data.detail || detail;
-    } catch {
-      /* ignore */
-    }
-    throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+    await throwHttpError(res);
   }
   if (res.status === 204) return null;
   return res.json();
@@ -203,7 +255,7 @@ export const api = {
   async extractPdf(file, signal) {
     const form = new FormData();
     form.append("file", file);
-    const res = await fetch(`${BASE}/api/v1/documents/extract-pdf`, {
+    const res = await safeFetch(`${BASE}/api/v1/documents/extract-pdf`, {
       method: "POST",
       credentials: "include",
       body: form,
@@ -211,13 +263,7 @@ export const api = {
     });
     if (!res.ok) {
       if (res.status === 401) handleUnauthorized();
-      let detail = `${res.status}`;
-      try {
-        detail = (await res.json()).detail || detail;
-      } catch {
-        /* ignore */
-      }
-      throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+      await throwHttpError(res);
     }
     return res.json();
   },
@@ -299,12 +345,9 @@ export const api = {
 
 // Tải file qua cookie auth: fetch blob rồi trigger download trên trình duyệt.
 async function downloadFile(path, filename) {
-  const res = await fetch(`${BASE}${path}`, { credentials: "include" });
-  if (res.status === 401) {
-    handleUnauthorized();
-    throw new Error("Phiên đăng nhập đã hết hạn");
-  }
-  if (!res.ok) throw new Error("Tải file thất bại");
+  const res = await safeFetch(`${BASE}${path}`, { credentials: "include" });
+  if (res.status === 401) handleUnauthorized();
+  if (!res.ok) await throwHttpError(res);
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

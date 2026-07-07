@@ -51,7 +51,9 @@ def test_classify_parses_llm_verdict(monkeypatch):
     assert v["degraded"] is False
     assert v["is_chemistry"] is False
     assert v["confidence"] == "high"
-    assert v["detected_lesson"] == "Bài 5: Cấu tạo bảng tuần hoàn"
+    # Số bài lấy TẤT ĐỊNH từ chữ in trong tài liệu ("Bài 2" ở đầu _CHEM_TEXT), KHÔNG theo số
+    # LLM đoán ("Bài 5") -> hết nhấp nháy số bài. Tên chủ đề vẫn lấy từ LLM.
+    assert v["detected_lesson"] == "Bài 2: Cấu tạo bảng tuần hoàn"
 
 
 def test_classify_bad_confidence_defaults_medium(monkeypatch):
