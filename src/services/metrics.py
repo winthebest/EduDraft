@@ -4,6 +4,7 @@ Mốc thời gian theo NGÀY GIỜ VIỆT NAM (UTC+7) nhưng so sánh ở UTC na
 đã lưu. Percentile latency tính trong Python (nhỏ, đủ cho quy mô hiện tại) để chạy được cả
 SQLite lẫn Postgres.
 """
+
 from __future__ import annotations
 
 import calendar
@@ -18,9 +19,9 @@ _VN_OFFSET = timedelta(hours=7)
 
 # Số baseline mục tiêu để so trên dashboard (chỉnh tùy kỳ vọng vận hành).
 BASELINES = {
-    "latency_p95_ms": 45000,   # bước sinh AI nặng ~40-60s -> mốc 45s
-    "success_rate": 0.95,      # tỉ lệ gọi LLM thành công mong muốn
-    "mock_rate": 0.05,         # rơi mock càng thấp càng tốt
+    "latency_p95_ms": 45000,  # bước sinh AI nặng ~40-60s -> mốc 45s
+    "success_rate": 0.95,  # tỉ lệ gọi LLM thành công mong muốn
+    "mock_rate": 0.05,  # rơi mock càng thấp càng tốt
     "cost_per_gen_usd": 0.03,  # chi phí mỗi lượt sinh mong muốn
 }
 
@@ -61,30 +62,17 @@ def _percentile(values: list[int], pct: float) -> int:
 
 
 def overview(db: Session) -> dict:
+    """Số liệu tổng quan (hôm nay/tháng) cho dashboard admin."""
     today = _start_of_today_utc()
     month = _start_of_month_utc()
 
     users_total = db.scalar(select(func.count(User.id))) or 0
     projects_total = db.scalar(select(func.count(LessonProject.id))) or 0
-    projects_today = (
-        db.scalar(
-            select(func.count(LessonProject.id)).where(
-                LessonProject.created_at >= today
-            )
-        )
-        or 0
-    )
+    projects_today = db.scalar(select(func.count(LessonProject.id)).where(LessonProject.created_at >= today)) or 0
 
     calls_total = db.scalar(select(func.count(UsageEvent.id))) or 0
-    calls_ok = (
-        db.scalar(select(func.count(UsageEvent.id)).where(UsageEvent.ok.is_(True))) or 0
-    )
-    calls_mock = (
-        db.scalar(
-            select(func.count(UsageEvent.id)).where(UsageEvent.used_mock.is_(True))
-        )
-        or 0
-    )
+    calls_ok = db.scalar(select(func.count(UsageEvent.id)).where(UsageEvent.ok.is_(True))) or 0
+    calls_mock = db.scalar(select(func.count(UsageEvent.id)).where(UsageEvent.used_mock.is_(True))) or 0
     calls_real_today = (
         db.scalar(
             select(func.count(UsageEvent.id)).where(
@@ -111,28 +99,18 @@ def overview(db: Session) -> dict:
 
     tokens_today = (
         db.scalar(
-            select(
-                func.coalesce(
-                    func.sum(UsageEvent.input_tokens + UsageEvent.output_tokens), 0
-                )
-            ).where(UsageEvent.created_at >= today)
+            select(func.coalesce(func.sum(UsageEvent.input_tokens + UsageEvent.output_tokens), 0)).where(
+                UsageEvent.created_at >= today
+            )
         )
         or 0
     )
     cost_today = (
-        db.scalar(
-            select(func.coalesce(func.sum(UsageEvent.cost_usd), 0.0)).where(
-                UsageEvent.created_at >= today
-            )
-        )
+        db.scalar(select(func.coalesce(func.sum(UsageEvent.cost_usd), 0.0)).where(UsageEvent.created_at >= today))
         or 0.0
     )
     cost_month = (
-        db.scalar(
-            select(func.coalesce(func.sum(UsageEvent.cost_usd), 0.0)).where(
-                UsageEvent.created_at >= month
-            )
-        )
+        db.scalar(select(func.coalesce(func.sum(UsageEvent.cost_usd), 0.0)).where(UsageEvent.created_at >= month))
         or 0.0
     )
 
@@ -179,32 +157,16 @@ def _email_map(db: Session) -> dict[int, str]:
 
 def errors_overview(db: Session) -> dict:
     """KPI lỗi & độ trễ + phân loại error_type (trang /admin/ai/errors)."""
-    real_calls = (
-        db.scalar(
-            select(func.count(UsageEvent.id)).where(UsageEvent.used_mock.is_(False))
-        )
-        or 0
-    )
-    error_calls = (
-        db.scalar(select(func.count(UsageEvent.id)).where(UsageEvent.ok.is_(False))) or 0
-    )
+    real_calls = db.scalar(select(func.count(UsageEvent.id)).where(UsageEvent.used_mock.is_(False))) or 0
+    error_calls = db.scalar(select(func.count(UsageEvent.id)).where(UsageEvent.ok.is_(False))) or 0
     last_24h = _utc_now_naive() - timedelta(hours=24)
     errors_24h = (
-        db.scalar(
-            select(func.count(UsageEvent.id)).where(
-                UsageEvent.ok.is_(False), UsageEvent.created_at >= last_24h
-            )
-        )
+        db.scalar(select(func.count(UsageEvent.id)).where(UsageEvent.ok.is_(False), UsageEvent.created_at >= last_24h))
         or 0
     )
 
     def _count_type(t: str) -> int:
-        return (
-            db.scalar(
-                select(func.count(UsageEvent.id)).where(UsageEvent.error_type == t)
-            )
-            or 0
-        )
+        return db.scalar(select(func.count(UsageEvent.id)).where(UsageEvent.error_type == t)) or 0
 
     cutoff = _utc_now_naive() - timedelta(days=30)
     latencies = list(
@@ -234,9 +196,7 @@ def errors_overview(db: Session) -> dict:
         "error_rate": round(error_calls / real_calls, 4) if real_calls else 0.0,
         "errors_24h": errors_24h,
         "timeout_rate": round(_count_type("timeout") / real_calls, 4) if real_calls else 0.0,
-        "invalid_json_rate": round(_count_type("invalid_json") / real_calls, 4)
-        if real_calls
-        else 0.0,
+        "invalid_json_rate": round(_count_type("invalid_json") / real_calls, 4) if real_calls else 0.0,
         "latency_p50_ms": _percentile(latencies, 50),
         "latency_p95_ms": _percentile(latencies, 95),
         "latency_p99_ms": _percentile(latencies, 99),
@@ -251,38 +211,20 @@ def costs_overview(db: Session) -> dict:
     month = _start_of_month_utc()
 
     cost_today = (
-        db.scalar(
-            select(func.coalesce(func.sum(UsageEvent.cost_usd), 0.0)).where(
-                UsageEvent.created_at >= today
-            )
-        )
+        db.scalar(select(func.coalesce(func.sum(UsageEvent.cost_usd), 0.0)).where(UsageEvent.created_at >= today))
         or 0.0
     )
     cost_month = (
-        db.scalar(
-            select(func.coalesce(func.sum(UsageEvent.cost_usd), 0.0)).where(
-                UsageEvent.created_at >= month
-            )
-        )
+        db.scalar(select(func.coalesce(func.sum(UsageEvent.cost_usd), 0.0)).where(UsageEvent.created_at >= month))
         or 0.0
     )
-    cost_total = (
-        db.scalar(select(func.coalesce(func.sum(UsageEvent.cost_usd), 0.0))) or 0.0
-    )
+    cost_total = db.scalar(select(func.coalesce(func.sum(UsageEvent.cost_usd), 0.0))) or 0.0
     real_ok_calls = (
-        db.scalar(
-            select(func.count(UsageEvent.id)).where(
-                UsageEvent.used_mock.is_(False), UsageEvent.ok.is_(True)
-            )
-        )
+        db.scalar(select(func.count(UsageEvent.id)).where(UsageEvent.used_mock.is_(False), UsageEvent.ok.is_(True)))
         or 0
     )
     distinct_lessons = (
-        db.scalar(
-            select(func.count(func.distinct(UsageEvent.project_id))).where(
-                UsageEvent.project_id.is_not(None)
-            )
-        )
+        db.scalar(select(func.count(func.distinct(UsageEvent.project_id))).where(UsageEvent.project_id.is_not(None)))
         or 0
     )
 
@@ -359,9 +301,7 @@ def costs_overview(db: Session) -> dict:
     ).all()
     proj_ids = [r[0] for r in top_rows]
     projects = (
-        {p.id: p for p in db.scalars(select(LessonProject).where(LessonProject.id.in_(proj_ids)))}
-        if proj_ids
-        else {}
+        {p.id: p for p in db.scalars(select(LessonProject).where(LessonProject.id.in_(proj_ids)))} if proj_ids else {}
     )
     top_lessons = []
     for pid, c, co in top_rows:
@@ -381,9 +321,7 @@ def costs_overview(db: Session) -> dict:
         "cost_month_usd": round(float(cost_month), 4),
         "forecast_month_usd": round(float(forecast), 4),
         "cost_per_call_usd": round(cost_total / real_ok_calls, 6) if real_ok_calls else 0.0,
-        "cost_per_lesson_usd": round(cost_total / distinct_lessons, 6)
-        if distinct_lessons
-        else 0.0,
+        "cost_per_lesson_usd": round(cost_total / distinct_lessons, 6) if distinct_lessons else 0.0,
         "by_model": by_model,
         "by_user": by_user,
         "by_operation": by_operation,
@@ -420,27 +358,13 @@ def _window_summary(db: Session, since: datetime, until: datetime) -> dict:
     mock_calls = _count(*win, UsageEvent.used_mock.is_(True))
     total_calls = _count(*win)
 
-    tokens = (
-        db.scalar(
-            select(func.coalesce(func.sum(UsageEvent.total_tokens), 0)).where(*win)
-        )
-        or 0
-    )
-    cost = (
-        db.scalar(select(func.coalesce(func.sum(UsageEvent.cost_usd), 0.0)).where(*win))
-        or 0.0
-    )
+    tokens = db.scalar(select(func.coalesce(func.sum(UsageEvent.total_tokens), 0)).where(*win)) or 0
+    cost = db.scalar(select(func.coalesce(func.sum(UsageEvent.cost_usd), 0.0)).where(*win)) or 0.0
 
-    ev_users = set(
-        db.scalars(
-            select(UsageEvent.user_id).where(*win, UsageEvent.user_id.is_not(None))
-        )
-    )
+    ev_users = set(db.scalars(select(UsageEvent.user_id).where(*win, UsageEvent.user_id.is_not(None))))
     les_owners = set(
         db.scalars(
-            select(LessonProject.owner_id).where(
-                LessonProject.created_at >= since, LessonProject.created_at < until
-            )
+            select(LessonProject.owner_id).where(LessonProject.created_at >= since, LessonProject.created_at < until)
         )
     )
     lessons = (
@@ -483,31 +407,39 @@ def _build_alerts(summary: dict, comparison: dict) -> list[dict]:
     """Cảnh báo dựa trên baseline + so sánh kỳ trước (mục 3.5)."""
     alerts: list[dict] = []
     if summary["latency_p95_ms"] > BASELINES["latency_p95_ms"]:
-        alerts.append({
-            "level": "warning",
-            "message": f"Độ trễ p95 {summary['latency_p95_ms'] / 1000:.1f}s vượt mục tiêu",
-            "link": "/admin/ai/errors",
-        })
+        alerts.append(
+            {
+                "level": "warning",
+                "message": f"Độ trễ p95 {summary['latency_p95_ms'] / 1000:.1f}s vượt mục tiêu",
+                "link": "/admin/ai/errors",
+            }
+        )
     if summary["mock_rate"] > BASELINES["mock_rate"]:
-        alerts.append({
-            "level": "warning",
-            "message": f"Tỉ lệ rơi mock {summary['mock_rate'] * 100:.0f}% cao hơn mục tiêu",
-            "link": "/admin/ai/usage",
-        })
+        alerts.append(
+            {
+                "level": "warning",
+                "message": f"Tỉ lệ rơi mock {summary['mock_rate'] * 100:.0f}% cao hơn mục tiêu",
+                "link": "/admin/ai/usage",
+            }
+        )
     if summary["llm_calls"] > 0 and summary["success_rate"] < BASELINES["success_rate"]:
-        alerts.append({
-            "level": "critical",
-            "message": f"Tỉ lệ thành công {summary['success_rate'] * 100:.0f}% dưới mục tiêu",
-            "link": "/admin/ai/errors",
-        })
+        alerts.append(
+            {
+                "level": "critical",
+                "message": f"Tỉ lệ thành công {summary['success_rate'] * 100:.0f}% dưới mục tiêu",
+                "link": "/admin/ai/errors",
+            }
+        )
     prev_cost = comparison["cost_usd"]
     if prev_cost > 0 and summary["cost_usd"] > prev_cost * 1.5:
         pct_up = (summary["cost_usd"] / prev_cost - 1) * 100
-        alerts.append({
-            "level": "warning",
-            "message": f"Chi phí tăng {pct_up:.0f}% so với kỳ trước",
-            "link": "/admin/ai/costs",
-        })
+        alerts.append(
+            {
+                "level": "warning",
+                "message": f"Chi phí tăng {pct_up:.0f}% so với kỳ trước",
+                "link": "/admin/ai/costs",
+            }
+        )
     return alerts
 
 
@@ -542,9 +474,7 @@ def timeseries(db: Session, range_key: str = "7d") -> list[dict]:
     users_b: dict = {day: set() for day in days}
 
     for (created,) in db.execute(
-        select(LessonProject.created_at).where(
-            LessonProject.created_at >= since, LessonProject.created_at < until
-        )
+        select(LessonProject.created_at).where(LessonProject.created_at >= since, LessonProject.created_at < until)
     ):
         day = (created + _VN_OFFSET).date()
         if day in lessons_b:
@@ -615,31 +545,40 @@ def list_usage_events(
     return total, list(db.scalars(stmt))
 
 
-def by_user(db: Session) -> dict[int, dict]:
+def by_user(db: Session, user_ids: list[int] | None = None) -> dict[int, dict]:
     """Map user_id -> {tokens_total, cost_total, cost_month}. (Số giáo án lấy riêng từ
-    repositories để dùng chung với trang quản lý user.)"""
+    repositories để dùng chung với trang quản lý user.)
+
+    `user_ids`: chỉ gom cho user của TRANG hiện tại (phân trang admin) -> aggregation thêm
+    `WHERE user_id IN (ids)` để không quét toàn bộ usage_events mỗi lần mở trang.
+    """
+    if user_ids is not None and not user_ids:
+        return {}
     month = _start_of_month_utc()
 
-    rows = db.execute(
+    total_stmt = (
         select(
             UsageEvent.user_id,
-            func.coalesce(
-                func.sum(UsageEvent.input_tokens + UsageEvent.output_tokens), 0
-            ),
+            func.coalesce(func.sum(UsageEvent.input_tokens + UsageEvent.output_tokens), 0),
             func.coalesce(func.sum(UsageEvent.cost_usd), 0.0),
         )
         .where(UsageEvent.user_id.is_not(None))
         .group_by(UsageEvent.user_id)
-    ).all()
-
-    month_rows = db.execute(
+    )
+    month_stmt = (
         select(
             UsageEvent.user_id,
             func.coalesce(func.sum(UsageEvent.cost_usd), 0.0),
         )
         .where(UsageEvent.user_id.is_not(None), UsageEvent.created_at >= month)
         .group_by(UsageEvent.user_id)
-    ).all()
+    )
+    if user_ids is not None:
+        total_stmt = total_stmt.where(UsageEvent.user_id.in_(user_ids))
+        month_stmt = month_stmt.where(UsageEvent.user_id.in_(user_ids))
+
+    rows = db.execute(total_stmt).all()
+    month_rows = db.execute(month_stmt).all()
     month_cost = {uid: float(c) for uid, c in month_rows}
 
     out: dict[int, dict] = {}

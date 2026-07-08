@@ -1,8 +1,10 @@
 """Sinh giáo án (LangGraph), đánh giá, precheck, sinh lại field/phiếu, draft + checklist."""
+
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, status
 from fastapi.concurrency import run_in_threadpool
+from sqlalchemy.orm import Session
 
 from src.api.deps import DbDep, QuotaUserDep, UserDep
 from src.api.lesson.common import (
@@ -36,14 +38,14 @@ from src.storage import repositories
 router = APIRouter(prefix="/projects", tags=["projects"])
 
 
-def _project_documents(db, project_id: int) -> list[dict]:
+def _project_documents(db: Session, project_id: int) -> list[dict]:
     return [
         {"id": d.id, "project_id": project_id, "filename": d.filename, "content": d.content}
         for d in repositories.list_documents(db, project_id)
     ]
 
 
-def _draft_content_or_404(db, project_id: int) -> tuple:
+def _draft_content_or_404(db: Session, project_id: int) -> tuple:
     draft = repositories.get_draft(db, project_id)
     if draft is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chưa có draft")
@@ -85,9 +87,7 @@ async def evaluate_lesson(project_id: int, db: DbDep, user: UserDep) -> Evaluate
     sources = draft.source_chunks_json or []
     context = build_context(project)
     # Thuần rule-based (không LLM) nhưng vẫn đẩy threadpool cho nhẹ event loop.
-    result = await run_in_threadpool(
-        lambda: evaluator.evaluate(content, context, sources, run_judge=False)
-    )
+    result = await run_in_threadpool(lambda: evaluator.evaluate(content, context, sources, run_judge=False))
 
     # Giữ feedback "đã kiểm/bỏ qua" của GV cho các flag CÒN tồn tại sau khi chấm lại.
     old_fb = (content.get("evaluation") or {}).get("feedback") or {}
@@ -118,9 +118,7 @@ async def flag_feedback(
     draft, content = _draft_content_or_404(db, project_id)
     evaluation = content.get("evaluation")
     if not evaluation:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Chưa kiểm tra chất lượng."
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chưa kiểm tra chất lượng.")
     flag_ids = {f["id"] for f in evaluation.get("flags") or []}
     if payload.flag_id not in flag_ids:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Flag không tồn tại.")
@@ -139,9 +137,7 @@ async def flag_feedback(
         checklist_json=draft.checklist_json,
         source_chunks_json=draft.source_chunks_json,
     )
-    return FlagFeedbackResponse(
-        project_id=project_id, flag_id=payload.flag_id, status=payload.status, feedback=fb
-    )
+    return FlagFeedbackResponse(project_id=project_id, flag_id=payload.flag_id, status=payload.status, feedback=fb)
 
 
 @router.post("/{project_id}/regenerate-field", response_model=RegenerateFieldResponse)
@@ -175,9 +171,7 @@ async def regenerate_field(
         payload.field,
         used_mock,
     )
-    return RegenerateFieldResponse(
-        field=payload.field, value=value, citation=citation, used_mock=used_mock
-    )
+    return RegenerateFieldResponse(field=payload.field, value=value, citation=citation, used_mock=used_mock)
 
 
 @router.post("/{project_id}/generate-phieu", response_model=GeneratePhieuResponse)
@@ -218,6 +212,7 @@ async def generate_phan_cap(
 
 @router.get("/{project_id}/draft", response_model=DraftOut)
 async def get_draft(project_id: int, db: DbDep, user: UserDep) -> DraftOut:
+    """Bản nháp + checklist + nguồn trích của giáo án user được đọc; chưa sinh -> 404."""
     project, _ = get_readable(db, project_id, user)
     draft = repositories.get_draft(db, project_id)
     if draft is None:
@@ -236,9 +231,7 @@ async def get_draft(project_id: int, db: DbDep, user: UserDep) -> DraftOut:
 
 
 @router.put("/{project_id}/draft", response_model=DraftOut)
-async def update_draft(
-    project_id: int, payload: DraftUpdate, db: DbDep, user: UserDep
-) -> DraftOut:
+async def update_draft(project_id: int, payload: DraftUpdate, db: DbDep, user: UserDep) -> DraftOut:
     """Lưu chỉnh sửa từ editor: merge module được gửi vào draft hiện tại."""
     project = get_owned(db, project_id, user)
     draft = repositories.get_draft(db, project_id)

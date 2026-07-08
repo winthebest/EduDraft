@@ -3,6 +3,7 @@
 Dùng khi: chưa có API key, hoặc call lỗi sau khi retry. Mock sinh theo lesson
 context để output vẫn liên quan và đủ cấu trúc cho checklist + demo.
 """
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
@@ -66,9 +67,8 @@ def _mock_activity(label: str, topic: str, minutes: int) -> dict[str, Any]:
     }
 
 
-def mock_core(
-    ctx: dict[str, Any], template: LessonTemplate | None = None
-) -> dict[str, Any]:
+def mock_core(ctx: dict[str, Any], template: LessonTemplate | None = None) -> dict[str, Any]:
+    """Lõi giáo án GIẢ (fallback khi không có LLM) — bám khung template để chạy được luồng."""
     from src.services.templates import get_template
 
     template = template or get_template(ctx.get("template_id"))
@@ -119,22 +119,18 @@ def mock_core(
         if has_exp
         else []
     )
-    chemical_equations = (
-        ["NaOH + HCl → NaCl + H₂O"] if has_exp else []
-    )
+    chemical_equations = ["NaOH + HCl → NaCl + H₂O"] if has_exp else []
 
     return {
         "lesson_overview": (
             f"Bài học về {topic} giúp học sinh hình thành kiến thức trọng tâm, "
-            "luyện tập qua ví dụ và vận dụng vào tình huống thực tế. "
-            "(Bản nháp do AI tạo — giáo viên cần kiểm tra chuyên môn và an toàn trước khi dùng.)"
+            "luyện tập qua ví dụ và vận dụng vào tình huống thực tế."
         ),
         "objectives": objectives,
         "key_concepts": key_concepts,
         "chemical_equations": chemical_equations,
         "procedure": procedure,
-        "materials": ctx.get("available_materials")
-        or ["Sách giáo khoa", "Bảng, phấn/bút", "Phiếu học tập"],
+        "materials": ctx.get("available_materials") or ["Sách giáo khoa", "Bảng, phấn/bút", "Phiếu học tập"],
         "safety_notes": safety_notes,
         "differentiation": {
             "basic": "Hoàn thành bài tập theo mẫu có gợi ý từng bước.",
@@ -144,9 +140,7 @@ def mock_core(
     }
 
 
-def mock_skeleton(
-    ctx: dict[str, Any], template: LessonTemplate | None = None
-) -> dict[str, Any]:
+def mock_skeleton(ctx: dict[str, Any], template: LessonTemplate | None = None) -> dict[str, Any]:
     """Khung mock (Bước 2): lấy mock_core rồi lược bỏ phần chi tiết của học liệu —
     bỏ to_chuc_thuc_hien & phieu_hoc_tap khỏi mỗi hoạt động, gán phase_id."""
     core = mock_core(ctx, template)
@@ -207,9 +201,7 @@ def _phase_role(phase: str) -> str:
     return "hinh_thanh"
 
 
-def mock_proposals(
-    ctx: dict[str, Any], skeleton: dict[str, Any] | None = None
-) -> dict[str, list[dict[str, Any]]]:
+def mock_proposals(ctx: dict[str, Any], skeleton: dict[str, Any] | None = None) -> dict[str, list[dict[str, Any]]]:
     """Đề xuất học liệu mock theo vai trò từng hoạt động (id gán ở generator)."""
     procedure = (skeleton or {}).get("procedure") or []
     out: dict[str, list[dict[str, Any]]] = {}
@@ -223,9 +215,7 @@ def mock_proposals(
     return out
 
 
-def mock_material(
-    material_type: str, ctx: dict[str, Any], activity: dict[str, Any] | None = None
-) -> dict[str, Any]:
+def mock_material(material_type: str, ctx: dict[str, Any], activity: dict[str, Any] | None = None) -> dict[str, Any]:
     """Bước 6 (flow): nội dung học liệu mock theo loại (bản HS + bản GV)."""
     topic = ctx.get("unit_topic") or ctx.get("title") or "bài học"
     samples: dict[str, dict[str, Any]] = {
@@ -300,9 +290,7 @@ def mock_material(
             },
         },
         "bang_kiem": {
-            "student_view": {
-                "criteria": ["Em đã nêu đúng vấn đề", "Em đã đề xuất giải pháp"]
-            },
+            "student_view": {"criteria": ["Em đã nêu đúng vấn đề", "Em đã đề xuất giải pháp"]},
             "teacher_view": {
                 "criteria": [
                     {"tieu_chi": "Xác định đúng vấn đề"},
@@ -326,10 +314,7 @@ def mock_material(
         q = mock_quiz(ctx)
         return {
             "student_view": {
-                "quiz": [
-                    {"id": x["id"], "question": x["question"], "options": x["options"]}
-                    for x in q["quiz"]
-                ]
+                "quiz": [{"id": x["id"], "question": x["question"], "options": x["options"]} for x in q["quiz"]]
             },
             "teacher_view": {"answer_key": q["answer_key"]},
         }
@@ -337,6 +322,7 @@ def mock_material(
 
 
 def mock_materials(ctx: dict[str, Any], core: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Học liệu GIẢ (slide outline + BTVN) cho fallback không-LLM."""
     # Phiếu học tập KHÔNG ở đây nữa — nằm trong procedure (hướng A). Chỉ còn slide + BTVN.
     topic = ctx.get("unit_topic") or ctx.get("title") or "bài học"
     return {
@@ -348,13 +334,12 @@ def mock_materials(ctx: dict[str, Any], core: dict[str, Any] | None = None) -> d
             "Slide 5: Luyện tập",
             "Slide 6: Vận dụng & tổng kết",
         ],
-        "homework": (
-            f"Ôn lại nội dung {topic}; hoàn thành phiếu học tập và làm bài tập trong SGK."
-        ),
+        "homework": (f"Ôn lại nội dung {topic}; hoàn thành phiếu học tập và làm bài tập trong SGK."),
     }
 
 
 def mock_quiz(ctx: dict[str, Any], core: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Bộ câu hỏi trắc nghiệm GIẢ cho fallback không-LLM."""
     return {
         "quiz": [
             {

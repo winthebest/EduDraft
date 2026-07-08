@@ -10,7 +10,10 @@ function fold(s) {
     .replace(/đ/g, "d");
 }
 
-// Combobox chọn tên bài: gõ để lọc HOẶC mở danh sách bấm chọn; vẫn nhập tự do được.
+// Combobox chọn tên bài: CHỌN bài trong SGK hoặc TỰ NHẬP tên tùy chỉnh.
+// - Gõ -> lọc danh sách bài; bấm ô/mũi tên -> mở danh sách để chọn.
+// - Chọn 1 bài -> "đã chọn từ SGK" (title chuẩn). Gõ tên khác không có trong SGK ->
+//   "tên bài tự nhập" (custom_title), hệ thống bám tài liệu tải lên làm nguồn chính.
 export default function LessonCombobox({ id, value, onChange, options, placeholder, disabled }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1); // index đang highlight (bàn phím)
@@ -18,8 +21,10 @@ export default function LessonCombobox({ id, value, onChange, options, placehold
   const listRef = useRef(null);
   const listId = useId();
 
-  // Đã chọn đúng 1 bài (value khớp 1 mục) -> coi là "đã chốt".
+  // Đã chọn đúng 1 bài (value khớp 1 mục) -> title chuẩn từ SGK.
   const isExact = options.includes(value);
+  // Có chữ nhưng KHÔNG khớp bài nào -> tên bài tự nhập (custom).
+  const hasCustom = Boolean((value || "").trim()) && !isExact;
 
   const filtered = useMemo(() => {
     const q = fold(value).trim();
@@ -45,7 +50,12 @@ export default function LessonCombobox({ id, value, onChange, options, placehold
   }, [active, open]);
 
   function pick(name) {
-    onChange(name);
+    onChange(name); // chọn bài SGK -> title chuẩn
+    setOpen(false);
+    setActive(-1);
+  }
+  function keepCustom() {
+    // Giữ nguyên chữ đang gõ làm tên bài tự nhập, chỉ đóng danh sách.
     setOpen(false);
     setActive(-1);
   }
@@ -58,9 +68,14 @@ export default function LessonCombobox({ id, value, onChange, options, placehold
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setActive((i) => Math.max(i - 1, 0));
-    } else if (e.key === "Enter" && open && active >= 0 && filtered[active]) {
-      e.preventDefault();
-      pick(filtered[active]);
+    } else if (e.key === "Enter" && open) {
+      if (active >= 0 && filtered[active]) {
+        e.preventDefault();
+        pick(filtered[active]);
+      } else if (hasCustom) {
+        e.preventDefault();
+        keepCustom();
+      }
     } else if (e.key === "Escape") {
       setOpen(false);
       setActive(-1);
@@ -86,18 +101,15 @@ export default function LessonCombobox({ id, value, onChange, options, placehold
             setOpen(true);
             setActive(-1);
           }}
-          onFocus={() => {
-            // Đã chốt 1 bài -> click vào ô KHÔNG tự bung (tránh phiền);
-            // muốn đổi bài thì bấm nút mũi tên hoặc gõ sửa.
-            if (!isExact) setOpen(true);
-          }}
+          // Bấm vào ô -> mở danh sách (kể cả khi đã chọn, để đổi bài dễ dàng).
+          onFocus={() => setOpen(true)}
           onKeyDown={onKeyDown}
         />
         <button
           type="button"
-          className={`combo-toggle${open ? " open" : ""}${isExact && !open ? " hint" : ""}`}
-          aria-label={open ? "Đóng danh sách" : "Mở danh sách bài"}
-          title={isExact ? "Chọn bài khác" : "Mở danh sách bài"}
+          className={`combo-toggle${open ? " open" : ""}`}
+          aria-label={open ? "Đóng danh sách" : "Chọn hoặc nhập tên bài"}
+          title={open ? "Đóng danh sách" : "Chọn hoặc nhập tên bài"}
           tabIndex={-1}
           disabled={disabled}
           onClick={() => {
@@ -107,33 +119,63 @@ export default function LessonCombobox({ id, value, onChange, options, placehold
           }}
         >
           <Icon name="chevronDown" />
-          {isExact && !open && <span className="combo-tip">Chọn bài khác</span>}
         </button>
       </div>
 
       {open && !disabled && (
-        <ul className="combo-pop" id={listId} role="listbox" ref={listRef}>
-          {filtered.length === 0 ? (
-            <li className="combo-empty">Không có bài khớp — bạn có thể gõ tên bài tự do.</li>
-          ) : (
-            filtered.map((name, i) => (
-              <li key={name}>
-                <button
-                  type="button"
-                  data-i={i}
-                  role="option"
-                  aria-selected={name === value}
-                  className={`combo-opt${i === active ? " active" : ""}${name === value ? " selected" : ""}`}
-                  onMouseEnter={() => setActive(i)}
-                  onClick={() => pick(name)}
-                >
-                  {name === value && <Icon name="check" className="combo-tick" />}
-                  <span>{name}</span>
-                </button>
-              </li>
-            ))
+        <div className="combo-pop">
+          <p className="combo-pop-head">Bài trong SGK</p>
+          <ul className="combo-list" id={listId} role="listbox" ref={listRef}>
+            {filtered.length === 0 ? (
+              <li className="combo-empty">Không có bài khớp trong SGK.</li>
+            ) : (
+              filtered.map((name, i) => (
+                <li key={name}>
+                  <button
+                    type="button"
+                    data-i={i}
+                    role="option"
+                    aria-selected={name === value}
+                    className={`combo-opt${i === active ? " active" : ""}${name === value ? " selected" : ""}`}
+                    onMouseEnter={() => setActive(i)}
+                    onClick={() => pick(name)}
+                  >
+                    {name === value && <Icon name="check" className="combo-tick" />}
+                    <span>{name}</span>
+                  </button>
+                </li>
+              ))
+            )}
+          </ul>
+          {hasCustom && (
+            <div className="combo-custom">
+              <p className="combo-custom-q">Không thấy bài cần tìm?</p>
+              <button type="button" className="combo-custom-btn" onClick={keepCustom}>
+                <Icon name="plus" />
+                <span>
+                  Dùng tên bài tự nhập: <b>“{(value || "").trim()}”</b>
+                </span>
+              </button>
+            </div>
           )}
-        </ul>
+        </div>
+      )}
+
+      {/* Trạng thái sau khi chốt: đã chọn bài SGK, hoặc đang dùng tên tự nhập. */}
+      {!open && isExact && (
+        <p className="combo-status ok">
+          <Icon name="check" /> Đã chọn từ danh sách SGK
+        </p>
+      )}
+      {!open && hasCustom && (
+        <p className="combo-status custom">
+          <span className="combo-chip">
+            <Icon name="edit" /> Tên bài tự nhập
+          </span>
+          <span className="combo-status-note">
+            Hệ thống sẽ dùng tài liệu bạn tải lên làm nguồn chính.
+          </span>
+        </p>
       )}
     </div>
   );

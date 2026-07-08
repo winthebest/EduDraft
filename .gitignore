@@ -81,3 +81,19 @@ memory/
 /PROJECT_STATUS_REPORT.md
 /Plan_team019.md
 /schema.py
+
+# Local-only working material at repo root (giữ trên đĩa, KHÔNG thuộc repo nộp)
+# (gitignore không hỗ trợ comment cuối dòng — mỗi pattern 1 dòng riêng)
+# SGK_Hoa_10_tach_tung_bai/ = 25 PDF SGK Hóa 10 (dữ liệu nguồn RAG, nặng)
+# my-slide/ = sub-project slide riêng · e2e_test_report_for_vibe_coding/ = tool riêng
+/SGK_Hoa_10_tach_tung_bai/
+/my-slide/
+/references/
+/e2e_test_report_for_vibe_coding/
+.ai-log/quarantine/
+.agents/skills/
+
+# Example/ = bộ giáo trình/sách hướng dẫn ngoài, KHÔNG thuộc sản phẩm EduDraft (giữ local)
+/Example/
+# chapter-08.md = bản lẻ cùng nguồn với Example/docs/guide/, không thuộc repo
+/chapter-08.md

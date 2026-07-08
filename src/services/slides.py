@@ -8,6 +8,7 @@ Từ slide plan, sinh INPUT dán-được (Markdown outline / prompt) cho các A
 Slide plan schema: ``{"slides": [{type, title, bullets[], equation, visual_hint, notes}]}``
 - type: title | objectives | content | activity | safety | quiz | closing
 """
+
 from __future__ import annotations
 
 import json
@@ -16,6 +17,7 @@ from typing import Any
 
 from src.config import get_settings
 from src.services.llm import LLMError, call_json, llm_available
+from src.services.rich_text import plain
 
 logger = logging.getLogger(__name__)
 
@@ -33,8 +35,7 @@ _SYSTEM = (
 def _draft_block(context: dict[str, Any], draft: dict[str, Any]) -> str:
     """Khối dữ liệu giáo án đưa vào prompt (chỉ phần cần cho slide)."""
     procedure = [
-        {k: s.get(k) for k in ("phase", "muc_tieu", "noi_dung", "san_pham")}
-        for s in (draft.get("procedure") or [])
+        {k: s.get(k) for k in ("phase", "muc_tieu", "noi_dung", "san_pham")} for s in (draft.get("procedure") or [])
     ]
     payload = {
         "ten_bai": context.get("lesson_name") or context.get("title", ""),
@@ -60,14 +61,12 @@ def _task() -> str:
         '{"slides": [{"type": str, "title": str, "bullets": [str], "equation": str, '
         '"visual_hint": str, "notes": str}]}\n'
         "type ∈ [title, objectives, content, activity, safety, quiz, closing]. "
-        "equation để \"\" nếu slide không có phương trình. visual_hint là gợi ý hình minh họa "
-        "trong ngoặc vuông (vd \"[Chèn hình thí nghiệm Fe + HCl]\"), để \"\" nếu không cần."
+        'equation để "" nếu slide không có phương trình. visual_hint là gợi ý hình minh họa '
+        'trong ngoặc vuông (vd "[Chèn hình thí nghiệm Fe + HCl]"), để "" nếu không cần.'
     )
 
 
-def generate_slide_plan(
-    context: dict[str, Any], draft: dict[str, Any]
-) -> tuple[dict[str, Any], bool]:
+def generate_slide_plan(context: dict[str, Any], draft: dict[str, Any]) -> tuple[dict[str, Any], bool]:
     """Sinh slide plan từ giáo án. Trả ``(plan, used_mock)``. Lỗi/không key -> mock tất định."""
     if not llm_available():
         logger.info("slides: chưa có API key thật -> dùng slide plan mẫu (tất định)")
@@ -129,11 +128,7 @@ def to_prompt(context: dict[str, Any], plan: dict[str, Any]) -> str:
     grade = context.get("grade_level", "")
     series = context.get("textbook_series", "")
     n = len(plan.get("slides", []))
-    phases = [
-        s.get("title", "")
-        for s in plan.get("slides", [])
-        if s.get("type") in ("content", "activity")
-    ]
+    phases = [s.get("title", "") for s in plan.get("slides", []) if s.get("type") in ("content", "activity")]
     flow = " → ".join(p for p in phases if p) or "các hoạt động chính"
     return (
         f'Tạo bài giảng trình chiếu cho tiết Hóa học lớp {grade}: "{name}" '
@@ -170,48 +165,72 @@ def mock_slide_plan(context: dict[str, Any], draft: dict[str, Any]) -> dict[str,
 
     objs = draft.get("objectives") or {}
     obj_bullets: list[str] = []
+    # Mục tiêu có thể là rich text -> strip HTML để text slide không dính thẻ.
     if isinstance(objs, dict):
         for key in ("kien_thuc", "nang_luc", "pham_chat"):
-            obj_bullets += list(objs.get(key) or [])
+            obj_bullets += [plain(x) for x in (objs.get(key) or [])]
     elif isinstance(objs, list):
-        obj_bullets = list(objs)
+        obj_bullets = [plain(x) for x in objs]
     if obj_bullets:
-        slides.append({
-            "type": "objectives", "title": "Mục tiêu bài học",
-            "bullets": obj_bullets[:6], "equation": "", "visual_hint": "", "notes": "",
-        })
+        slides.append(
+            {
+                "type": "objectives",
+                "title": "Mục tiêu bài học",
+                "bullets": obj_bullets[:6],
+                "equation": "",
+                "visual_hint": "",
+                "notes": "",
+            }
+        )
 
     equations = draft.get("chemical_equations") or []
     for i, step in enumerate(draft.get("procedure") or []):
-        slides.append({
-            "type": "content",
-            "title": step.get("phase") or f"Hoạt động {i + 1}",
-            "bullets": _bullets_from_text(step.get("noi_dung", "")),
-            "equation": equations[i] if i < len(equations) else "",
-            "visual_hint": "",
-            "notes": str(step.get("san_pham") or ""),
-        })
+        slides.append(
+            {
+                "type": "content",
+                "title": step.get("phase") or f"Hoạt động {i + 1}",
+                "bullets": _bullets_from_text(step.get("noi_dung", "")),
+                "equation": equations[i] if i < len(equations) else "",
+                "visual_hint": "",
+                "notes": str(step.get("san_pham") or ""),
+            }
+        )
 
     if draft.get("safety_notes"):
-        slides.append({
-            "type": "safety", "title": "⚠ An toàn thí nghiệm",
-            "bullets": list(draft.get("safety_notes") or [])[:6],
-            "equation": "", "visual_hint": "", "notes": "",
-        })
+        slides.append(
+            {
+                "type": "safety",
+                "title": "⚠ An toàn thí nghiệm",
+                "bullets": list(draft.get("safety_notes") or [])[:6],
+                "equation": "",
+                "visual_hint": "",
+                "notes": "",
+            }
+        )
 
     quiz = draft.get("quiz") or []
     if quiz:
-        slides.append({
-            "type": "quiz", "title": "Củng cố",
-            "bullets": [str(q.get("question", "")) for q in quiz[:5]],
-            "equation": "", "visual_hint": "", "notes": "",
-        })
+        slides.append(
+            {
+                "type": "quiz",
+                "title": "Củng cố",
+                "bullets": [str(q.get("question", "")) for q in quiz[:5]],
+                "equation": "",
+                "visual_hint": "",
+                "notes": "",
+            }
+        )
 
     if draft.get("homework"):
-        slides.append({
-            "type": "closing", "title": "Dặn dò",
-            "bullets": _bullets_from_text(draft.get("homework", "")),
-            "equation": "", "visual_hint": "", "notes": "",
-        })
+        slides.append(
+            {
+                "type": "closing",
+                "title": "Dặn dò",
+                "bullets": _bullets_from_text(draft.get("homework", "")),
+                "equation": "",
+                "visual_hint": "",
+                "notes": "",
+            }
+        )
 
     return {"slides": slides}

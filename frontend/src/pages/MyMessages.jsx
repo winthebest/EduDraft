@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api.js";
+import { formatDateTime } from "../utils/datetime.js";
 import Icon from "../components/Icon.jsx";
 
 function fmtMsgTime(s) {
   try {
-    return new Date(s).toLocaleString("vi-VN", { hour12: false });
+    return formatDateTime(s);
   } catch {
     return "";
   }

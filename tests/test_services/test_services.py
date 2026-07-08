@@ -93,7 +93,7 @@ def test_load_source_documents_reads_markdown_files(tmp_path):
 
 def test_load_sample_sources_as_documents():
     root = Path(__file__).resolve().parents[2]
-    source_dir = root / "sample_data" / "projects" / "bai_phan_ung_hoa_hoc" / "sources"
+    source_dir = root / "tests" / "fixtures" / "sample_data" / "projects" / "bai_phan_ung_hoa_hoc" / "sources"
 
     docs = retrieval.load_source_documents(source_dir)
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
+import { formatDateTime } from "../utils/datetime.js";
 
 const nf = new Intl.NumberFormat("vi-VN");
 
@@ -14,7 +15,7 @@ export const ACTION_LABEL = {
 
 export function fmtTime(s) {
   try {
-    return new Date(s).toLocaleString("vi-VN", { hour12: false });
+    return formatDateTime(s);
   } catch {
     return "";
   }

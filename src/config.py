@@ -1,4 +1,5 @@
 import os
+import re
 from functools import lru_cache
 from typing import Literal
 
@@ -74,6 +75,13 @@ class Settings(BaseSettings):
     # bước sinh nội dung. Trống -> dùng generator_model. Model tên chứa "thinking"/"qwq" sẽ
     # tự chạy streaming trong call_json (DashScope bắt buộc stream cho model thinking).
     review_model: str = ""
+    # Model cho ĐÁNH GIÁ (evaluator.judge — chấm điểm mềm/review_flags). Tách riêng để chấm
+    # bằng model rẻ/nhanh mà không kéo model sinh nội dung xuống. Trống -> dùng generator_model.
+    evaluator_model: str = ""
+    # Kiểm nội dung PDF sau OCR bằng LLM (đúng môn Hóa? là bài nào?) — dùng model classify
+    # (trống -> resolved_model). Tắt (=false) nếu muốn tiết kiệm RPM: khi tắt, extract-pdf
+    # KHÔNG gắn content_check, FE về hành vi cũ. LLM lỗi -> tự degrade về keyword, không chặn.
+    content_check_enabled: bool = True
 
     llm_temperature: float = Field(default=0.4, ge=0.0, le=2.0)
     # Core (Call 1) sinh giáo án dài (~8k ký tự) có thể mất 40-60s với model pro -> để
@@ -97,6 +105,10 @@ class Settings(BaseSettings):
     #    định). >0 = sau ngần ấy giây thì BỎ QUA giới hạn (fail-open) để 1 call kẹt không
     #    khoá cứng cả tiến trình. invoke đã có timeout riêng nên đây chỉ là lưới an toàn.
     llm_slot_acquire_timeout: int = 0
+    # Giới hạn RATE THEO TỪNG MODEL (DashScope tính RPM/TPM per-model). Ghi đè bảng mặc định
+    # trong rate_limit._DEFAULT_MODEL_LIMITS. JSON: {"qwq-plus":{"rpm":40,"conc":2}}. Model
+    # KHÔNG có ở đây lẫn bảng mặc định -> rơi về llm_max_rpm/llm_max_concurrency (global).
+    llm_model_limits: dict[str, dict[str, int]] = Field(default_factory=dict)
 
     # --- Thử nghiệm provider/model khác (vd NVIDIA NIM / Qwen3.5) ---
     # Mặc định TẮT để không đổi hành vi Gemini đang chạy; bật qua .env (vd .env.nvidia).
@@ -126,7 +138,15 @@ class Settings(BaseSettings):
     vector_backend: Literal["chroma", "pgvector"] = "chroma"
     chroma_persist_dir: str = "./data/chroma"
     rag_collection_name: str = "edudraft_sources"
-    # Embedding all-in Voyage AI API (cần VOYAGE_API_KEY). Đường local đã bỏ.
+    # Nhà cung cấp embedding: "dashscope" (Alibaba text-embedding-v4 — dùng CHUNG
+    # OPENAI_API_KEY/OPENAI_BASE_URL với LLM Qwen, free 1M token 90 ngày) hoặc "voyage"
+    # (Voyage AI, cần key riêng). Đổi provider -> chunk cũ tự re-embed (id mang theo model,
+    # xem rag/ids.py) nên không lẫn vector 2 model trong kho.
+    embedding_provider: Literal["dashscope", "voyage"] = "dashscope"
+    # Model embedding của DashScope khi provider="dashscope". v4: 100+ ngôn ngữ (có tiếng
+    # Việt), dim linh hoạt (mặc định 1024), OpenAI-compatible -> gọi qua chính client OpenAI.
+    embedding_model: str = "text-embedding-v4"
+    # Embedding Voyage AI API (chỉ dùng khi provider="voyage"; cần VOYAGE_API_KEY).
     voyage_api_key: str = ""
     voyage_model: str = "voyage-4"
     embedding_dimension: int = 1024
@@ -140,6 +160,15 @@ class Settings(BaseSettings):
     rag_top_k: int = 4
     rag_chunk_size: int = 800
     rag_chunk_overlap: int = 120
+    # Citation khung (Method B — truy hồi ngược): mỗi hoạt động lấy tối đa N đoạn nguồn
+    # bám nhất (điểm ≥ ngưỡng) để hiển thị "đoạn nào góp phần sinh nội dung". Ngưỡng theo
+    # score = 1/(1+cosine_distance) ∈ (0,1]; cao hơn = chặt hơn (ít nguồn, chắc hơn).
+    rag_citation_top_k: int = Field(default=2, ge=0, le=6)
+    rag_citation_min_score: float = Field(default=0.5, ge=0.0, le=1.0)
+    # Chấm CĂN CỨ từng nguồn bằng LLM-judge (model EVALUATOR_MODEL): đoạn trích có hỗ trợ nội
+    # dung ô không -> badge Có căn cứ / Một phần / Lệch nguồn. Tốn thêm ít call LLM (đã gộp lô)
+    # -> tắt (false) nếu muốn tiết kiệm quota / giảm độ trễ sinh khung.
+    rag_citation_judge: bool = True
 
     # Đăng nhập Google (OAuth) — đặt Client ID web ở .env để bật. Trống = tắt nút Google.
     google_client_id: str = ""
@@ -223,24 +252,43 @@ class Settings(BaseSettings):
         return self.review_model.strip() or self.resolved_generator_model
 
     @property
+    def resolved_evaluator_model(self) -> str:
+        """Model cho evaluator.judge (đánh giá); trống -> dùng resolved_generator_model."""
+        return self.evaluator_model.strip() or self.resolved_generator_model
+
+    @property
+    def resolved_embedding_model(self) -> str:
+        """Tên model embedding đang dùng theo provider (đưa vào id chunk + tên collection để
+        đổi provider/model KHÔNG lẫn vector cũ)."""
+        if self.embedding_provider == "voyage":
+            return self.voyage_model
+        return self.embedding_model.strip() or "text-embedding-v4"
+
+    @property
+    def embedding_configured(self) -> bool:
+        """True khi provider embedding đã có key. DashScope dùng chung OPENAI_API_KEY với LLM;
+        Voyage cần VOYAGE_API_KEY riêng. Thiếu -> embedding lỗi (RAG degrade, sinh không nguồn)."""
+        if self.embedding_provider == "voyage":
+            return bool(self.voyage_api_key.strip())
+        return bool(self.openai_api_key.strip())
+
+    @property
     def voyage_configured(self) -> bool:
-        """True khi có VOYAGE_API_KEY thật. Thiếu -> embedding sẽ lỗi (RAG trả [])."""
+        """Giữ tương thích: True khi có VOYAGE_API_KEY thật (chỉ ý nghĩa khi provider=voyage)."""
         return bool(self.voyage_api_key.strip())
 
     @property
     def resolved_collection_name(self) -> str:
-        """Tên collection Chroma mang theo model embedding. Chroma cố định số chiều theo
-        collection -> đổi số chiều thì đổi tên, tránh lỗi dimension mismatch. Quan trọng
-        cho kho PERSISTENT."""
-        return f"{self.rag_collection_name}_voyage_{self.embedding_dimension}"
+        """Tên collection Chroma mang theo provider+model+chiều embedding. Chroma cố định số
+        chiều theo collection -> đổi model/chiều thì đổi tên, tránh lẫn vector 2 model. Quan
+        trọng cho kho PERSISTENT."""
+        model_tag = re.sub(r"[^a-zA-Z0-9]+", "-", self.resolved_embedding_model).strip("-")
+        return f"{self.rag_collection_name}_{self.embedding_provider}_{model_tag}_{self.embedding_dimension}"
 
     @property
     def azure_ocr_available(self) -> bool:
         """True khi đã cấu hình endpoint + key Azure Document Intelligence."""
-        return bool(
-            self.azure_document_intelligence_endpoint.strip()
-            and self.azure_document_intelligence_key.strip()
-        )
+        return bool(self.azure_document_intelligence_endpoint.strip() and self.azure_document_intelligence_key.strip())
 
     @property
     def llm_available(self) -> bool:
@@ -254,4 +302,5 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
+    """Settings toàn cục (đọc .env 1 lần, cache theo lru_cache)."""
     return Settings()

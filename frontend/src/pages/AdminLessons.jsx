@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api.js";
+import { formatDate } from "../utils/datetime.js";
 
 const STATUS = {
   draft: { label: "Bản nháp", cls: "draft" },
@@ -9,7 +10,7 @@ const STATUS = {
 
 function fmtDate(s) {
   try {
-    return new Date(s).toLocaleDateString("vi-VN");
+    return formatDate(s);
   } catch {
     return "";
   }

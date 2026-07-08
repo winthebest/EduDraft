@@ -1,4 +1,5 @@
 """Các node của generator graph (mục 10 / sơ đồ Agent Flow chapter-03)."""
+
 from __future__ import annotations
 
 import logging
@@ -59,9 +60,7 @@ def retrieve_node(state: GenState) -> dict[str, Any]:
         return {"sources": []}
     try:
         with timed("node=retrieve"):
-            sources = retrieval.retrieve_documents(
-                documents, state.get("context", {}), top_k=get_settings().rag_top_k
-            )
+            sources = retrieval.retrieve_documents(documents, state.get("context", {}), top_k=get_settings().rag_top_k)
     except Exception as exc:  # noqa: BLE001 - RAG hỏng không nên làm gãy generate
         logger.warning("RAG retrieve lỗi, sinh không kèm nguồn: %s", exc)
         sources = []
@@ -69,6 +68,7 @@ def retrieve_node(state: GenState) -> dict[str, Any]:
 
 
 def gen_core_node(state: GenState) -> dict[str, Any]:
+    """Node Call 1: sinh phần lõi giáo án (mục tiêu/tiến trình) từ context + nguồn."""
     with timed("node=core"):
         core, used_mock = generator.generate_core(state.get("context", {}), state.get("sources"))
     updates: dict[str, Any] = {
@@ -134,6 +134,7 @@ def merge_node(state: GenState) -> dict[str, Any]:
 
 
 def checklist_node(state: GenState) -> dict[str, Any]:
+    """Node kiểm tra: chạy checklist tất định trên draft đã merge để tìm lỗi sửa được."""
     checklist = run_checklist(state.get("draft", {}), state.get("context", {}))
     return {"checklist": checklist}
 
@@ -165,9 +166,7 @@ def regen_node(state: GenState) -> dict[str, Any]:
         )
         updates["materials"] = materials
     if "quiz" in groups:
-        quiz, _ = generator.generate_quiz(
-            context, updates.get("core") or state.get("core", {}), state.get("sources")
-        )
+        quiz, _ = generator.generate_quiz(context, updates.get("core") or state.get("core", {}), state.get("sources"))
         updates["quiz"] = quiz
 
     warnings.append(f"Đã regenerate nhóm: {', '.join(groups)} (lần {updates['regen_count']}).")

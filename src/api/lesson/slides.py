@@ -1,4 +1,5 @@
 """Tool Tạo slide bằng AI: sinh slide plan (LLM) + input dán-được cho AI tạo slide ngoài."""
+
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, status
@@ -14,9 +15,7 @@ router = APIRouter(prefix="/projects", tags=["projects"])
 
 
 @router.post("/{project_id}/slide-plan", response_model=SlidePlanResponse)
-async def create_slide_plan(
-    project_id: int, db: DbDep, user: QuotaUserDep, force: bool = False
-) -> SlidePlanResponse:
+async def create_slide_plan(project_id: int, db: DbDep, user: QuotaUserDep, force: bool = False) -> SlidePlanResponse:
     """Sinh slide plan (kịch bản slide) từ giáo án và lưu vào draft để FE sửa/xuất.
 
     ``force=False`` (mặc định): nếu đã có plan lưu trong draft -> trả thẳng, KHÔNG gọi LLM
@@ -25,18 +24,14 @@ async def create_slide_plan(
     project = get_owned(db, project_id, user)
     draft = repositories.get_draft(db, project_id)
     if draft is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Chưa có giáo án để tạo slide."
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chưa có giáo án để tạo slide.")
     content = dict(draft.content_json or {})
     cached = content.get("slide_plan")
     if cached and not force:
         plan, used_mock, regenerated = cached, bool(content.get("slide_plan_used_mock")), False
     else:
         # LLM blocking -> threadpool để không chặn event loop.
-        plan, used_mock = await run_in_threadpool(
-            slides_service.generate_slide_plan, build_context(project), content
-        )
+        plan, used_mock = await run_in_threadpool(slides_service.generate_slide_plan, build_context(project), content)
         content["slide_plan"] = plan
         content["slide_plan_used_mock"] = used_mock
         repositories.upsert_draft(
@@ -48,8 +43,13 @@ async def create_slide_plan(
         )
         regenerated = True
     ctx = build_context(project)
-    logger.info("slide-plan: project=%d -> %d slide (used_mock=%s, regenerated=%s)",
-                project_id, len(plan.get("slides", [])), used_mock, regenerated)
+    logger.info(
+        "slide-plan: project=%d -> %d slide (used_mock=%s, regenerated=%s)",
+        project_id,
+        len(plan.get("slides", [])),
+        used_mock,
+        regenerated,
+    )
     return SlidePlanResponse(
         project_id=project_id,
         slide_plan=plan,
@@ -69,9 +69,7 @@ async def slide_input(project_id: int, db: DbDep, user: UserDep) -> SlideInputRe
     project, _ = get_readable(db, project_id, user)
     draft = repositories.get_draft(db, project_id)
     if draft is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Chưa có giáo án để tạo slide."
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chưa có giáo án để tạo slide.")
     ctx = build_context(project)
     content = draft.content_json or {}
     plan = content.get("slide_plan") or slides_service.mock_slide_plan(ctx, content)

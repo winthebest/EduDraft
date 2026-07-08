@@ -4,6 +4,7 @@ Chunk theo mục (heading Markdown) + gộp đoạn tới ~max_chars có overlap
 Markdown và gắn content_type cho mỗi chunk. Thiết kế cho OCR prebuilt-layout của SGK
 (nhiều dòng trống, tag <figure>, comment trang) — tránh băm vụn như bản RAG-lite cũ.
 """
+
 from __future__ import annotations
 
 import re
@@ -24,6 +25,8 @@ _OCR_FAIL_MARKER_RE = re.compile(
 # Comment trang (PageHeader/PageFooter/PageBreak) và tag <figure>/</figure> đứng riêng:
 # không phải nội dung học -> bỏ trước khi chunk.
 _HTML_COMMENT_RE = re.compile(r"^\s*<!--.*-->\s*$")
+# Marker sang trang do OCR (Azure prebuilt-layout) chèn -> đếm để gắn số TRANG cho chunk.
+_PAGEBREAK_RE = re.compile(r"<!--\s*PageBreak\s*-->", re.IGNORECASE)
 _FIGURE_TAG_RE = re.compile(r"^\s*</?figure>\s*$", re.IGNORECASE)
 # <figcaption>...</figcaption>: giữ phần text bên trong (thường là "Hình x.y ..."), bỏ tag.
 _FIGCAPTION_RE = re.compile(r"<figcaption>(.*?)</figcaption>", re.IGNORECASE | re.DOTALL)
@@ -51,6 +54,7 @@ def _collapse_html_tables(text: str) -> str:
     thành 1 khối nhiều dòng (không chèn dòng trống) để ``chunk_documents`` giữ nguyên khối.
     Bảng không có ô nào -> rỗng (coi như bỏ).
     """
+
     def _repl(match: re.Match[str]) -> str:
         rows: list[str] = []
         for row in _TABLE_ROW_RE.findall(match.group(1)):
@@ -61,6 +65,7 @@ def _collapse_html_tables(text: str) -> str:
         return "\n".join(rows)
 
     return _TABLE_BLOCK_RE.sub(_repl, text)
+
 
 # Luật gắn content_type cho từng chunk (rule-based trên heading Markdown + đầu đoạn).
 # Giá trị khớp ContentType trong schema.py để sau này nối thẳng. Khớp đầu tiên thắng;
@@ -120,6 +125,7 @@ def clean_ocr_text(text: str) -> str:
         line = _BALLOT_INLINE_RE.sub(" ", line)  # gỡ ☒ lẫn trong câu
         out.append(line)
     return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()
+
 
 _DEFAULT_CONTENT_TYPE = "core_knowledge"
 
@@ -197,11 +203,13 @@ def chunk_documents(
         heading = ""
         intro_zone = True  # còn ở vùng mở đầu (trước mục đánh số 1) -> nơi có warm-up
         chunk_index = 0
-        buf_parts: list[str] = []   # các đoạn của chunk đang gom
+        current_page = 1  # tăng mỗi <!-- PageBreak --> -> số trang (theo file) của chunk
+        buf_parts: list[str] = []  # các đoạn của chunk đang gom
         buf_len = 0
         para_lines: list[str] = []  # các dòng của đoạn đang đọc
 
         def flush(*, carry_overlap: bool) -> None:
+            """Chốt buffer hiện tại thành 1 chunk; giữ phần overlap cuối nếu carry_overlap."""
             nonlocal chunk_index, buf_parts, buf_len
             text = "\n\n".join(buf_parts).strip()
             if not text:
@@ -212,15 +220,13 @@ def chunk_documents(
             # Warm-up SGK = câu hỏi mở đầu trước mục 1, thường không có heading -> classify ra
             # mặc định core_knowledge. Ở vùng mở đầu + có tín hiệu câu hỏi -> đánh dấu warmup
             # (không động tới objectives/exercise... đã nhận đúng để khỏi phá nhãn khác).
-            if (
-                intro_zone
-                and content_type == _DEFAULT_CONTENT_TYPE
-                and _WARMUP_CUE_RE.search(text)
-            ):
+            if intro_zone and content_type == _DEFAULT_CONTENT_TYPE and _WARMUP_CUE_RE.search(text):
                 content_type = "warmup"
             chunk_metadata = {
                 **(doc.metadata or {}),
                 "content_type": content_type,
+                "page": current_page,  # số trang (theo file OCR) để hiển thị nguồn
+                "chunk_index": chunk_index,  # thứ tự đoạn trong tài liệu -> "Đoạn N"
             }
             chunk_data = {
                 "project_id": doc.project_id,
@@ -239,6 +245,7 @@ def chunk_documents(
             buf_len = len(tail)
 
         def end_paragraph() -> None:
+            """Kết thúc đoạn đang gom (para_lines) và đẩy vào buffer chunk."""
             nonlocal buf_parts, buf_len, para_lines
             para = "\n".join(para_lines).strip()
             para_lines = []
@@ -255,6 +262,9 @@ def chunk_documents(
             if _OCR_FAIL_MARKER_RE.match(raw):
                 continue  # bỏ marker trang OCR lỗi
             stripped = raw.strip()
+            if _PAGEBREAK_RE.search(stripped):
+                current_page += 1  # sang trang mới (đếm trước khi bỏ comment)
+                continue
             if _FIGURE_TAG_RE.match(stripped) or _HTML_COMMENT_RE.match(stripped):
                 continue  # bỏ tag <figure>/</figure> và comment trang
             if _TABLE_TAG_RE.match(stripped):

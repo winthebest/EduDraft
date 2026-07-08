@@ -7,6 +7,7 @@ trượt; vượt ngưỡng -> khoá tạm và trả 429. Đăng nhập THÀNH C
 PBKDF2 đã làm mỗi lần thử tốn ~chục ms, nhưng không chặn được kẻ thử hàng loạt -> lớp này
 giới hạn tần suất để chặn dò mật khẩu.
 """
+
 from __future__ import annotations
 
 import threading
@@ -45,10 +46,7 @@ def assert_not_locked(ip: str) -> None:
             retry = max(1, int(_WINDOW_S - (now - fails[0])))
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=(
-                    "Quá nhiều lần đăng nhập thất bại. "
-                    f"Vui lòng thử lại sau ~{max(1, retry // 60)} phút."
-                ),
+                detail=(f"Quá nhiều lần đăng nhập thất bại. Vui lòng thử lại sau ~{max(1, retry // 60)} phút."),
                 headers={"Retry-After": str(retry)},
             )
 
@@ -86,10 +84,7 @@ def assert_demo_quota(ip: str, max_per_hour: int) -> None:
             retry = max(1, int(_DEMO_WINDOW_S - (now - hits[0])))
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=(
-                    "Bạn đã tạo quá nhiều tài khoản dùng thử. "
-                    f"Vui lòng thử lại sau ~{max(1, retry // 60)} phút."
-                ),
+                detail=(f"Bạn đã tạo quá nhiều tài khoản dùng thử. Vui lòng thử lại sau ~{max(1, retry // 60)} phút."),
                 headers={"Retry-After": str(retry)},
             )
 
@@ -101,3 +96,36 @@ def record_demo(ip: str) -> None:
         hits = [t for t in _demo_hits.get(ip, []) if t >= now - _DEMO_WINDOW_S]
         hits.append(now)
         _demo_hits[ip] = hits
+
+
+# ---- Trần gửi yêu cầu "quên mật khẩu" (link ở màn đăng nhập) ----
+# Endpoint công khai (không cần đăng nhập) -> chặn spam đẻ rác tin Hỗ trợ. In-memory
+# per-process như các bộ đếm trên.
+_FORGOT_WINDOW_S = 60 * 60
+_FORGOT_MAX_PER_HOUR = 5
+_forgot_hits: dict[str, list[float]] = {}
+
+
+def assert_forgot_quota(ip: str) -> None:
+    """Raise 429 nếu IP đã gửi quá nhiều yêu cầu quên mật khẩu trong 1 giờ gần nhất."""
+    now = time.monotonic()
+    with _LOCK:
+        cutoff = now - _FORGOT_WINDOW_S
+        hits = [t for t in _forgot_hits.get(ip, []) if t >= cutoff]
+        _forgot_hits[ip] = hits
+        if len(hits) >= _FORGOT_MAX_PER_HOUR:
+            retry = max(1, int(_FORGOT_WINDOW_S - (now - hits[0])))
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=(f"Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau ~{max(1, retry // 60)} phút."),
+                headers={"Retry-After": str(retry)},
+            )
+
+
+def record_forgot(ip: str) -> None:
+    """Ghi 1 lần gửi yêu cầu quên mật khẩu thành công cho IP."""
+    now = time.monotonic()
+    with _LOCK:
+        hits = [t for t in _forgot_hits.get(ip, []) if t >= now - _FORGOT_WINDOW_S]
+        hits.append(now)
+        _forgot_hits[ip] = hits

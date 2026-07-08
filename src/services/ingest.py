@@ -3,6 +3,7 @@
 Chỉ xử lý PDF dạng text (pypdf). PDF scan ảnh sẽ trả ít/không có text -> cờ
 ``low_confidence`` để frontend nhắc giáo viên rà lại / nhập tay. Không gọi vision LLM.
 """
+
 from __future__ import annotations
 
 import base64
@@ -13,6 +14,7 @@ import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from typing import Any
 
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
@@ -25,6 +27,35 @@ logger = logging.getLogger(__name__)
 MAX_PDF_BYTES = 10 * 1024 * 1024  # 10 MB
 # Dưới ngưỡng này coi như trích được quá ít text (PDF scan/ảnh) -> low_confidence
 MIN_CHARS_PER_PAGE = 40
+
+# --- Phát hiện text-layer HỎNG (font subset thiếu ToUnicode) ---------------------
+# Một số SGK có lớp text nhúng nhưng ánh xạ ký tự sai: pypdf trả ra tên glyph "/uniXXXX"
+# và mã bị xáo thành chữ Cyrillic (ứng -> "/uni1EE9ng", "Tính chất" -> "7tQKFKҩW"). Char
+# count vẫn CAO nên không bị bắt bởi ngưỡng MIN_CHARS_PER_PAGE -> phải nhận diện riêng để
+# rơi xuống OCR (giống PDF scan) thay vì đưa rác vào RAG.
+_UNI_GLYPH_RE = re.compile(r"/uni[0-9A-Fa-f]{4}")
+_CYRILLIC_RE = re.compile(r"[Ѐ-ӿ]")  # tiếng Việt không dùng Cyrillic
+_GARBLE_CYRILLIC_RATIO = 0.02  # >2% ký tự Cyrillic = lớp text hỏng
+
+
+def _decode_uni_glyphs(text: str) -> str:
+    """Đổi tên glyph '/uniXXXX' thành ký tự Unicode thật (cứu phần chữ có dấu đọc được)."""
+    return _UNI_GLYPH_RE.sub(lambda m: chr(int(m.group(0)[4:], 16)), text)
+
+
+def _looks_garbled(text: str) -> bool:
+    """True nếu lớp text bị mã hoá hỏng (nhiều '/uniXXXX' hoặc lẫn Cyrillic bất thường).
+
+    Vietnamese/Hóa hợp lệ: ~0 Cyrillic, không có '/uni'. Ký hiệu Hy Lạp (α, Δ) là U+03xx,
+    KHÁC dải Cyrillic nên không dính nhầm."""
+    if not text:
+        return False
+    if len(_UNI_GLYPH_RE.findall(text)) >= 8:
+        return True
+    letters = sum(1 for c in text if c.isalpha())
+    if letters and len(_CYRILLIC_RE.findall(text)) / letters > _GARBLE_CYRILLIC_RATIO:
+        return True
+    return False
 # Số trang tối đa đẩy qua vision OCR (chặn chi phí/độ trễ với file dày)
 MAX_OCR_PAGES = 15
 # DPI render trang PDF -> ảnh cho vision
@@ -34,20 +65,52 @@ OCR_RENDER_DPI = 180
 # Từ khóa miền Hóa học THPT, ĐÃ BỎ DẤU để so khớp không phụ thuộc dấu. Đủ phổ biến để tài
 # liệu Hóa thật luôn trúng nhiều từ, còn tài liệu lạc môn gần như trúng 0.
 _CHEM_KEYWORDS = (
-    "hoa hoc", "phan ung", "nguyen tu", "phan tu", "nguyen to", "electron",
-    "proton", "notron", "neutron", "ion", "lien ket", "orbital", "obitan",
-    "chu ki", "chu ky", "bang tuan hoan", "hop chat", "don chat", "oxi hoa",
-    "hoa tri", "so oxi hoa", "dung dich", "kim loai", "phi kim", "axit", "acid",
-    "bazo", "muoi", "mol", "cau hinh electron", "lop vo", "hidro", "hydro",
-    "cacbon", "dong vi", "hat nhan", "do am dien", "cong thuc hoa hoc",
-    "phuong trinh hoa hoc", "nang luong ion hoa", "chat khi",
+    "hoa hoc",
+    "phan ung",
+    "nguyen tu",
+    "phan tu",
+    "nguyen to",
+    "electron",
+    "proton",
+    "notron",
+    "neutron",
+    "ion",
+    "lien ket",
+    "orbital",
+    "obitan",
+    "chu ki",
+    "chu ky",
+    "bang tuan hoan",
+    "hop chat",
+    "don chat",
+    "oxi hoa",
+    "hoa tri",
+    "so oxi hoa",
+    "dung dich",
+    "kim loai",
+    "phi kim",
+    "axit",
+    "acid",
+    "bazo",
+    "muoi",
+    "mol",
+    "cau hinh electron",
+    "lop vo",
+    "hidro",
+    "hydro",
+    "cacbon",
+    "dong vi",
+    "hat nhan",
+    "do am dien",
+    "cong thuc hoa hoc",
+    "phuong trinh hoa hoc",
+    "nang luong ion hoa",
+    "chat khi",
 )
 # Ký hiệu công thức/phản ứng hóa học mạnh: chỉ số dưới Unicode (H₂O), mũi tên phản ứng.
 _CHEM_SYMBOL_CHARS = "₀₁₂₃₄₅₆₇₈₉→⇌⇋"
 # Khớp theo RANH GIỚI TỪ để "ion" không ăn nhầm "function"/"option" trong đề lập trình.
-_CHEM_RE = re.compile(
-    r"\b(?:" + "|".join(re.escape(k) for k in _CHEM_KEYWORDS) + r")\b"
-)
+_CHEM_RE = re.compile(r"\b(?:" + "|".join(re.escape(k) for k in _CHEM_KEYWORDS) + r")\b")
 # Text ngắn hơn ngưỡng này (OCR hỏng / scan trắng) -> không đủ căn cứ, KHÔNG chặn.
 _TOPIC_MIN_CHARS = 200
 # Cần ít nhất bấy nhiêu tín hiệu Hóa (đếm loại khác nhau) mới coi là ĐÚNG môn.
@@ -55,9 +118,7 @@ _TOPIC_MIN_HITS = 2
 
 
 def _strip_accents(text: str) -> str:
-    return "".join(
-        c for c in unicodedata.normalize("NFD", text) if unicodedata.category(c) != "Mn"
-    )
+    return "".join(c for c in unicodedata.normalize("NFD", text) if unicodedata.category(c) != "Mn")
 
 
 def subject_off_topic(text: str) -> bool:
@@ -74,6 +135,7 @@ def subject_off_topic(text: str) -> bool:
     if any(ch in text for ch in _CHEM_SYMBOL_CHARS):
         hits += 2  # có công thức/mũi tên phản ứng -> gần như chắc là Hóa
     return hits < _TOPIC_MIN_HITS
+
 
 _OCR_SYSTEM = (
     "Bạn là công cụ OCR cho sách giáo khoa Hóa học THPT lớp 10 tiếng Việt. "
@@ -133,9 +195,13 @@ def extract_pdf_text(data: bytes) -> PdfExtractResult:
     num_pages = len(pages)
     # Nối các trang, phân tách rõ để giáo viên dễ rà
     text = "\n\n".join(p for p in pages if p).strip()
+    # Cứu phần chữ có dấu bị pypdf trả dạng tên glyph '/uniXXXX' (font subset thiếu ToUnicode).
+    text = _decode_uni_glyphs(text)
 
     avg_chars = (len(text) / num_pages) if num_pages else 0
-    low_confidence = num_pages == 0 or avg_chars < MIN_CHARS_PER_PAGE
+    # low_confidence khi: 0 trang · quá ít text (scan ảnh) · HOẶC lớp text bị mã hoá hỏng
+    # (font sai) -> extract_pdf_smart sẽ rơi xuống OCR cho ra chữ sạch thay vì rác.
+    low_confidence = num_pages == 0 or avg_chars < MIN_CHARS_PER_PAGE or _looks_garbled(text)
 
     return PdfExtractResult(text=text, num_pages=num_pages, low_confidence=low_confidence)
 
@@ -150,9 +216,7 @@ def ocr_pdf(data: bytes) -> PdfExtractResult:
     try:
         import fitz  # PyMuPDF
     except ImportError as exc:  # pragma: no cover - phụ thuộc môi trường
-        raise PdfIngestError(
-            "Thiếu thư viện pymupdf để OCR PDF scan (pip install pymupdf)."
-        ) from exc
+        raise PdfIngestError("Thiếu thư viện pymupdf để OCR PDF scan (pip install pymupdf).") from exc
 
     try:
         doc = fitz.open(stream=data, filetype="pdf")
@@ -191,7 +255,7 @@ def ocr_pdf(data: bytes) -> PdfExtractResult:
     )
 
 
-def _azure_analyze(client, pdf_bytes: bytes, retries: int = 2):
+def _azure_analyze(client: Any, pdf_bytes: bytes, retries: int = 2) -> Any:
     """Gọi prebuilt-layout (output Markdown) với retry/backoff (F0 hay bị throttle 429).
 
     Dùng prebuilt-layout thay prebuilt-read để giữ cấu trúc trang: tiêu đề -> heading

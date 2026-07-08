@@ -4,6 +4,7 @@ Giá khớp theo SUBSTRING tên model -> 1 bảng phủ Qwen/OpenAI/Gemini. Số
 ƯỚC TÍNH (USD / 1K token), có thể lệch theo vùng/đợt khuyến mãi — chỉnh lại khi có hóa đơn
 thật. Model không khớp -> dùng _DEFAULT.
 """
+
 from __future__ import annotations
 
 # (giá_input, giá_output) USD trên mỗi 1.000 token.

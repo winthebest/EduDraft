@@ -44,6 +44,55 @@ async def test_generate_materials_only_selected(auth_client):
     assert len(draft.json()["draft"]["generated_materials"]) == expected
 
 
+async def test_generate_one_material_streams_incrementally(auth_client):
+    """Streaming: mỗi call /generate-material thêm 1 học liệu; gọi lại cùng id -> thay, không nhân đôi."""
+    pid, selections = await _project_with_selections(auth_client)
+    phase_id, sel = next(iter(selections.items()))
+    proposal_id = next(iter(sel.keys()))
+
+    res = await auth_client.post(
+        f"/api/v1/projects/{pid}/generate-material",
+        json={"phase_id": phase_id, "proposal_id": proposal_id},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["stage"] == "generated"
+    assert len(body["materials"]) == 1  # chỉ 1 sau call đầu -> hiện dần
+    m = body["materials"][0]
+    assert m["id"] == proposal_id and m["phase_id"] == phase_id
+    assert m["student_view"] and m["teacher_view"]
+
+    # Gọi lại cùng id -> thay thế tại chỗ, không nhân đôi
+    again = await auth_client.post(
+        f"/api/v1/projects/{pid}/generate-material",
+        json={"phase_id": phase_id, "proposal_id": proposal_id},
+    )
+    assert len(again.json()["materials"]) == 1
+
+    others = [
+        (p, prop)
+        for p, d in selections.items()
+        for prop in d
+        if not (p == phase_id and prop == proposal_id)
+    ]
+    if others:
+        p2, prop2 = others[0]
+        third = await auth_client.post(
+            f"/api/v1/projects/{pid}/generate-material",
+            json={"phase_id": p2, "proposal_id": prop2},
+        )
+        assert len(third.json()["materials"]) == 2  # danh sách tăng dần
+
+
+async def test_generate_one_material_unknown_404(auth_client):
+    pid, _ = await _project_with_selections(auth_client)
+    res = await auth_client.post(
+        f"/api/v1/projects/{pid}/generate-material",
+        json={"phase_id": "khong-ton-tai", "proposal_id": "x"},
+    )
+    assert res.status_code == 404
+
+
 async def test_generate_materials_requires_selection(auth_client):
     created = await auth_client.post("/api/v1/projects", json={"title": "Bài chưa chọn học liệu"})
     pid = created.json()["id"]

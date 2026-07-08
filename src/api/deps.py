@@ -1,4 +1,5 @@
 """FastAPI dependencies dùng chung: DB session + current user (JWT cookie/Bearer)."""
+
 from __future__ import annotations
 
 from typing import Annotated
@@ -25,9 +26,7 @@ async def get_current_user(
         token = authorization.split(" ", 1)[1].strip()
 
     if not token:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Thiếu token xác thực"
-        )
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Thiếu token xác thực")
 
     try:
         payload = decode_access_token(
@@ -100,9 +99,7 @@ async def get_user_within_quota(
 
     message = quota.over_limit(db, user.id, force=user.demo_token is not None)
     if message:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=message
-        )
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=message)
     return user
 
 

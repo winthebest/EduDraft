@@ -6,6 +6,7 @@
 Quy tắc: một chữ số là *subscript* nếu ký tự liền trước là chữ cái hoặc ')'.
 Hệ số đứng đầu (vd "2NaOH") giữ nguyên cỡ thường.
 """
+
 from __future__ import annotations
 
 _NORMAL = "0123456789"

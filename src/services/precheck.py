@@ -4,6 +4,7 @@ Cảnh báo hai nhóm vấn đề thường gặp khi dạy thực tế:
 - Tổng thời lượng tiến trình lệch thời lượng tiết.
 - Học liệu phụ thuộc Internet (video/liên kết) -> cần phương án mất mạng.
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -47,8 +48,7 @@ def run_precheck(content: dict[str, Any], context: dict[str, Any]) -> dict[str, 
     elif total > target:
         warnings.append(
             _warn(
-                f"Tổng thời gian dự kiến {total} phút, vượt thời lượng tiết {target} phút "
-                f"({total - target} phút).",
+                f"Tổng thời gian dự kiến {total} phút, vượt thời lượng tiết {target} phút ({total - target} phút).",
                 "Giảm thời lượng một hoạt động hoặc chuyển bớt nội dung thành nhiệm vụ về nhà.",
             )
         )

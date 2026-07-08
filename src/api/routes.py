@@ -1,4 +1,5 @@
 """Gộp các router con dưới prefix /api/v1 (mục 9)."""
+
 from fastapi import APIRouter
 
 from src.api import (
@@ -24,6 +25,7 @@ router.include_router(message_routes.router)
 
 @router.get("/status", tags=["meta"])
 async def status() -> dict:
+    """Trạng thái API + cấu hình model/LLM (health chi tiết cho FE)."""
     s = get_settings()
     return {
         "status": "ready",

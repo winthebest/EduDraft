@@ -1,4 +1,5 @@
 """Hash mật khẩu + JWT HS256, chỉ dùng thư viện chuẩn (không thêm dep)."""
+
 from __future__ import annotations
 
 import base64
@@ -24,15 +25,14 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(password: str, stored: str) -> bool:
+    """So khớp mật khẩu với chuỗi băm đã lưu (scheme$salt$hash); False nếu sai định dạng."""
     try:
         scheme, salt_hex, hash_hex = stored.split("$", 2)
     except ValueError:
         return False
     if scheme != "pbkdf2":
         return False
-    dk = hashlib.pbkdf2_hmac(
-        "sha256", password.encode(), bytes.fromhex(salt_hex), _ITERATIONS
-    )
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt_hex), _ITERATIONS)
     return hmac.compare_digest(dk.hex(), hash_hex)
 
 
@@ -107,4 +107,3 @@ def decode_access_token(
         return payload
     except (ValueError, TypeError, json.JSONDecodeError) as exc:
         raise TokenError("Token không hợp lệ") from exc
-

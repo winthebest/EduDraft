@@ -3,77 +3,43 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import { useGeneration } from "../generation.jsx";
+import { useOcrDraft, MAX_UPLOAD_MB } from "../ocrDraft.jsx";
 import Icon from "../components/Icon.jsx";
 import LessonCombobox from "../components/LessonCombobox.jsx";
 import SelectMenu from "../components/SelectMenu.jsx";
+import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import { getLessonOptions } from "../data/lessonCatalog.js";
 
-const SERIES_OPTIONS = [
-  { value: "KNTT", label: "Kết nối tri thức" },
-  { value: "CTST", label: "Chân trời sáng tạo" },
-  { value: "CanhDieu", label: "Cánh diều" },
-];
+// App chuẩn hóa 1 bộ sách: Kết nối tri thức (Hóa 10/11/12) -> không còn chọn bộ sách.
+const TEXTBOOK_SERIES = "KNTT";
 const GRADE_OPTIONS = [
   { value: "10", label: "Lớp 10" },
   { value: "11", label: "Lớp 11" },
   { value: "12", label: "Lớp 12" },
 ];
 
-// Giới hạn dung lượng upload — KHỚP MAX_PDF_BYTES ở backend (src/services/ingest.py = 10 MB).
-// Chặn ngay trên trình duyệt để báo liền, không phải upload hết file mới nhận 422.
-const MAX_UPLOAD_MB = 10;
-const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
+// MAX_UPLOAD_MB nhập từ ocrDraft.jsx (đặt chung với logic trích để khỏi lệch giới hạn 10 MB).
 
 // Rút gọn tên khung để không tràn ô chọn: bỏ phần chú thích trong ngoặc.
 // "Khung CV 5512 (Phụ lục IV - Bộ GD&ĐT)" -> "Khung CV 5512".
 const shortTemplateName = (name) => (name || "").replace(/\s*\(.*\)\s*$/, "").trim();
 
-// --- Khớp TÊN BÀI đã gõ với TIÊU ĐỀ BÀI in trong nội dung OCR (không so tên file, không so
-//     toàn thân tài liệu). SGK in "BÀI n: <tên bài>" ở đầu -> trích đúng dòng đó rồi đối chiếu. ---
+// --- So SỐ BÀI (chỉ số bài, không so từ khóa) giữa tên GV gõ và bài phát hiện trong tài liệu.
+//     Khớp tên mờ giờ do LLM lo (content_check.detected_lesson) + hiện nhãn cho GV tự soi;
+//     ở đây chỉ giữ lưới nhanh: hai số bài khác nhau = up nhầm bài -> cảnh báo mềm. ---
 const _stripAccents = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "");
-// Từ nối/hư từ tiếng Việt — bỏ khi rút "từ khóa" của tên bài để so khớp.
-const _TITLE_STOPWORDS = new Set([
-  "bai", "cua", "va", "cac", "mot", "trong", "ve", "cho", "voi", "la", "co",
-  "theo", "den", "nhung", "cung", "hoac", "khi", "tai", "tren", "duoi",
-]);
-const _titleKeywords = (title) => [
-  ...new Set(
-    _stripAccents(String(title).toLowerCase())
-      .replace(/[^a-z0-9\s]/g, " ")
-      .split(/\s+/)
-      .filter((w) => w.length >= 3 && !_TITLE_STOPWORDS.has(w)),
-  ),
-];
-// Số bài (vd "Bài 7" -> "7") — dùng để so nhanh: hai số khác nhau là lệch chắc chắn.
+// Số bài (vd "Bài 7" -> "7"). Hai số khác nhau là lệch chắc chắn.
 const _baiNumber = (s) => {
   const m = _stripAccents(String(s).toLowerCase()).match(/\bbai\s*(\d{1,2})\b/);
   return m ? m[1] : null;
 };
-// Trích DÒNG TIÊU ĐỀ BÀI trong nội dung OCR: từ "bài n" tới hết dòng (tối đa 120 ký tự).
-// Lấy lần xuất hiện đầu — với PDF 1 bài, đó là tiêu đề ở đầu tài liệu.
+// Trích DÒNG TIÊU ĐỀ BÀI trong OCR (fallback khi LLM không trả detected_lesson).
 const _ocrLessonTitle = (source) => {
   const m = _stripAccents(String(source).toLowerCase()).match(
     /\bbai\s*\d{1,2}\s*[:.\-–]?\s*[^\n]{0,120}/,
   );
   return m ? m[0] : "";
 };
-const _TITLE_MATCH_RATIO = 0.5;
-// True nếu tên bài đã gõ KHỚP tiêu đề bài trong OCR. Không đủ căn cứ (tài liệu ngắn/không
-// đọc được, hoặc OCR không có dòng "Bài n:") -> coi như khớp, KHÔNG chặn.
-function titleMatchesSource(title, source) {
-  if (!source || source.trim().length < 200) return true;
-  const ocrTitle = _ocrLessonTitle(source);
-  if (!ocrTitle) return true;
-  // 1) So SỐ BÀI: cả hai đều ghi số mà khác nhau -> lệch chắc chắn (gõ Bài 7 / OCR Bài 2).
-  const a = _baiNumber(title);
-  const b = _baiNumber(ocrTitle);
-  if (a && b && a !== b) return false;
-  // 2) So TỪ KHÓA tên bài với DÒNG TIÊU ĐỀ (không phải toàn thân) -> chặt và ít nhiễu hơn.
-  const kws = _titleKeywords(title);
-  if (kws.length === 0) return true;
-  const hits = kws.filter((w) => ocrTitle.includes(w)).length;
-  return hits / kws.length >= _TITLE_MATCH_RATIO;
-}
 
 // Admin (xem panel debug OCR) xác định theo email allowlist — cấu hình qua
 // VITE_ADMIN_EMAILS (phân tách bằng dấu phẩy); mặc định tài khoản demo.
@@ -82,30 +48,30 @@ const ADMIN_EMAILS = (import.meta.env.VITE_ADMIN_EMAILS || "demo@edudraft.ai")
   .map((s) => s.trim().toLowerCase())
   .filter(Boolean);
 
-// Tài liệu mẫu cho giáo viên CHƯA CÓ file nguồn — SGK Hóa 10 (Cánh Diều) đặt sẵn ở
-// frontend/public/samples. Bấm 1 file -> điền sẵn tên bài/khối/bộ sách rồi trích như upload thường.
+// Tài liệu mẫu cho giáo viên CHƯA CÓ file nguồn — SGK Hóa 10 đặt sẵn ở frontend/public/samples.
+// Bấm 1 file -> điền sẵn tên bài/khối rồi trích như upload thường (bộ sách giữ mặc định KNTT).
+// title KHÔNG kèm "Bài N:" — số bài in trong SGK khác cách đánh số & không phải lúc nào cũng
+// nằm trong đoạn OCR đầu, nên bộ đoán số bài (content_check) dễ báo lệch mềm ("có vẻ là Bài 10").
+// Bỏ số ở title -> không so số bài -> không cảnh báo giả cho file mẫu đã biết chắc nội dung.
+// (label vẫn giữ số bài để giáo viên nhận diện nhanh.)
 const SAMPLE_DOCS = [
   {
-    file: "/samples/bai-2-thanh-phan-nguyen-tu.pdf",
-    label: "Bài 2 · Thành phần của nguyên tử",
-    title: "Bài 2: Thành phần của nguyên tử",
+    file: "/samples/bai-11-lien-ket-ion.pdf",
+    label: "Bài 11 · Liên kết ion",
+    title: "Liên kết ion",
     grade_level: 10,
-    textbook_series: "CanhDieu",
   },
   {
-    file: "/samples/bai-4-mo-hinh-orbital-nguyen-tu.pdf",
-    label: "Bài 4 · Mô hình & orbital nguyên tử",
-    title: "Bài 4: Mô hình nguyên tử và orbital nguyên tử",
+    file: "/samples/bai-15-phan-ung-oxi-hoa-khu.pdf",
+    label: "Bài 15 · Phản ứng oxi hóa – khử",
+    title: "Phản ứng oxi hóa - khử",
     grade_level: 10,
-    textbook_series: "CanhDieu",
   },
   {
-    file: "/samples/bai-7.pdf",
-    label: "Bài 7 · Xu hướng biến đổi tính chất",
-    title:
-      "Bài 7: Xu hướng biến đổi một số tính chất của đơn chất, biến đổi thành phần và tính chất của hợp chất trong một chu kì và trong một nhóm",
+    file: "/samples/bai-19-toc-do-phan-ung.pdf",
+    label: "Bài 19 · Tốc độ phản ứng",
+    title: "Tốc độ phản ứng",
     grade_level: 10,
-    textbook_series: "CanhDieu",
   },
 ];
 
@@ -118,30 +84,28 @@ export default function LessonForm() {
   const isAdmin = Boolean(user && ADMIN_EMAILS.includes((user.email || "").toLowerCase()));
   const fileRef = useRef(null);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const [sourceName, setSourceName] = useState("");
-  const [extracting, setExtracting] = useState(false);
-  const [lowConfidence, setLowConfidence] = useState(false);
-  const [usedOcr, setUsedOcr] = useState(false);
+  const [error, setError] = useState(""); // lỗi validation/tạo bài (khác lỗi trích ở context)
   const [templates, setTemplates] = useState([]);
-  const [f, setF] = useState(() => {
-    // Điền sẵn khối lớp / bộ sách theo Tùy chọn đã lưu ở trang Cài đặt (localStorage).
-    let prefs = {};
-    try {
-      prefs = JSON.parse(localStorage.getItem("c2.prefs")) || {};
-    } catch {
-      prefs = {};
-    }
-    return {
-      title: "",
-      grade_level: prefs.grade_level || 10,
-      textbook_series: prefs.textbook_series || "CanhDieu",
-      num_periods: 1,
-      template_id: "cv5512",
-      lesson_type: "ly_thuyet",
-      source_text: "",
-    };
-  });
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [confirmMismatch, setConfirmMismatch] = useState(null); // {detected} | null — cảnh báo số bài
+  const mismatchAckRef = useRef(false); // GV đã xác nhận "vẫn dùng" dù lệch số bài
+
+  // Bản nháp form + trạng thái trích tài liệu nằm ở context TOÀN CỤC (ocrDraft.jsx): rời trang
+  // giữa lúc trích (~30-40s) rồi quay lại vẫn nguyên trạng, có pill dẫn về, huỷ được request.
+  const {
+    draft: f,
+    setDraft: setF,
+    sourceName,
+    extracting,
+    lowConfidence,
+    usedOcr,
+    extractError,
+    contentCheck,
+    extractFile,
+    cancelExtract,
+    clearSource,
+    resetDraft,
+  } = useOcrDraft();
 
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
@@ -161,12 +125,18 @@ export default function LessonForm() {
     });
   };
 
-  // Đã đính kèm tài liệu nguồn (đang trích hoặc đã trích xong) -> KHÓA thông tin bài học để
-  // tránh lệch giữa file đã gửi và thông tin đã nhập. Bấm "Đổi file" (xóa nguồn) sẽ mở lại.
-  const lockInfo = Boolean(sourceName) || extracting;
-
   // Gợi ý tên bài theo bộ sách + khối (vd: Hóa 10 Cánh Diều). Rỗng -> nhập tay.
   const lessonOptions = getLessonOptions(f.textbook_series, f.grade_level);
+
+  // Sắc thái verdict kiểm nội dung: ok = đúng Hóa (chắc) · bad = không phải Hóa (chắc) ·
+  // warn = chưa chắc / degraded (LLM lỗi). null = chưa có (chưa upload / txt-md).
+  const ccTone = !contentCheck
+    ? null
+    : contentCheck.is_chemistry && !contentCheck.degraded
+    ? "ok"
+    : !contentCheck.is_chemistry && contentCheck.confidence === "high" && !contentCheck.degraded
+    ? "bad"
+    : "warn";
 
   // FR-16: nạp danh sách khung giáo án (mặc định CV 5512).
   useEffect(() => {
@@ -176,59 +146,8 @@ export default function LessonForm() {
       .catch(() => setTemplates([]));
   }, []);
 
-  async function readFile(file) {
-    if (!file) return;
-    setError("");
-    setLowConfidence(false);
-    setUsedOcr(false);
-
-    // Chặn dung lượng ngay tại client (khớp giới hạn 10 MB của backend) — không gửi file
-    // quá lớn lên rồi mới nhận lỗi (đỡ chờ upload lâu + đỡ tải server free).
-    if (file.size > MAX_UPLOAD_BYTES) {
-      setError(
-        `File quá lớn (${(file.size / 1024 / 1024).toFixed(1)} MB) — tối đa ${MAX_UPLOAD_MB} MB. ` +
-          "Vui lòng chọn file nhỏ hơn.",
-      );
-      return;
-    }
-
-    // PDF: gửi backend trích text (FR-02). Nội dung dùng cho RAG, không hiển thị để rà tay.
-    if (/\.pdf$/i.test(file.name)) {
-      setExtracting(true);
-      try {
-        const res = await api.extractPdf(file);
-        setF((prev) => ({ ...prev, source_text: res.text || "" }));
-        setSourceName(file.name);
-        setLowConfidence(Boolean(res.low_confidence));
-        setUsedOcr(Boolean(res.used_ocr));
-        if (res.low_confidence) {
-          setError(
-            "PDF scan có trang chưa trích được — thử file rõ hơn, hoặc kiểm tra lại ở bước rà giáo án.",
-          );
-        }
-      } catch (err) {
-        setError(err.message || "Không trích được text từ PDF.");
-      } finally {
-        setExtracting(false);
-      }
-      return;
-    }
-
-    // .txt / .md: đọc trực tiếp trong trình duyệt.
-    if (!/\.(txt|md)$/i.test(file.name)) {
-      setError("Chỉ hỗ trợ file .pdf, .txt hoặc .md.");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      setF((prev) => ({ ...prev, source_text: String(reader.result || "") }));
-      setSourceName(file.name);
-    };
-    reader.readAsText(file);
-  }
-
   // Chọn 1 tài liệu mẫu: điền sẵn thông tin bài (vì đính nguồn sẽ KHÓA mục thông tin)
-  // rồi tải PDF từ public và đưa qua readFile để trích như upload bình thường.
+  // rồi tải PDF từ public và đưa qua extractFile để trích như upload bình thường.
   async function pickSample(s) {
     if (extracting) return;
     setError("");
@@ -236,24 +155,32 @@ export default function LessonForm() {
       ...prev,
       title: s.title,
       grade_level: s.grade_level,
-      textbook_series: s.textbook_series,
+      textbook_series: TEXTBOOK_SERIES,
     }));
     try {
       const resp = await fetch(s.file);
       if (!resp.ok) throw new Error("Không tải được tài liệu mẫu.");
       const blob = await resp.blob();
-      await readFile(new File([blob], `${s.label}.pdf`, { type: "application/pdf" }));
+      await extractFile(new File([blob], `${s.label}.pdf`, { type: "application/pdf" }));
     } catch (err) {
       setError(err.message || "Không tải được tài liệu mẫu.");
     }
   }
 
-  function clearSource() {
-    setSourceName("");
-    setLowConfidence(false);
-    setUsedOcr(false);
-    setError("");
-    setF((prev) => ({ ...prev, source_text: "" }));
+  // "Hủy" = BỎ hẳn bản nháp rồi về Dashboard (khác với chỉ rời trang — rời trang vẫn giữ nháp
+  // để quay lại). Có nội dung/đang trích -> hỏi xác nhận tránh mất nhầm (OCR mất 30-40s).
+  function handleCancel() {
+    if (extracting || sourceName || f.title.trim()) {
+      setConfirmCancel(true);
+    } else {
+      resetDraft();
+      navigate("/app");
+    }
+  }
+  function discardAndLeave() {
+    setConfirmCancel(false);
+    resetDraft(); // dừng trích (nếu đang) + xóa nháp + localStorage
+    navigate("/app");
   }
 
   async function createProject() {
@@ -275,13 +202,33 @@ export default function LessonForm() {
       fileRef.current?.focus?.();
       return;
     }
-    // Chặn khi tên bài KHÔNG khớp tài liệu nguồn (vd gõ "Bài 7…" nhưng upload PDF Bài 2)
-    // -> tránh giáo án bám nhầm nguồn. Tài liệu ngắn/không đọc được thì không chặn.
-    if (f.source_text.trim() && !titleMatchesSource(titleTrim, f.source_text)) {
+    // BẮT BUỘC có tài liệu nguồn: giá trị cốt lõi của app là giáo án BÁM SÁT SGK qua RAG —
+    // không có nguồn thì RAG trả rỗng, khung sinh ra không bám sách. Chặn tại đây (còn Đổi/xóa
+    // file để thay). GV không có file dùng SAMPLE_DOCS bên dưới.
+    if (!f.source_text.trim()) {
       setError(
-        'Tên bài không khớp với tài liệu nguồn đã tải lên. Hãy kiểm tra lại tên bài, ' +
-          'hoặc bấm "Đổi file" để chọn đúng tài liệu của bài này.',
+        "Vui lòng đính kèm tài liệu nguồn (SGK) để giáo án bám sát sách. Tải file PDF/.txt/.md " +
+          "hoặc chọn một tài liệu mẫu bên dưới.",
       );
+      return;
+    }
+    // CHẶN CỨNG khi LLM khẳng định (chắc chắn, không degrade) tài liệu KHÔNG phải môn Hóa —
+    // app chỉ hỗ trợ Hóa, nguồn lạc môn làm RAG bám sai. Chưa chắc/degraded thì KHÔNG chặn.
+    if (ccTone === "bad") {
+      setError(
+        "Tài liệu nguồn không phải nội dung môn Hóa học nên chưa thể soạn bài. " +
+          (contentCheck?.reason ? `${contentCheck.reason} ` : "") +
+          'Hãy bấm "Đổi / xóa file" để chọn tài liệu Hóa học.',
+      );
+      return;
+    }
+    // Cảnh báo MỀM khi số bài lệch (gõ "Bài 7" nhưng tài liệu là "Bài 2") -> có thể up nhầm
+    // bài. KHÔNG chặn cứng (khớp tên do LLM/nhãn lo) — hỏi xác nhận, GV vẫn tiếp tục được.
+    const detectedLesson = contentCheck?.detected_lesson || _ocrLessonTitle(f.source_text);
+    const baiTyped = _baiNumber(titleTrim);
+    const baiDoc = _baiNumber(detectedLesson);
+    if (baiTyped && baiDoc && baiTyped !== baiDoc && !mismatchAckRef.current) {
+      setConfirmMismatch({ detected: detectedLesson });
       return;
     }
     setSaving(true);
@@ -293,7 +240,8 @@ export default function LessonForm() {
         subject: "chemistry",
         grade_level: Number(f.grade_level),
         duration_minutes: numPeriods * 45, // 45 phút/tiết
-        textbook_series: f.textbook_series,
+        textbook_series: TEXTBOOK_SERIES, // app chỉ dùng Kết nối tri thức
+
         lesson_name: title,
         num_periods: numPeriods,
         template_id: f.template_id,
@@ -306,6 +254,9 @@ export default function LessonForm() {
           content: f.source_text,
         });
       }
+      // Đã tạo xong -> dọn nháp toàn cục để lần sau vào form là trắng (state sống ở context
+      // nên không tự mất khi rời trang như trước).
+      resetDraft();
       // Vào thẳng Editor để giáo viên tạo khung theo flow từng bước (có duyệt giữa chừng).
       navigate(`/projects/${project.id}`);
     } catch (err) {
@@ -323,7 +274,8 @@ export default function LessonForm() {
         <div className="lesson-hero-text">
           <h1>Tạo bài học mới</h1>
           <p>
-            Nhập thông tin bài học và (tùy chọn) tài liệu nguồn để AI tạo nháp giáo án.
+            Nhập thông tin bài học và <b>tài liệu nguồn</b> để AI tạo nháp giáo án bám sát
+            sách.
           </p>
         </div>
       </div>
@@ -337,23 +289,20 @@ export default function LessonForm() {
             </span>
             <div>
               <h3 className="section-title">Thông tin bài học</h3>
-              <p className="section-sub">Bối cảnh cơ bản để AI tạo nháp đúng trọng tâm.</p>
             </div>
           </div>
 
           <div className="field">
-            <label htmlFor="title">Tên bài *</label>
-            {/* Tên bài là trường BẮT BUỘC và do GV tự nhập (không suy từ file) -> KHÔNG khóa
-                theo nguồn như bộ sách/khối lớp; chỉ chặn trong lúc đang OCR. Nếu khóa theo
-                lockInfo, ai upload PDF TRƯỚC khi nhập tên sẽ bị nhốt: tên rỗng mà không sửa
-                được -> không "Soạn bài" được (phải Đổi file mới mở, nhưng thao tác đó xóa nguồn). */}
+            <label htmlFor="title">Tên bài</label>
+            {/* Mọi trường thông tin bài học chỉ bị khóa TRONG LÚC đang OCR (extracting);
+                sau khi trích xong GV vẫn sửa lại được. */}
             {lessonOptions.length > 0 ? (
               <LessonCombobox
                 id="title"
                 value={f.title}
                 onChange={(v) => setF((prev) => ({ ...prev, title: v }))}
                 options={lessonOptions}
-                placeholder="Chọn bài trong danh sách hoặc gõ tên bài"
+                placeholder="Chọn hoặc nhập tên bài"
                 disabled={extracting}
               />
             ) : (
@@ -369,14 +318,14 @@ export default function LessonForm() {
 
           <div className="row">
             <div className="col">
-              <label>Bộ sách</label>
+              <label>Khối lớp</label>
               <SelectMenu
                 block
-                value={f.textbook_series}
-                options={SERIES_OPTIONS}
-                disabled={lockInfo}
-                ariaLabel="Bộ sách"
-                onChange={(v) => setCatalogKey("textbook_series")({ target: { value: v } })}
+                value={String(f.grade_level)}
+                options={GRADE_OPTIONS}
+                disabled={extracting}
+                ariaLabel="Khối lớp"
+                onChange={(v) => setCatalogKey("grade_level")({ target: { value: v } })}
               />
             </div>
             <div className="col col-narrow">
@@ -387,23 +336,12 @@ export default function LessonForm() {
                 min={1}
                 value={f.num_periods}
                 onChange={set("num_periods")}
-                disabled={lockInfo}
+                disabled={extracting}
               />
             </div>
           </div>
 
           <div className="row">
-            <div className="col">
-              <label>Khối lớp</label>
-              <SelectMenu
-                block
-                value={String(f.grade_level)}
-                options={GRADE_OPTIONS}
-                disabled={lockInfo}
-                ariaLabel="Khối lớp"
-                onChange={(v) => setCatalogKey("grade_level")({ target: { value: v } })}
-              />
-            </div>
             <div className="col">
               <label>Khung giáo án</label>
               <SelectMenu
@@ -414,7 +352,7 @@ export default function LessonForm() {
                     ? templates.map((t) => ({ value: t.id, label: shortTemplateName(t.name) }))
                     : [{ value: "cv5512", label: "Khung CV 5512" }]
                 }
-                disabled={lockInfo}
+                disabled={extracting}
                 ariaLabel="Khung giáo án"
                 onChange={(v) => set("template_id")({ target: { value: v } })}
               />
@@ -433,7 +371,6 @@ export default function LessonForm() {
             </span>
             <div>
               <h3 className="section-title">Tài liệu nguồn</h3>
-              <p className="section-sub">Giúp giáo án bám sát sách giáo khoa.</p>
             </div>
           </div>
 
@@ -446,8 +383,14 @@ export default function LessonForm() {
               </span>
               <div className="status-body">
                 <p className="status-title">Đang xử lý file PDF…</p>
-                <p className="status-sub">Đang trích nội dung từ tài liệu, vui lòng đợi.</p>
+                <p className="status-sub">
+                  Hệ thống đang trích xuất nội dung từ file PDF. Quá trình này có thể mất 30–40
+                  giây. Bạn có thể rời trang, dữ liệu đã nhập vẫn được lưu.
+                </p>
               </div>
+              <button type="button" className="status-action" onClick={cancelExtract}>
+                <Icon name="x" /> Huỷ
+              </button>
               <span className="status-progress" aria-hidden="true" />
             </div>
           ) : sourceName ? (
@@ -463,9 +406,38 @@ export default function LessonForm() {
                   </p>
                 </div>
                 <button type="button" className="status-action" onClick={clearSource}>
-                  <Icon name="upload" /> Đổi file
+                  <Icon name="upload" /> Đổi / xóa file
                 </button>
               </div>
+
+              {/* Trạng thái kiểm nội dung (plan B): tiêu đề + dòng verdict + mô tả. */}
+              {contentCheck && (
+                <div className={`content-status ${ccTone}`}>
+                  <p className="content-status-head">Trạng thái kiểm tra</p>
+                  <p className={`content-status-line ${ccTone}`}>
+                    {ccTone === "ok" ? (
+                      <>
+                        <Icon name="checkCircle" /> Phù hợp với môn Hóa học
+                      </>
+                    ) : ccTone === "bad" ? (
+                      <>
+                        <Icon name="warning" /> Không phải tài liệu môn Hóa học
+                      </>
+                    ) : (
+                      <>
+                        <Icon name="info" /> Chưa chắc chắn
+                      </>
+                    )}
+                  </p>
+                  <p className="content-status-desc">
+                    {ccTone === "ok"
+                      ? "EduDraft hiện chỉ hỗ trợ môn Hóa học. Tài liệu này có thể dùng làm nguồn để soạn bài."
+                      : ccTone === "bad"
+                      ? `EduDraft hiện chỉ hỗ trợ môn Hóa học nên chưa thể soạn bài với tài liệu này.${contentCheck.reason ? ` ${contentCheck.reason}` : ""} Hãy bấm “Đổi / xóa file” để chọn tài liệu Hóa học.`
+                      : "Chưa xác định rõ đây có phải tài liệu Hóa học — nên kiểm tra lại. Vẫn dùng được để soạn bài."}
+                  </p>
+                </div>
+              )}
 
               {lowConfidence && (
                 <p className="banner warn-banner small">
@@ -510,7 +482,7 @@ export default function LessonForm() {
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => {
                   e.preventDefault();
-                  readFile(e.dataTransfer.files?.[0]);
+                  extractFile(e.dataTransfer.files?.[0]);
                 }}
               >
                 <span className="dropzone-ic">
@@ -527,7 +499,7 @@ export default function LessonForm() {
                   ref={fileRef}
                   type="file"
                   accept=".pdf,.txt,.md"
-                  onChange={(e) => readFile(e.target.files?.[0])}
+                  onChange={(e) => extractFile(e.target.files?.[0])}
                   style={{ display: "none" }}
                 />
               </label>
@@ -535,7 +507,7 @@ export default function LessonForm() {
               {/* Chưa có tài liệu? Dùng thử SGK mẫu có sẵn. */}
               <div className="sample-docs">
                 <p className="sample-docs-head">
-                  Chưa có tài liệu? Dùng thử <b>SGK Hóa 10 (Cánh Diều)</b> có sẵn:
+                  Chưa có tài liệu? Dùng thử <b>các file SGK</b> có sẵn:
                 </p>
                 <div className="sample-docs-list">
                   {SAMPLE_DOCS.map((s) => (
@@ -556,23 +528,45 @@ export default function LessonForm() {
           )}
         </section>
 
-        {error && (
+        {(error || extractError) && (
           <p className="banner warn-banner" role="alert">
-            <Icon name="warning" /> {error}
+            <Icon name="warning" /> {error || extractError}
+          </p>
+        )}
+
+        {/* Lý do nút "Soạn bài" bị khóa khi đang soạn một bài khác (chỉ 1 bài/lần). */}
+        {!saving && gen && (
+          <p className="banner info-banner small" role="status">
+            <Icon name="lock" />
+            <span>
+              Nút “Soạn bài” tạm khóa vì <b>đang soạn một bài khác</b> (mỗi lúc chỉ chạy 1 bài).{" "}
+              <button type="button" className="linklike" onClick={() => navigate(`/projects/${gen.projectId}`)}>
+                Mở bài đang chạy
+              </button>{" "}
+              — xong bài đó là tạo tiếp được.
+            </span>
           </p>
         )}
 
         {/* Hành động */}
         <div className="form-actions">
-          <button type="button" className="btn" onClick={() => navigate("/app")} disabled={saving}>
+          <button type="button" className="btn" onClick={handleCancel} disabled={saving}>
             <Icon name="arrowLeft" /> Hủy
           </button>
           <button
             type="button"
             className="btn btn-cta"
             onClick={createProject}
-            disabled={saving || extracting || Boolean(gen)}
-            title={gen ? "Đang soạn một bài khác — vui lòng đợi tạo xong rồi hãy tạo bài mới" : undefined}
+            disabled={saving || extracting || Boolean(gen) || ccTone === "bad"}
+            title={
+              gen
+                ? "Đang soạn một bài khác — vui lòng đợi tạo xong rồi hãy tạo bài mới"
+                : extracting
+                ? "Đang trích tài liệu nguồn — đợi trích xong rồi soạn bài"
+                : ccTone === "bad"
+                ? "Tài liệu nguồn không phải môn Hóa học — hãy đổi file Hóa học để soạn bài"
+                : undefined
+            }
           >
             {saving ? <Icon name="clock" className="spin" /> : <Icon name="arrowRight" />}
             {saving ? "Đang tạo…" : "Soạn bài"}
@@ -599,6 +593,36 @@ export default function LessonForm() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmCancel}
+        title="Huỷ bài đang soạn?"
+        message={
+          extracting
+            ? "Đang trích tài liệu — huỷ sẽ dừng trích và xoá thông tin đã nhập. Bạn sẽ về Trang chủ."
+            : "Thông tin đã nhập và tài liệu đã đính kèm sẽ bị xoá. Bạn sẽ về Trang chủ."
+        }
+        confirmLabel="Huỷ bỏ bài"
+        danger
+        onCancel={() => setConfirmCancel(false)}
+        onConfirm={discardAndLeave}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmMismatch)}
+        title="Tài liệu có vẻ khác bài đang soạn"
+        message={
+          `Bạn đang soạn "${f.title.trim()}" nhưng tài liệu đính kèm có vẻ là ` +
+          `"${confirmMismatch?.detected || ""}". Có thể bạn tải nhầm file. Vẫn tiếp tục?`
+        }
+        confirmLabel="Vẫn tiếp tục"
+        onCancel={() => setConfirmMismatch(null)}
+        onConfirm={() => {
+          mismatchAckRef.current = true;
+          setConfirmMismatch(null);
+          createProject();
+        }}
+      />
     </div>
   );
 }

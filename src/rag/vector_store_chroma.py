@@ -3,6 +3,7 @@
 Lưu ý: Render free filesystem ephemeral -> kho này RESET khi service ngủ. Để cache sống
 qua restart prod, dùng backend "pgvector" (vector_store_pg.py). Chọn qua VECTOR_BACKEND.
 """
+
 from __future__ import annotations
 
 import logging
@@ -17,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 
 @lru_cache
-def get_collection():
+def get_collection() -> Any:
     """Return the configured Chroma collection."""
     try:
         import chromadb
@@ -176,7 +177,5 @@ def query_chunks(
     # Fallback mềm: lọc content_type ra rỗng -> query lại bỏ lọc (vẫn giữ project_id).
     # Dùng lại query_embedding -> không tốn thêm call embed.
     if not out and content_types:
-        return query_chunks(
-            query, top_k=top_k, project_id=project_id, query_embedding=query_embedding
-        )
+        return query_chunks(query, top_k=top_k, project_id=project_id, query_embedding=query_embedding)
     return out

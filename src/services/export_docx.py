@@ -1,4 +1,5 @@
 """Export giáo án ra DOCX theo khung CV 5512 (Phụ lục IV) — công thức hóa học subscript."""
+
 from __future__ import annotations
 
 import base64
@@ -49,7 +50,7 @@ def _new_doc() -> DocxDocument:
     return doc
 
 
-def _add_chem(paragraph, text: str) -> None:
+def _add_chem(paragraph: Any, text: str) -> None:
     """Thêm text vào paragraph, hạ chỉ số dưới cho chữ số trong công thức."""
     for segment, is_sub in formula_runs(str(text)):
         run = paragraph.add_run(segment)
@@ -86,7 +87,7 @@ def _rt_css_color(style: str, prop: str) -> RGBColor | None:
     return None
 
 
-def _rt_text_runs(par, text: str, marks: dict, chem: bool) -> None:
+def _rt_text_runs(par: Any, text: str, marks: dict, chem: bool) -> None:
     """1 đoạn text -> run có định dạng; vẫn tự hạ subscript công thức hóa (trừ khi
     đoạn đó đã nằm trong sub/sup do GV tự đặt)."""
     if chem and not (marks.get("sub") or marks.get("sup")):
@@ -114,7 +115,7 @@ def _rt_text_runs(par, text: str, marks: dict, chem: bool) -> None:
             font.subscript = True
 
 
-def _rt_add_hyperlink(par, url: str, text: str) -> None:
+def _rt_add_hyperlink(par: Any, url: str, text: str) -> None:
     """Hyperlink thật trong docx (relationship + w:hyperlink), xanh gạch chân."""
     if not url:
         par.add_run(text)
@@ -139,7 +140,7 @@ def _rt_add_hyperlink(par, url: str, text: str) -> None:
     par._p.append(link)  # noqa: SLF001 - python-docx chưa có API hyperlink công khai
 
 
-def _rt_inline(par, node, marks: dict, chem: bool) -> None:
+def _rt_inline(par: Any, node: Any, marks: dict, chem: bool) -> None:
     """Đệ quy phần INLINE của 1 block: text/mark lồng nhau -> run."""
     from bs4 import NavigableString, Tag
 
@@ -182,7 +183,7 @@ def _rt_inline(par, node, marks: dict, chem: bool) -> None:
         _rt_inline(par, child, m, chem)
 
 
-def render_rich(container, html: str, *, first_paragraph=None, chem: bool = True) -> None:
+def render_rich(container: Any, html: str, *, first_paragraph: Any = None, chem: bool = True) -> None:
     """Đổ rich text vào Document hoặc ô bảng (_Cell).
 
     ``first_paragraph``: paragraph có sẵn để dùng cho block đầu (ô bảng có sẵn
@@ -193,7 +194,8 @@ def render_rich(container, html: str, *, first_paragraph=None, chem: bool = True
     soup = BeautifulSoup(html, "html.parser")
     state = {"first": first_paragraph}
 
-    def next_par(style: str | None = None):
+    def next_par(style: str | None = None) -> Any:
+        """Lấy paragraph kế tiếp: tái dùng ``first`` nếu còn, không thì thêm mới vào container."""
         par = state["first"]
         if par is not None:
             state["first"] = None
@@ -208,7 +210,8 @@ def render_rich(container, html: str, *, first_paragraph=None, chem: bool = True
         except (KeyError, ValueError):
             return container.add_paragraph()
 
-    def render_list(list_tag, style: str) -> None:
+    def render_list(list_tag: Any, style: str) -> None:
+        """Render <ul>/<ol> thành các paragraph list (docx phẳng 1 cấp, list lồng render tiếp sau)."""
         for li in list_tag.find_all("li", recursive=False):
             # Danh sách lồng trong li: tách ra render TIẾP SAU (docx phẳng 1 cấp).
             nested = li.find_all(["ul", "ol"], recursive=False)
@@ -232,20 +235,23 @@ def render_rich(container, html: str, *, first_paragraph=None, chem: bool = True
             _rt_inline(next_par(), child, {}, chem)
 
 
-def _heading(doc, text: str, level: int = 1) -> None:
+def _heading(doc: Any, text: str, level: int = 1) -> None:
     doc.add_heading(text, level=level)
 
 
-def _bullets(doc, items: list[Any], chem: bool = False) -> None:
+def _bullets(doc: Any, items: list[Any], chem: bool = False) -> None:
     for it in items:
         p = doc.add_paragraph(style="List Bullet")
-        if chem:
+        if is_rich(str(it)):
+            # Mục tiêu/bullet có định dạng (đậm/nghiêng/x₂…) -> đổ như run Word, không in thẻ thô.
+            render_rich(doc, str(it), first_paragraph=p, chem=chem)
+        elif chem:
             _add_chem(p, str(it))
         else:
             p.add_run(str(it))
 
 
-def _labeled(doc, label: str, value: str, chem: bool = True) -> None:
+def _labeled(doc: Any, label: str, value: str, chem: bool = True) -> None:
     """Một đoạn dạng '<label>: <value>' với label in đậm."""
     p = doc.add_paragraph()
     p.add_run(f"{label}: ").bold = True
@@ -258,7 +264,7 @@ def _labeled(doc, label: str, value: str, chem: bool = True) -> None:
         p.add_run(str(value))
 
 
-def _fill_cell(cell, text: str) -> None:
+def _fill_cell(cell: Any, text: str) -> None:
     """Đổ text nhiều dòng vào 1 ô bảng, mỗi dòng 1 paragraph, có subscript công thức."""
     if is_rich(text):
         render_rich(cell, str(text), first_paragraph=cell.paragraphs[0])
@@ -271,7 +277,7 @@ def _fill_cell(cell, text: str) -> None:
         _add_chem(para, line)
 
 
-def _activity_table(doc, to_chuc: str, san_pham: str) -> None:
+def _activity_table(doc: Any, to_chuc: str, san_pham: str) -> None:
     """Bảng 2 cột CV 5512: 'Hoạt động của GV và HS' | 'Dự kiến sản phẩm'."""
     table = doc.add_table(rows=2, cols=2)
     table.style = "Table Grid"
@@ -290,23 +296,58 @@ def _activity_table(doc, to_chuc: str, san_pham: str) -> None:
 
 # Nhãn tiếng Việt cho khóa JSON học liệu — trùng MV_LABELS bên FE để export/màn hình nhất quán.
 _MV_LABELS = {
-    "tasks": "Nhiệm vụ", "questions": "Câu hỏi", "question": "Câu hỏi", "answers": "Đáp án",
-    "answer": "Đáp án", "answer_key": "Đáp án", "options": "Lựa chọn", "explanation": "Giải thích",
-    "instructions": "Hướng dẫn tổ chức", "differentiation": "Phân hóa", "note": "Lưu ý",
-    "before": "Trước khi xem", "during": "Khi xem", "after": "Sau khi xem",
-    "offline_plan": "Phương án khi mất mạng", "description": "Mô tả", "blanks": "Ô cần điền",
-    "situation": "Tình huống", "product": "Yêu cầu sản phẩm", "checklist": "Tiêu chí đánh giá",
-    "guidance": "Gợi ý chấm", "criteria": "Tiêu chí", "rules": "Luật chơi", "content": "Nội dung",
-    "setup": "Chuẩn bị", "quiz": "Câu hỏi trắc nghiệm", "tieu_chi": "Tiêu chí", "id": "Số",
-    "image_url": "Hình minh họa", "image": "Hình minh họa",
-    "video_url": "Liên kết video", "video_link": "Liên kết video", "video": "Liên kết video",
-    "huong_dan": "Hướng dẫn", "huongdan": "Hướng dẫn", "guide": "Hướng dẫn",
+    "tasks": "Nhiệm vụ",
+    "questions": "Câu hỏi",
+    "question": "Câu hỏi",
+    "answers": "Đáp án",
+    "answer": "Đáp án",
+    "answer_key": "Đáp án",
+    "options": "Lựa chọn",
+    "explanation": "Giải thích",
+    "instructions": "Hướng dẫn tổ chức",
+    "differentiation": "Phân hóa",
+    "note": "Lưu ý",
+    "before": "Trước khi xem",
+    "during": "Khi xem",
+    "after": "Sau khi xem",
+    "offline_plan": "Phương án khi mất mạng",
+    "description": "Mô tả",
+    "blanks": "Ô cần điền",
+    "situation": "Tình huống",
+    "product": "Yêu cầu sản phẩm",
+    "checklist": "Tiêu chí đánh giá",
+    "guidance": "Gợi ý chấm",
+    "criteria": "Tiêu chí",
+    "rules": "Luật chơi",
+    "content": "Nội dung",
+    "setup": "Chuẩn bị",
+    "quiz": "Câu hỏi trắc nghiệm",
+    "tieu_chi": "Tiêu chí",
+    "id": "Số",
+    "image_url": "Hình minh họa",
+    "image": "Hình minh họa",
+    "video_url": "Liên kết video",
+    "video_link": "Liên kết video",
+    "video": "Liên kết video",
+    "huong_dan": "Hướng dẫn",
+    "huongdan": "Hướng dẫn",
+    "guide": "Hướng dẫn",
+    # Định hướng đáp án bản GV (LLM hay sinh key không dấu -> nếu thiếu sẽ hiện "Dinh huong dap an")
+    "dinh_huong_dap_an": "Định hướng đáp án",
+    "dinh_huong_tra_loi": "Định hướng trả lời",
+    "dinh_huong": "Định hướng",
     # Phân hóa (key tiếng Anh do LLM sinh ra)
-    "for_struggling_students": "Học sinh cần hỗ trợ", "struggling_students": "Học sinh cần hỗ trợ",
-    "struggling": "Học sinh cần hỗ trợ", "basic": "Học sinh cần hỗ trợ", "ho_tro": "Học sinh cần hỗ trợ",
-    "for_advanced_students": "Học sinh khá giỏi", "advanced_students": "Học sinh khá giỏi",
-    "advanced": "Học sinh khá giỏi", "mo_rong": "Học sinh khá giỏi",
-    "standard": "Học sinh đại trà", "dat_yeu_cau": "Học sinh đại trà",
+    "for_struggling_students": "Học sinh cần hỗ trợ",
+    "struggling_students": "Học sinh cần hỗ trợ",
+    "struggling": "Học sinh cần hỗ trợ",
+    "basic": "Học sinh cần hỗ trợ",
+    "ho_tro": "Học sinh cần hỗ trợ",
+    "for_advanced_students": "Học sinh khá giỏi",
+    "advanced_students": "Học sinh khá giỏi",
+    "advanced": "Học sinh khá giỏi",
+    "mo_rong": "Học sinh khá giỏi",
+    "standard": "Học sinh đại trà",
+    "dat_yeu_cau": "Học sinh đại trà",
 }
 
 
@@ -335,7 +376,7 @@ def _dict_item_line(item: dict[str, Any]) -> str:
     return " — ".join(parts)
 
 
-def _render_value(doc, value: Any) -> None:
+def _render_value(doc: Any, value: Any) -> None:
     """Đổ 1 giá trị (chuỗi/mảng/object) ra docx: mảng -> bullet, object -> đệ quy."""
     if isinstance(value, list):
         for item in value:
@@ -351,7 +392,7 @@ def _render_value(doc, value: Any) -> None:
         _add_chem(doc.add_paragraph(), str(value))
 
 
-def _add_data_uri_image(doc, value: Any) -> bool:
+def _add_data_uri_image(doc: Any, value: Any) -> bool:
     """Nhúng ảnh base64 data URI ('data:image/...;base64,...') vào docx. True nếu chèn được."""
     if not isinstance(value, str) or not value.startswith("data:image"):
         return False
@@ -363,7 +404,7 @@ def _add_data_uri_image(doc, value: Any) -> bool:
         return False
 
 
-def _render_view(doc, view: Any) -> None:
+def _render_view(doc: Any, view: Any) -> None:
     """Render 1 view (student_view/teacher_view): mỗi khóa là 1 mục in đậm + nội dung.
 
     Khóa ảnh (image_url/image): chèn HÌNH; ảnh trống/URL hết hạn -> bỏ qua (không in base64/URL).
@@ -381,7 +422,7 @@ def _render_view(doc, view: Any) -> None:
         _render_value(doc, value)
 
 
-def _render_generated_materials(doc, draft: dict[str, Any], view_key: str) -> int:
+def _render_generated_materials(doc: Any, draft: dict[str, Any], view_key: str) -> int:
     """Render danh sách học liệu đã sinh theo 1 view (student_view/teacher_view).
 
     Trả số học liệu đã render (0 nếu không có) -> caller quyết định in tiêu đề mục."""
@@ -407,9 +448,8 @@ def _periods(project: dict[str, Any]) -> str:
     return str(max(1, math.ceil(minutes / 45)))
 
 
-def build_docx(
-    project: dict[str, Any], draft: dict[str, Any], _checklist: list[dict[str, Any]] | None = None
-) -> bytes:
+def build_docx(project: dict[str, Any], draft: dict[str, Any], _checklist: list[dict[str, Any]] | None = None) -> bytes:
+    """Dựng file .docx giáo án 5512 hoàn chỉnh từ project + draft; trả về bytes để tải về."""
     doc = _new_doc()
 
     # --- Header CV 5512: Trường / Tổ / Giáo viên (để trống cho GV điền) ---
@@ -426,12 +466,6 @@ def build_docx(
         f"Lớp: {project.get('grade_level', '')}\n"
         f"Thời gian thực hiện: {_periods(project)} tiết"
     )
-
-    warn = doc.add_paragraph()
-    warn.add_run(
-        "⚠ Bản nháp do AI tạo. Giáo viên cần kiểm tra phương trình, đáp án và "
-        "an toàn thí nghiệm trước khi sử dụng."
-    ).bold = True
 
     if draft.get("lesson_overview"):
         if is_rich(draft["lesson_overview"]):
@@ -470,15 +504,11 @@ def build_docx(
     _phu_luc_by_phase: dict[str, list[str]] = {}
     for _m in draft.get("generated_materials") or []:
         if _m.get("approved") and _m.get("appendix_no"):
-            _phu_luc_by_phase.setdefault(_m.get("phase_id", ""), []).append(
-                f"Phụ lục {_m['appendix_no']}"
-            )
+            _phu_luc_by_phase.setdefault(_m.get("phase_id", ""), []).append(f"Phụ lục {_m['appendix_no']}")
     for idx, step in enumerate(draft.get("procedure", []) or [], start=1):
         phase = str(step.get("phase", "")) or f"Hoạt động {idx}"
         mins = step.get("duration_minutes", "")
-        doc.add_paragraph(
-            f"{phase} ({mins} phút)" if mins != "" else phase, style="Heading 3"
-        )
+        doc.add_paragraph(f"{phase} ({mins} phút)" if mins != "" else phase, style="Heading 3")
         if step.get("muc_tieu"):
             _labeled(doc, "a) Mục tiêu", step["muc_tieu"])
         if step.get("noi_dung"):
@@ -532,9 +562,7 @@ def build_docx(
 
     # --- PHỤ LỤC: học liệu bổ sung (ngoài khung CV 5512) ---
     # Phiếu học tập KHÔNG còn ở đây — đã render trong từng hoạt động ở mục III (hướng A).
-    has_appendix = any(
-        draft.get(k) for k in ("quiz", "answer_key", "slide_outline", "homework")
-    )
+    has_appendix = any(draft.get(k) for k in ("quiz", "answer_key", "slide_outline", "homework"))
     if has_appendix:
         _heading(doc, "PHỤ LỤC — HỌC LIỆU & ĐÁNH GIÁ")
 

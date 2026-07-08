@@ -1,4 +1,5 @@
 """SQLAlchemy ORM models — 4 bảng tối thiểu cho MVP (mục 8.3)."""
+
 from __future__ import annotations
 
 from datetime import UTC, datetime
@@ -9,6 +10,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -41,9 +43,7 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 
-    projects: Mapped[list[LessonProject]] = relationship(
-        back_populates="owner", cascade="all, delete-orphan"
-    )
+    projects: Mapped[list[LessonProject]] = relationship(back_populates="owner", cascade="all, delete-orphan")
 
 
 class LessonProject(Base):
@@ -77,12 +77,8 @@ class LessonProject(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
 
     owner: Mapped[User] = relationship(back_populates="projects")
-    documents: Mapped[list[Document]] = relationship(
-        back_populates="project", cascade="all, delete-orphan"
-    )
-    drafts: Mapped[list[Draft]] = relationship(
-        back_populates="project", cascade="all, delete-orphan"
-    )
+    documents: Mapped[list[Document]] = relationship(back_populates="project", cascade="all, delete-orphan")
+    drafts: Mapped[list[Draft]] = relationship(back_populates="project", cascade="all, delete-orphan")
 
 
 class Document(Base):
@@ -107,18 +103,12 @@ class LessonShare(Base):
     """Chia sẻ 1 giáo án cho user khác xem (role hiện hỗ trợ 'viewer' = chỉ xem)."""
 
     __tablename__ = "lesson_shares"
-    __table_args__ = (
-        UniqueConstraint("project_id", "shared_with_user_id", name="uq_share_project_user"),
-    )
+    __table_args__ = (UniqueConstraint("project_id", "shared_with_user_id", name="uq_share_project_user"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    project_id: Mapped[int] = mapped_column(
-        ForeignKey("lesson_projects.id"), index=True
-    )
+    project_id: Mapped[int] = mapped_column(ForeignKey("lesson_projects.id"), index=True)
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
-    shared_with_user_id: Mapped[int] = mapped_column(
-        ForeignKey("users.id"), index=True
-    )
+    shared_with_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     role: Mapped[str] = mapped_column(String(20), default="viewer")  # viewer | editor
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 
@@ -127,12 +117,13 @@ class UsageEvent(Base):
     """1 lượt gọi LLM: token/độ trễ/chi phí ước tính, quy về user -> đo usage & cost."""
 
     __tablename__ = "usage_events"
+    # Aggregation usage/quota theo user thường lọc user_id + cửa sổ created_at (tháng).
+    # Index gộp giúp gom số liệu cho user của TRANG hiện tại mà không quét toàn bảng.
+    __table_args__ = (Index("ix_usage_events_user_created", "user_id", "created_at"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     request_id: Mapped[str] = mapped_column(String(32), default="", index=True)
-    user_id: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id"), nullable=True, index=True
-    )
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
     project_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     kind: Mapped[str] = mapped_column(String(40), default="llm")  # operation
     provider: Mapped[str] = mapped_column(String(40), default="", index=True)
@@ -155,9 +146,7 @@ class AdminAuditLog(Base):
     __tablename__ = "admin_audit_logs"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    actor_user_id: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id"), nullable=True, index=True
-    )
+    actor_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
     action: Mapped[str] = mapped_column(String(60), index=True)
     target_type: Mapped[str] = mapped_column(String(30), default="")
     target_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
@@ -176,9 +165,7 @@ class UserQuota(Base):
     __tablename__ = "user_quotas"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    user_id: Mapped[int] = mapped_column(
-        ForeignKey("users.id"), unique=True, index=True
-    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True, index=True)
     monthly_cost_limit: Mapped[float | None] = mapped_column(Float, nullable=True)
     monthly_token_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
     monthly_lesson_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -197,9 +184,7 @@ class SupportMessage(Base):
     __tablename__ = "support_messages"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    user_id: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id"), nullable=True, index=True
-    )
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
     kind: Mapped[str] = mapped_column(String(20), default="support", index=True)  # support|feedback
     category: Mapped[str] = mapped_column(String(40), default="")  # loại góp ý (idea/issue/...)
     email: Mapped[str] = mapped_column(String(255), default="")
@@ -227,17 +212,20 @@ class Group(Base):
 
 
 class GroupMember(Base):
-    """Thành viên tổ. role: to_truong | gv_lau_nam | gv_moi — quyền quản trị chỉ tổ trưởng."""
+    """Thành viên tổ. role: to_truong | gv_lau_nam | gv_moi — quyền quản trị chỉ tổ trưởng.
+
+    status: active = thành viên chính thức; pending = đã nhập mã mời, đang CHỜ tổ trưởng
+    duyệt (chưa vào được nội dung tổ). Chỉ khi tổ trưởng duyệt mới chuyển sang active.
+    """
 
     __tablename__ = "group_members"
-    __table_args__ = (
-        UniqueConstraint("group_id", "user_id", name="uq_group_member"),
-    )
+    __table_args__ = (UniqueConstraint("group_id", "user_id", name="uq_group_member"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     group_id: Mapped[int] = mapped_column(ForeignKey("groups.id"), index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     role: Mapped[str] = mapped_column(String(20), default="gv_moi")
+    status: Mapped[str] = mapped_column(String(20), default="active", index=True)
     joined_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 
 
@@ -245,9 +233,7 @@ class GroupLesson(Base):
     """Giáo án chia sẻ vào tổ (live-view, không snapshot). status: shared | approved."""
 
     __tablename__ = "group_lessons"
-    __table_args__ = (
-        UniqueConstraint("group_id", "project_id", name="uq_group_lesson"),
-    )
+    __table_args__ = (UniqueConstraint("group_id", "project_id", name="uq_group_lesson"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     group_id: Mapped[int] = mapped_column(ForeignKey("groups.id"), index=True)
@@ -268,9 +254,7 @@ class GroupMessage(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     group_id: Mapped[int] = mapped_column(ForeignKey("groups.id"), index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
-    project_id: Mapped[int | None] = mapped_column(
-        ForeignKey("lesson_projects.id"), nullable=True, index=True
-    )
+    project_id: Mapped[int | None] = mapped_column(ForeignKey("lesson_projects.id"), nullable=True, index=True)
     content: Mapped[str] = mapped_column(Text, default="")  # max 2000 validate ở schema
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now, index=True)
 
@@ -279,9 +263,7 @@ class Draft(Base):
     __tablename__ = "drafts"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    project_id: Mapped[int] = mapped_column(
-        ForeignKey("lesson_projects.id"), unique=True, index=True
-    )
+    project_id: Mapped[int] = mapped_column(ForeignKey("lesson_projects.id"), unique=True, index=True)
     content_json: Mapped[dict] = mapped_column(JSON, default=dict)
     checklist_json: Mapped[list] = mapped_column(JSON, default=list)
     source_chunks_json: Mapped[list] = mapped_column(JSON, default=list)

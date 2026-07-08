@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api.js";
+import { formatDate } from "../utils/datetime.js";
 
 const DOC_STATUS = {
   uploaded: { label: "Đã tải lên", cls: "draft" },
@@ -21,7 +22,7 @@ function ext(name) {
 
 function fmtDate(s) {
   try {
-    return new Date(s).toLocaleDateString("vi-VN");
+    return formatDate(s);
   } catch {
     return "";
   }

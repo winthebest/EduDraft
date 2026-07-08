@@ -11,6 +11,7 @@ của request đó (qua LogRecord factory). Lần theo 1 request hỏng: ``grep 
     with timed("node=core"):
         ...                      # -> log "node=core trong 12.34s"
 """
+
 from __future__ import annotations
 
 import logging
@@ -66,7 +67,8 @@ def install_request_id_log_factory() -> None:
     if getattr(old_factory, "_edudraft_patched", False):
         return
 
-    def factory(*args, **kwargs):
+    def factory(*args, **kwargs) -> logging.LogRecord:
+        """LogRecord factory bọc factory cũ, gắn thêm ``request_id`` từ contextvar."""
         record = old_factory(*args, **kwargs)
         record.request_id = request_id_var.get()
         return record

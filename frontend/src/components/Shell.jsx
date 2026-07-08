@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api.js";
 import { useAuth, isAnyAdmin } from "../auth.jsx";
 import { useGeneration } from "../generation.jsx";
+import { formatDateTime } from "../utils/datetime.js";
 import Toast from "./Toast.jsx";
 import ScrollTopButton from "./ScrollTopButton.jsx";
 
@@ -315,7 +316,7 @@ export default function Shell({ children }) {
                           <span className="tb-bell-item-top">
                             <span className="tb-bell-item-kind done">Đã tạo xong</span>
                             <span className="tb-bell-item-time">
-                              {new Date(n.time).toLocaleString("vi-VN", { hour12: false })}
+                              {formatDateTime(n.time)}
                             </span>
                           </span>
                           <span className="tb-bell-item-msg">{n.label}</span>
@@ -343,7 +344,7 @@ export default function Shell({ children }) {
                             </span>
                             {n.replied_at && (
                               <span className="tb-bell-item-time">
-                                {new Date(n.replied_at).toLocaleString("vi-VN", { hour12: false })}
+                                {formatDateTime(n.replied_at)}
                               </span>
                             )}
                           </span>
@@ -374,10 +375,6 @@ export default function Shell({ children }) {
                 <button type="button" className="tb-menu-item" role="menuitem" onClick={() => goSettings()}>
                   {ic.settings}
                   <span>Cài đặt</span>
-                </button>
-                <button type="button" className="tb-menu-item" role="menuitem" onClick={() => goSettings("preferences")}>
-                  {ic.sliders}
-                  <span>Tùy chọn</span>
                 </button>
                 <button type="button" className="tb-menu-item" role="menuitem" onClick={() => goSettings("subscription")}>
                   {ic.card}

@@ -1,10 +1,12 @@
 """Project CRUD + chia sẻ giáo án (mục 9)."""
+
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Response, status
 
 from src.api.deps import DbDep, UserDep
 from src.api.lesson.common import User, get_owned, get_readable, to_out
+from src.models.db_models import LessonShare
 from src.models.schemas import (
     ProjectCreate,
     ProjectOut,
@@ -21,11 +23,13 @@ router = APIRouter(prefix="/projects", tags=["projects"])
 
 @router.get("", response_model=list[ProjectOut])
 async def list_projects(db: DbDep, user: UserDep) -> list[ProjectOut]:
+    """Danh sách giáo án của user (mới cập nhật trước)."""
     return [to_out(db, p) for p in repositories.list_projects(db, user.id)]
 
 
 @router.post("", response_model=ProjectOut, status_code=status.HTTP_201_CREATED)
 async def create_project(payload: ProjectCreate, db: DbDep, user: UserDep) -> ProjectOut:
+    """Tạo giáo án mới; chặn prompt-injection ở text giáo viên nhập."""
     data = payload.model_dump()
     data["classroom_context"] = payload.classroom_context.model_dump()
     guardrails.enforce_project_text(data)  # chặn prompt-injection ở text giáo viên nhập
@@ -52,6 +56,7 @@ async def shared_with_me(db: DbDep, user: UserDep) -> list[ProjectOut]:
 
 @router.get("/{project_id}", response_model=ProjectOut)
 async def get_project(project_id: int, db: DbDep, user: UserDep) -> ProjectOut:
+    """Chi tiết 1 giáo án user được đọc (sở hữu / được chia sẻ / trong tổ)."""
     project, access = get_readable(db, project_id, user)
     owner_name = ""
     if access != "owner":
@@ -61,9 +66,8 @@ async def get_project(project_id: int, db: DbDep, user: UserDep) -> ProjectOut:
 
 
 @router.put("/{project_id}", response_model=ProjectOut)
-async def update_project(
-    project_id: int, payload: ProjectUpdate, db: DbDep, user: UserDep
-) -> ProjectOut:
+async def update_project(project_id: int, payload: ProjectUpdate, db: DbDep, user: UserDep) -> ProjectOut:
+    """Cập nhật metadata giáo án (chỉ chủ sở hữu)."""
     project = get_owned(db, project_id, user)
     data = payload.model_dump(exclude_unset=True)
     if "classroom_context" in data and data["classroom_context"] is not None:
@@ -73,9 +77,7 @@ async def update_project(
     return to_out(db, project)
 
 
-@router.post(
-    "/{project_id}/duplicate", response_model=ProjectOut, status_code=status.HTTP_201_CREATED
-)
+@router.post("/{project_id}/duplicate", response_model=ProjectOut, status_code=status.HTTP_201_CREATED)
 async def duplicate_project(project_id: int, db: DbDep, user: UserDep) -> ProjectOut:
     """Nhân bản giáo án thành bản CỦA MÌNH (title + " (Bản sao)", status=draft, stage giữ).
 
@@ -138,7 +140,7 @@ async def delete_project(project_id: int, db: DbDep, user: UserDep) -> Response:
 # --------------------------------------------------------------------------- #
 
 
-def _share_row(share, u: User | None) -> ShareRow:
+def _share_row(share: LessonShare, u: User | None) -> ShareRow:
     return ShareRow(
         id=share.id,
         user_id=share.shared_with_user_id,
@@ -158,9 +160,7 @@ async def list_shares(project_id: int, db: DbDep, user: UserDep) -> list[ShareRo
 
 
 @router.post("/{project_id}/shares", response_model=ShareRow, status_code=status.HTTP_201_CREATED)
-async def add_share(
-    project_id: int, payload: ShareCreate, db: DbDep, user: UserDep
-) -> ShareRow:
+async def add_share(project_id: int, payload: ShareCreate, db: DbDep, user: UserDep) -> ShareRow:
     """Chia sẻ giáo án cho 1 email (chỉ owner)."""
     get_owned(db, project_id, user)
     email = payload.email.strip().lower()
@@ -186,15 +186,11 @@ async def add_share(
 
 
 @router.delete("/{project_id}/shares/{share_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def remove_share(
-    project_id: int, share_id: int, db: DbDep, user: UserDep
-) -> Response:
+async def remove_share(project_id: int, share_id: int, db: DbDep, user: UserDep) -> Response:
     """Thu hồi 1 chia sẻ (chỉ owner)."""
     get_owned(db, project_id, user)
     share = repositories.get_share(db, share_id)
     if share is None or share.project_id != project_id:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy chia sẻ"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy chia sẻ")
     repositories.delete_share(db, share)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -13,6 +13,7 @@ Triết lý: gate cứng phải AN TOÀN — chỉ ``fail`` khi chắc chắn (t
 quiz lệch đáp án, thời lượng = 0). Việc mơ hồ (cân bằng phương trình, đúng/sai chuyên
 môn) để mức ``warn`` hoặc cho LLM judge, tránh chặn nhầm giáo án vốn đúng.
 """
+
 from __future__ import annotations
 
 import json
@@ -33,7 +34,7 @@ _VN_OBJ = {"kien_thuc": "kiến thức", "nang_luc": "năng lực", "pham_chat":
 _PLACEHOLDER = re.compile(r"\b(todo|tbd|placeholder|xxx|lorem ipsum)\b", re.IGNORECASE)
 
 
-def _check(cid, label, status, message, evidence="", suggestion=""):
+def _check(cid: str, label: str, status: str, message: str, evidence: str = "", suggestion: str = "") -> dict[str, str]:
     return {
         "id": cid,
         "label": label,
@@ -53,13 +54,15 @@ def _short(text: str, n: int = 140) -> str:
 # Tầng 1 — rule checks (tất định)
 # --------------------------------------------------------------------------- #
 
+
 def _structure_checks(content: dict[str, Any]) -> list[dict[str, Any]]:
     checks: list[dict[str, Any]] = []
 
     objs = objectives_list(content)
     checks.append(
         _check(
-            "objectives", "Mục tiêu bài học (I)",
+            "objectives",
+            "Mục tiêu bài học (I)",
             "pass" if objs else "fail",
             "Đã có mục tiêu bài học." if objs else "Thiếu mục tiêu bài học (mục I).",
             suggestion="" if objs else "Bổ sung mục tiêu kiến thức / năng lực / phẩm chất.",
@@ -71,7 +74,9 @@ def _structure_checks(content: dict[str, Any]) -> list[dict[str, Any]]:
         if missing:
             checks.append(
                 _check(
-                    "objectives_parts", "Mục tiêu đủ 3 phần (CV 5512)", "warn",
+                    "objectives_parts",
+                    "Mục tiêu đủ 3 phần (CV 5512)",
+                    "warn",
                     "Thiếu phần: " + ", ".join(_VN_OBJ[k] for k in missing) + ".",
                     suggestion="CV 5512 yêu cầu tách rõ kiến thức / năng lực / phẩm chất.",
                 )
@@ -80,7 +85,8 @@ def _structure_checks(content: dict[str, Any]) -> list[dict[str, Any]]:
     has_mat = bool(content.get("materials"))
     checks.append(
         _check(
-            "materials", "Thiết bị & học liệu (II)",
+            "materials",
+            "Thiết bị & học liệu (II)",
             "pass" if has_mat else "warn",
             "Đã có thiết bị/học liệu." if has_mat else "Chưa liệt kê thiết bị & học liệu (mục II).",
             suggestion="" if has_mat else "Bổ sung mục II — thiết bị, hóa chất, học liệu.",
@@ -90,7 +96,8 @@ def _structure_checks(content: dict[str, Any]) -> list[dict[str, Any]]:
     proc = content.get("procedure") or []
     checks.append(
         _check(
-            "procedure", "Tiến trình dạy học (III)",
+            "procedure",
+            "Tiến trình dạy học (III)",
             "pass" if proc else "fail",
             f"Có {len(proc)} hoạt động." if proc else "Thiếu tiến trình dạy học (mục III).",
             suggestion="" if proc else "Thêm các hoạt động ở mục III.",
@@ -111,21 +118,22 @@ def _structure_checks(content: dict[str, Any]) -> list[dict[str, Any]]:
         if bad_core:
             checks.append(
                 _check(
-                    "activity_core", "Hoạt động đủ a) b) c)", "fail",
+                    "activity_core",
+                    "Hoạt động đủ a) b) c)",
+                    "fail",
                     f"{len(bad_core)} hoạt động thiếu mục cốt (a/b/c).",
                     evidence=_short("; ".join(bad_core)),
                     suggestion="Mỗi hoạt động cần a) Mục tiêu, b) Nội dung, c) Sản phẩm.",
                 )
             )
         else:
-            checks.append(
-                _check("activity_core", "Hoạt động đủ a) b) c)", "pass",
-                       "Các hoạt động đều có a) b) c).")
-            )
+            checks.append(_check("activity_core", "Hoạt động đủ a) b) c)", "pass", "Các hoạt động đều có a) b) c)."))
         if miss_tc:
             checks.append(
                 _check(
-                    "activity_tochuc", "Tổ chức thực hiện (d)", "warn",
+                    "activity_tochuc",
+                    "Tổ chức thực hiện (d)",
+                    "warn",
                     f"{len(miss_tc)} hoạt động chưa có d) Tổ chức thực hiện.",
                     evidence=_short("; ".join(miss_tc)),
                     suggestion="Bổ sung d) Tổ chức thực hiện (4 bước) cho từng hoạt động.",
@@ -141,7 +149,9 @@ def _assessment_checks(content: dict[str, Any]) -> list[dict[str, Any]]:
         # Thiếu quiz KHÔNG phải lỗi -> để mức "info" (gợi ý bổ sung), không hiện như cảnh báo.
         return [
             _check(
-                "assessment", "Câu hỏi đánh giá", "info",
+                "assessment",
+                "Câu hỏi đánh giá",
+                "info",
                 "Bài chưa có câu hỏi trắc nghiệm.",
                 suggestion="Có thể thêm vài câu hỏi kiểm tra nhanh để đánh giá — tuỳ chọn, không bắt buộc.",
             )
@@ -158,16 +168,15 @@ def _assessment_checks(content: dict[str, Any]) -> list[dict[str, Any]]:
     if bad:
         return [
             _check(
-                "assessment", "Quiz khớp đáp án", "fail",
+                "assessment",
+                "Quiz khớp đáp án",
+                "fail",
                 f"{len(bad)} câu hỏi lỗi (thiếu lựa chọn hoặc đáp án).",
                 evidence=_short("; ".join(bad)),
                 suggestion="Mỗi câu cần ≥2 lựa chọn và 1 đáp án tương ứng trong answer_key.",
             )
         ]
-    return [
-        _check("assessment", "Quiz khớp đáp án", "pass",
-               f"{len(quiz)} câu hỏi đều có ≥2 lựa chọn và đáp án.")
-    ]
+    return [_check("assessment", "Quiz khớp đáp án", "pass", f"{len(quiz)} câu hỏi đều có ≥2 lựa chọn và đáp án.")]
 
 
 def _time_checks(content: dict[str, Any], context: dict[str, Any]) -> list[dict[str, Any]]:
@@ -177,7 +186,9 @@ def _time_checks(content: dict[str, Any], context: dict[str, Any]) -> list[dict[
     if total == 0:
         checks.append(
             _check(
-                "time_budget", "Thời lượng hoạt động", "fail",
+                "time_budget",
+                "Thời lượng hoạt động",
+                "fail",
                 "Chưa có thời lượng cho hoạt động nào.",
                 suggestion="Điền số phút cho từng hoạt động ở mục III.",
             )
@@ -186,7 +197,9 @@ def _time_checks(content: dict[str, Any], context: dict[str, Any]) -> list[dict[
         over = total > target
         checks.append(
             _check(
-                "time_budget", "Thời lượng hoạt động", "warn",
+                "time_budget",
+                "Thời lượng hoạt động",
+                "warn",
                 f"Tổng {total} phút, {'vượt' if over else 'thiếu'} {abs(total - target)} phút "
                 f"so với {target} phút/tiết.",
                 suggestion="Cân đối lại thời lượng các hoạt động cho khớp tiết.",
@@ -194,13 +207,16 @@ def _time_checks(content: dict[str, Any], context: dict[str, Any]) -> list[dict[
         )
     else:
         checks.append(
-            _check("time_budget", "Thời lượng hoạt động", "pass",
-                   f"Tổng {total} phút, khớp thời lượng {target} phút/tiết.")
+            _check(
+                "time_budget", "Thời lượng hoạt động", "pass", f"Tổng {total} phút, khớp thời lượng {target} phút/tiết."
+            )
         )
     if _has_internet_dependency(content):
         checks.append(
             _check(
-                "internet", "Phụ thuộc Internet", "warn",
+                "internet",
+                "Phụ thuộc Internet",
+                "warn",
                 "Có học liệu phụ thuộc Internet (video/liên kết).",
                 suggestion="Tải video trước hoặc chuẩn bị phương án khi mất mạng.",
             )
@@ -214,7 +230,9 @@ def _placeholder_checks(content: dict[str, Any]) -> list[dict[str, Any]]:
     if hits:
         return [
             _check(
-                "placeholder", "Không còn nội dung tạm", "fail",
+                "placeholder",
+                "Không còn nội dung tạm",
+                "fail",
                 "Còn dấu vết nội dung chưa hoàn thiện: " + ", ".join(hits) + ".",
                 suggestion="Thay các chỗ TODO/placeholder bằng nội dung thật trước khi hoàn tất.",
             )
@@ -268,7 +286,7 @@ def _side_counts(side: str) -> dict[str, int]:
             continue
         m = re.match(r"^(\d+)\s*", term)
         coef = int(m.group(1)) if m else 1
-        body = term[m.end():] if m else term
+        body = term[m.end() :] if m else term
         for k, v in _atom_counts(body).items():
             counts[k] = counts.get(k, 0) + v * coef
     return counts
@@ -293,7 +311,9 @@ def _equation_checks(content: dict[str, Any]) -> list[dict[str, Any]]:
     if suspect:
         return [
             _check(
-                "equations", "Cân bằng phương trình", "warn",
+                "equations",
+                "Cân bằng phương trình",
+                "warn",
                 f"{len(suspect)} phương trình có thể CHƯA cân bằng (cần GV kiểm tra).",
                 evidence=_short("; ".join(suspect)),
                 suggestion="Rà lại hệ số phản ứng — đây là cảnh báo tự động, có thể nhầm.",
@@ -377,7 +397,7 @@ def _sources_block(sources: list[dict[str, Any]] | None, limit: int = 6) -> str:
     return "\n\n".join(rows)
 
 
-def _judge_prompt(content: dict[str, Any], context: dict[str, Any], sources) -> str:
+def _judge_prompt(content: dict[str, Any], context: dict[str, Any], sources: list[dict] | None) -> str:
     return (
         f"THÔNG TIN BÀI: lớp {context.get('grade_level', '')}, "
         f"chủ đề {context.get('unit_topic') or context.get('lesson_name') or ''}, "
@@ -413,8 +433,13 @@ def _normalize_judge(data: dict[str, Any]) -> dict[str, Any]:
             continue
         issues = [str(x) for x in (raw.get("issues") or [])][:3]
         axes.append(
-            {"id": aid, "label": label, "score": round(score, 1),
-             "rationale": str(raw.get("rationale") or ""), "issues": issues}
+            {
+                "id": aid,
+                "label": label,
+                "score": round(score, 1),
+                "rationale": str(raw.get("rationale") or ""),
+                "issues": issues,
+            }
         )
         wsum += weight
         acc += weight * score
@@ -423,14 +448,15 @@ def _normalize_judge(data: dict[str, Any]) -> dict[str, Any]:
     return {"overall": overall, "axes": axes, "used_mock": False, "flags": flags}
 
 
-def judge(content: dict[str, Any], context: dict[str, Any], sources=None) -> dict[str, Any]:
+def judge(content: dict[str, Any], context: dict[str, Any], sources: list[dict] | None = None) -> dict[str, Any]:
     """Chấm điểm mềm bằng LLM. Chưa có key / LLM lỗi -> trả rỗng (used_mock=True)."""
     if not llm_available():
         logger.info("evaluator.judge: chưa có API key thật -> bỏ qua chấm mềm")
         return _empty_soft(True)
     try:
-        data = call_json(_JUDGE_SYSTEM, _judge_prompt(content, context, sources),
-                         model=get_settings().resolved_generator_model)
+        data = call_json(
+            _JUDGE_SYSTEM, _judge_prompt(content, context, sources), model=get_settings().resolved_evaluator_model
+        )
     except LLMError as exc:
         logger.warning("evaluator.judge: LLM lỗi -> bỏ qua chấm mềm: %s", exc)
         return _empty_soft(True)
@@ -453,15 +479,15 @@ _DANGER_RE = re.compile(
     re.IGNORECASE,
 )
 # Số có đơn vị (nhiệt độ/nồng độ/khối lượng…) — dấu hiệu "claim định lượng" cần soát.
-_NUM_UNIT_RE = re.compile(
-    r"\d+([.,]\d+)?\s?(°c|mol|ml|kg|atm|kpa|kj|gam|lít|%)\b", re.IGNORECASE
-)
+_NUM_UNIT_RE = re.compile(r"\d+([.,]\d+)?\s?(°c|mol|ml|kg|atm|kpa|kj|gam|lít|%)\b", re.IGNORECASE)
 _SEVERITY_ORDER = {"high": 0, "med": 1, "low": 2}
 _ALLOWED_KINDS = {"pthh", "so_lieu", "an_toan", "dieu_kien", "kien_thuc", "dap_an"}
 _FLAG_CAP = 7
 
 
-def _flag(location, kind, severity, reason, evidence="", source="auto"):
+def _flag(
+    location: str, kind: str, severity: str, reason: str, evidence: str = "", source: str = "auto"
+) -> dict[str, str]:
     fid = re.sub(r"[^a-z0-9]+", "-", f"{source}-{location}-{kind}".lower()).strip("-")
     return {
         "id": fid,
@@ -486,13 +512,25 @@ def _deterministic_flags(content: dict[str, Any], context: dict[str, Any]) -> li
             continue
         verdict = _equation_unbalanced(eq)
         if verdict is True:
-            flags.append(_flag(
-                f"chemical_equations[{i}]", "pthh", "high",
-                "Hai vế chưa cân bằng số nguyên tử (tự động phát hiện, có thể nhầm).", _short(eq)))
+            flags.append(
+                _flag(
+                    f"chemical_equations[{i}]",
+                    "pthh",
+                    "high",
+                    "Hai vế chưa cân bằng số nguyên tử (tự động phát hiện, có thể nhầm).",
+                    _short(eq),
+                )
+            )
         elif verdict is None:
-            flags.append(_flag(
-                f"chemical_equations[{i}]", "pthh", "low",
-                "Không tự kiểm cân bằng được — GV xác nhận lại.", _short(eq)))
+            flags.append(
+                _flag(
+                    f"chemical_equations[{i}]",
+                    "pthh",
+                    "low",
+                    "Không tự kiểm cân bằng được — GV xác nhận lại.",
+                    _short(eq),
+                )
+            )
 
     # 2) Quiz — thiếu đáp án/lựa chọn -> high; câu có số liệu/tính toán -> med (soát đáp án).
     answer_ids = {a.get("id") for a in (content.get("answer_key") or [])}
@@ -500,35 +538,48 @@ def _deterministic_flags(content: dict[str, Any], context: dict[str, Any]) -> li
         qid = q.get("id")
         question = str(q.get("question") or "")
         if qid not in answer_ids or len(q.get("options") or []) < 2:
-            flags.append(_flag(
-                f"quiz#{qid}", "dap_an", "high",
-                "Câu hỏi thiếu đáp án hoặc dưới 2 lựa chọn.", _short(question)))
+            flags.append(
+                _flag(f"quiz#{qid}", "dap_an", "high", "Câu hỏi thiếu đáp án hoặc dưới 2 lựa chọn.", _short(question))
+            )
         elif _NUM_UNIT_RE.search(question):
-            flags.append(_flag(
-                f"quiz#{qid}", "dap_an", "med",
-                "Câu có số liệu/tính toán — nên kiểm lại đáp án.", _short(question)))
+            flags.append(
+                _flag(
+                    f"quiz#{qid}", "dap_an", "med", "Câu có số liệu/tính toán — nên kiểm lại đáp án.", _short(question)
+                )
+            )
 
     # 3) An toàn — bài có hóa chất thì lưu ý an toàn là chỗ "sai-là-nguy-hiểm".
     if lesson_needs_experiment(context, content):
         safety = content.get("safety_notes") or []
         if safety:
-            flags.append(_flag(
-                "safety_notes", "an_toan", "high",
-                "Lưu ý an toàn — sai sót ở đây nguy hiểm, GV xác nhận kỹ trước khi cho HS thực hành.",
-                _short("; ".join(str(s) for s in safety))))
+            flags.append(
+                _flag(
+                    "safety_notes",
+                    "an_toan",
+                    "high",
+                    "Lưu ý an toàn — sai sót ở đây nguy hiểm, GV xác nhận kỹ trước khi cho HS thực hành.",
+                    _short("; ".join(str(s) for s in safety)),
+                )
+            )
         else:
-            flags.append(_flag(
-                "safety_notes", "an_toan", "high",
-                "Bài có thí nghiệm/hóa chất nhưng chưa có lưu ý an toàn."))
+            flags.append(
+                _flag("safety_notes", "an_toan", "high", "Bài có thí nghiệm/hóa chất nhưng chưa có lưu ý an toàn.")
+            )
 
     # 4) Thao tác/hóa chất nguy hiểm xuất hiện trong tiến trình.
     for i, s in enumerate(content.get("procedure") or []):
         blob = " ".join(plain(s.get(k)) for k in ("noi_dung", "to_chuc_thuc_hien", "san_pham"))
         m = _DANGER_RE.search(blob)
         if m:
-            flags.append(_flag(
-                f"procedure[{i}]", "an_toan", "high",
-                "Có thao tác/hóa chất cần thận trọng — kiểm an toàn & định lượng.", _short(m.group(0))))
+            flags.append(
+                _flag(
+                    f"procedure[{i}]",
+                    "an_toan",
+                    "high",
+                    "Có thao tác/hóa chất cần thận trọng — kiểm an toàn & định lượng.",
+                    _short(m.group(0)),
+                )
+            )
 
     return flags
 
@@ -581,10 +632,11 @@ def review_flags(
 # Gộp
 # --------------------------------------------------------------------------- #
 
+
 def evaluate(
     content: dict[str, Any],
     context: dict[str, Any],
-    sources=None,
+    sources: list[dict] | None = None,
     *,
     run_judge: bool = True,
 ) -> dict[str, Any]:

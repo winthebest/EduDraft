@@ -2,7 +2,7 @@
 
 > Ước tính **chi phí vận hành / user / tháng** dựa trên usage giả định + số đo thực tế.
 > Nguồn số: bảng giá `src/services/pricing.py`, cơ cấu chi phí `docs/reference/FLOW_LLM_COST.md`, và
-> cost/generation **đo thực** bằng `evidences/eval_metrics.py`.
+> cost/generation **đo thực** bằng `eval/eval_metrics.py`.
 > Mọi con số là **ước tính** (giá công bố + mẫu đo nhỏ) — tinh chỉnh lại khi có hóa đơn thật.
 
 ---
@@ -84,5 +84,5 @@ Phần dưới là mô hình tính cũ, cần cập nhật lại sau khi có s�
 
 ---
 
-_Cách cập nhật số thật: chạy `evidences/eval_metrics.py --runs 20` trên production để lấy
+_Cách cập nhật số thật: chạy `eval/eval_metrics.py --runs 20` trên production để lấy
 cost/generation thực, rồi thay vào §3. Theo dõi tổng cost realtime ở Admin → Chi phí (`/admin/ai/costs`)._

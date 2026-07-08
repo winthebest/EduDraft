@@ -3,6 +3,7 @@
 Triết lý: generator gọi `call_json`. Nếu không có key thật hoặc lỗi sau retry,
 caller bắt `LLMError` và rơi về mock fallback của riêng nhóm module đó.
 """
+
 from __future__ import annotations
 
 import json
@@ -10,6 +11,7 @@ import logging
 import random
 import re
 import time
+from typing import Any
 
 from src.config import get_settings
 
@@ -80,10 +82,11 @@ def _retry_after_seconds(exc: Exception) -> float | None:
 
 
 def llm_available() -> bool:
+    """True nếu đã cấu hình key LLM thật (không rơi về mock fallback)."""
     return get_settings().llm_available
 
 
-def get_llm(temperature: float | None = None, model: str | None = None):
+def get_llm(temperature: float | None = None, model: str | None = None) -> Any:
     """Khởi tạo ChatOpenAI (lazy import để test không cần network).
 
     ``temperature`` ghi đè cấu hình mặc định — dùng cho tác vụ cần tất định
@@ -118,9 +121,7 @@ def get_llm(temperature: float | None = None, model: str | None = None):
         # extra_body là tham số top-level của ChatOpenAI; chat_template_kwargs đẩy vào
         # template chat của NIM/SGLang. Gửi cả 2 tên khóa phổ biến (thinking /
         # enable_thinking) — khóa thừa không dùng tới được bỏ qua.
-        kwargs["extra_body"] = {
-            "chat_template_kwargs": {"thinking": False, "enable_thinking": False}
-        }
+        kwargs["extra_body"] = {"chat_template_kwargs": {"thinking": False, "enable_thinking": False}}
     return ChatOpenAI(**kwargs)
 
 
@@ -132,7 +133,7 @@ def _is_thinking_model(model_name: str | None) -> bool:
     return "thinking" in name or "qwq" in name
 
 
-def _invoke_collecting(llm, messages, model_name: str | None):
+def _invoke_collecting(llm: Any, messages: list, model_name: str | None) -> Any:
     """Gọi LLM trả về 1 message hoàn chỉnh.
 
     - Model thường: ``invoke`` (non-streaming) như cũ.
@@ -193,16 +194,17 @@ def call_vision(prompt: str, images_b64: list[str], system: str | None = None) -
 
     content: list[dict] = [{"type": "text", "text": prompt}]
     for b64 in images_b64:
-        content.append(
-            {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64}"}}
-        )
+        content.append({"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64}"}})
     messages = []
     if system:
         messages.append(SystemMessage(content=system))
     messages.append(HumanMessage(content=content))
 
     try:
-        resp = llm.invoke(messages)
+        from src.services.rate_limit import llm_slot
+
+        with llm_slot(s.vision_model):  # OCR vision cũng theo làn RPM riêng của vision model
+            resp = llm.invoke(messages)
     except Exception as exc:  # noqa: BLE001 - gom lỗi để caller fallback
         raise LLMError(f"Gọi vision thất bại: {exc}") from exc
     return resp.content if isinstance(resp.content, str) else str(resp.content)
@@ -241,7 +243,7 @@ def call_json(
         try:
             from src.services.rate_limit import llm_slot
 
-            with llm_slot():  # xếp hàng theo RPM + giới hạn đồng thời (no-op nếu .env tắt)
+            with llm_slot(used_model):  # xếp hàng theo RPM + đồng thời RIÊNG model (no-op nếu tắt)
                 resp = _invoke_collecting(llm, messages, used_model)
             content = resp.content if isinstance(resp.content, str) else str(resp.content)
             data = _extract_json(content)
@@ -249,9 +251,7 @@ def call_json(
                 raise LLMError("Output JSON không phải object")
             from src.services.usage import record_event, tokens_from_response
 
-            in_tok, out_tok, estimated = tokens_from_response(
-                resp, f"{system_prompt}\n{user_prompt}", content
-            )
+            in_tok, out_tok, estimated = tokens_from_response(resp, f"{system_prompt}\n{user_prompt}", content)
             record_event(
                 ok=True,
                 used_mock=False,
@@ -293,7 +293,9 @@ def call_json(
                     reason = "backoff lũy thừa"
                 logger.info(
                     "LLM lỗi transient model=%s -> chờ %.1fs (%s) rồi thử lại",
-                    used_model, delay, reason,
+                    used_model,
+                    delay,
+                    reason,
                 )
                 time.sleep(delay)
             continue

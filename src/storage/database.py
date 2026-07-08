@@ -1,10 +1,11 @@
 """SQLite engine + session + khởi tạo schema và seed demo user."""
+
 from __future__ import annotations
 
 import os
 from collections.abc import AsyncIterator
 
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import Engine, create_engine, inspect, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from src.config import get_settings
@@ -18,7 +19,7 @@ def _ensure_sqlite_dir(url: str) -> None:
     """Tạo thư mục chứa file SQLite nếu chưa có (vd ./data)."""
     prefix = "sqlite:///"
     if url.startswith(prefix):
-        path = url[len(prefix):]
+        path = url[len(prefix) :]
         directory = os.path.dirname(path)
         if directory:
             os.makedirs(directory, exist_ok=True)
@@ -28,7 +29,7 @@ def _ensure_sqlite_dir(url: str) -> None:
 # `postgresql://` -> tự chuẩn hóa để dán chuỗi kiểu nào cũng chạy, khỏi sửa tay.
 _db_url = _settings.database_url
 if _db_url.startswith("postgres://"):
-    _db_url = "postgresql://" + _db_url[len("postgres://"):]
+    _db_url = "postgresql://" + _db_url[len("postgres://") :]
 
 _ensure_sqlite_dir(_db_url)
 
@@ -54,7 +55,7 @@ engine = create_engine(
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
-def _migrate_lesson_project_schema(bind=engine) -> None:
+def _migrate_lesson_project_schema(bind: Engine = engine) -> None:
     """Patch existing MVP databases that predate lightweight schema additions."""
     inspector = inspect(bind)
     if not inspector.has_table("lesson_projects"):
@@ -81,14 +82,11 @@ def _migrate_lesson_project_schema(bind=engine) -> None:
         # mở được ngay ở flow mới (không kẹt ở 'info'). Project chưa có draft giữ 'info'.
         if stage_added and inspector.has_table("drafts"):
             conn.execute(
-                text(
-                    "UPDATE lesson_projects SET stage = 'synced' "
-                    "WHERE id IN (SELECT project_id FROM drafts)"
-                )
+                text("UPDATE lesson_projects SET stage = 'synced' WHERE id IN (SELECT project_id FROM drafts)")
             )
 
 
-def _migrate_document_schema(bind=engine) -> None:
+def _migrate_document_schema(bind: Engine = engine) -> None:
     """Thêm cột theo dõi nạp kho RAG (status/content_hash) cho DB có sẵn trước thay đổi này."""
     inspector = inspect(bind)
     if not inspector.has_table("documents"):
@@ -108,7 +106,7 @@ def _migrate_document_schema(bind=engine) -> None:
             conn.execute(text(f"ALTER TABLE documents ADD COLUMN {name} {ddl}"))
 
 
-def _migrate_user_schema(bind=engine) -> None:
+def _migrate_user_schema(bind: Engine = engine) -> None:
     """Thêm cột role/is_active cho bảng users có sẵn trước khi có phân quyền admin."""
     inspector = inspect(bind)
     if not inspector.has_table("users"):
@@ -128,7 +126,7 @@ def _migrate_user_schema(bind=engine) -> None:
             conn.execute(text(f"ALTER TABLE users ADD COLUMN {name} {ddl}"))
 
 
-def _migrate_usage_events_schema(bind=engine) -> None:
+def _migrate_usage_events_schema(bind: Engine = engine) -> None:
     """Thêm cột làm giàu telemetry (request_id/provider/...) cho usage_events có sẵn."""
     inspector = inspect(bind)
     if not inspector.has_table("usage_events"):
@@ -151,7 +149,26 @@ def _migrate_usage_events_schema(bind=engine) -> None:
             conn.execute(text(f"ALTER TABLE usage_events ADD COLUMN {name} {ddl}"))
 
 
-def _migrate_support_messages_schema(bind=engine) -> None:
+def _migrate_usage_events_indexes(bind: Engine = engine) -> None:
+    """Tạo index gộp (user_id, created_at) cho usage_events có sẵn.
+
+    create_all() chỉ tạo index cho bảng MỚI, không thêm index vào bảng đã tồn tại (prod).
+    Index này tăng tốc gom usage/quota theo user của trang hiện tại (phân trang admin).
+    `IF NOT EXISTS` idempotent trên cả SQLite lẫn Postgres.
+    """
+    inspector = inspect(bind)
+    if not inspector.has_table("usage_events"):
+        return
+    existing = {ix["name"] for ix in inspector.get_indexes("usage_events")}
+    if "ix_usage_events_user_created" in existing:
+        return
+    with bind.begin() as conn:
+        conn.execute(
+            text("CREATE INDEX IF NOT EXISTS ix_usage_events_user_created ON usage_events (user_id, created_at)")
+        )
+
+
+def _migrate_support_messages_schema(bind: Engine = engine) -> None:
     """Thêm cột reply/replied_at/reply_seen cho support_messages có sẵn (tính năng admin trả lời)."""
     inspector = inspect(bind)
     if not inspector.has_table("support_messages"):
@@ -172,19 +189,32 @@ def _migrate_support_messages_schema(bind=engine) -> None:
             conn.execute(text(f"ALTER TABLE support_messages ADD COLUMN {name} {ddl}"))
 
 
+def _migrate_group_members_schema(bind: Engine = engine) -> None:
+    """Thêm cột status (active/pending) cho group_members có sẵn trước khi có duyệt tham gia.
+
+    Dòng cũ mặc định 'active' — họ đã là thành viên chính thức trước khi có luồng chờ duyệt.
+    """
+    inspector = inspect(bind)
+    if not inspector.has_table("group_members"):
+        return
+
+    existing = {column["name"] for column in inspector.get_columns("group_members")}
+    if "status" in existing:
+        return
+
+    with bind.begin() as conn:
+        conn.execute(text("ALTER TABLE group_members ADD COLUMN status VARCHAR(20) DEFAULT 'active'"))
+
+
 def init_db() -> None:
     """Tạo bảng và seed demo account (idempotent)."""
     # Fail-fast: chặn cấu hình production làm mất dữ liệu/mất phiên (SQLite ephemeral hoặc
     # JWT secret mặc định công khai) -> dừng ngay lúc khởi động thay vì chạy sai âm thầm.
     if _settings.app_env == "production":
         if _db_url.startswith("sqlite"):
-            raise RuntimeError(
-                "Production đang dùng SQLite (ephemeral) — set DATABASE_URL trỏ Postgres/Supabase."
-            )
+            raise RuntimeError("Production đang dùng SQLite (ephemeral) — set DATABASE_URL trỏ Postgres/Supabase.")
         if _settings.jwt_secret_key == "edudraft-dev-jwt-secret-change-me":
-            raise RuntimeError(
-                "JWT_SECRET_KEY vẫn là giá trị mặc định — set khóa bí mật riêng cho production."
-            )
+            raise RuntimeError("JWT_SECRET_KEY vẫn là giá trị mặc định — set khóa bí mật riêng cho production.")
         # Acc demo phát CÔNG KHAI cho beta (role user/admin_viewer) -> admin chính BẮT BUỘC
         # là acc riêng từ env, mật khẩu không được trùng bộ demo ai-cũng-biết.
         if not (_settings.admin_email.strip() and _settings.admin_password.strip()):
@@ -198,15 +228,15 @@ def init_db() -> None:
             _settings.demo_viewer_password,
         }
         if _settings.admin_password in _demo_passwords or len(_settings.admin_password) < 8:
-            raise RuntimeError(
-                "ADMIN_PASSWORD production phải ≥8 ký tự và KHÁC mật khẩu demo công khai."
-            )
+            raise RuntimeError("ADMIN_PASSWORD production phải ≥8 ký tự và KHÁC mật khẩu demo công khai.")
     Base.metadata.create_all(bind=engine)
     _migrate_lesson_project_schema()
     _migrate_document_schema()
     _migrate_user_schema()
     _migrate_usage_events_schema()
+    _migrate_usage_events_indexes()
     _migrate_support_messages_schema()
+    _migrate_group_members_schema()
     with SessionLocal() as db:
         # Admin CHÍNH (toàn quyền) — seed từ ADMIN_EMAIL/ADMIN_PASSWORD, chỉ chủ hệ thống
         # biết mật khẩu. KHÔNG ghi đè mật khẩu nếu acc đã tồn tại (đổi qua UI Cài đặt).
@@ -246,11 +276,7 @@ def init_db() -> None:
             db.commit()
 
         # Tài khoản giáo viên demo (role thường) để thử luồng người dùng.
-        teacher = (
-            db.query(User)
-            .filter(User.email == _settings.demo_teacher_email)
-            .first()
-        )
+        teacher = db.query(User).filter(User.email == _settings.demo_teacher_email).first()
         if teacher is None:
             db.add(
                 User(
@@ -263,11 +289,7 @@ def init_db() -> None:
             db.commit()
 
         # Tài khoản admin phụ demo (chỉ xem) để thử phân quyền admin_viewer.
-        viewer = (
-            db.query(User)
-            .filter(User.email == _settings.demo_viewer_email)
-            .first()
-        )
+        viewer = db.query(User).filter(User.email == _settings.demo_viewer_email).first()
         if viewer is None:
             db.add(
                 User(
@@ -285,9 +307,7 @@ def init_db() -> None:
         # Dọn acc demo tự tạo (nút "dùng thử" ở màn đăng nhập) đã quá hạn TTL.
         from src.storage import repositories
 
-        removed = repositories.delete_expired_demo_users(
-            db, _settings.demo_account_ttl_days
-        )
+        removed = repositories.delete_expired_demo_users(db, _settings.demo_account_ttl_days)
         if removed:
             print(f"Đã dọn {removed} tài khoản dùng thử quá {_settings.demo_account_ttl_days} ngày")
 

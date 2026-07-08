@@ -1,7 +1,8 @@
 """Pydantic schemas — hợp đồng API cố định giữa frontend và backend (mục 9).
 
-Schema lesson draft khớp mục 10 và field names trong sample_data/.
+Schema lesson draft khớp mục 10 và field names trong tests/fixtures/sample_data/.
 """
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -37,6 +38,18 @@ class RegisterRequest(BaseModel):
 class ChangePasswordRequest(BaseModel):
     current_password: str = Field(..., min_length=1, max_length=255)
     new_password: str = Field(..., min_length=6, max_length=255)
+
+
+class ForgotPasswordRequest(BaseModel):
+    """Quên mật khẩu: tự đặt lại mật khẩu NGAY, KHÔNG xác minh danh tính.
+
+    CẢNH BÁO BẢO MẬT: không có bước xác minh (email/OTP) -> bất kỳ ai biết email đều
+    đổi được mật khẩu của tài khoản đó (account takeover). Chấp nhận theo yêu cầu cho
+    bản demo/nội bộ; production thật nên chuyển sang xác minh qua email/OTP.
+    """
+
+    email: str = Field(..., min_length=3, max_length=255)
+    new_password: str = Field(..., min_length=8, max_length=255)
 
 
 class UpdateProfileRequest(BaseModel):
@@ -98,6 +111,15 @@ class UserAdminOut(BaseModel):
     # Tình trạng hạn mức tháng (GĐ5): normal/warning/danger/exceeded + % chiều cao nhất.
     quota_state: str = "normal"
     quota_pct: float = 0.0
+
+
+class UserAdminPage(BaseModel):
+    """1 trang danh sách user cho admin (lọc + phân trang phía server)."""
+
+    total: int
+    page: int
+    page_size: int
+    items: list[UserAdminOut] = []
 
 
 class UserAdminUpdate(BaseModel):
@@ -358,12 +380,17 @@ LessonType = Literal["ly_thuyet", "luyen_tap", "thuc_hanh", "on_tap"]
 StudentLevel = Literal["basic", "mixed", "advanced"]
 ProjectStatus = Literal["draft", "reviewed", "exported"]
 # Vị trí trong flow tạo giáo án theo giai đoạn (FLOW_TAO_GIAO_AN_PLAN.md §2).
-Stage = Literal[
-    "info", "skeleton", "proposed", "configured", "generated", "synced", "checked", "exported"
-]
+Stage = Literal["info", "skeleton", "proposed", "configured", "generated", "synced", "checked", "exported"]
 # Thứ tự các stage — dùng để validate chuyển stage (chỉ tiến 1 bước, cho phép lùi).
 STAGE_ORDER: tuple[str, ...] = (
-    "info", "skeleton", "proposed", "configured", "generated", "synced", "checked", "exported"
+    "info",
+    "skeleton",
+    "proposed",
+    "configured",
+    "generated",
+    "synced",
+    "checked",
+    "exported",
 )
 # FR-01: bộ sách giáo khoa — Kết nối tri thức / Chân trời sáng tạo / Cánh diều
 TextbookSeries = Literal["KNTT", "CTST", "CanhDieu"]
@@ -393,6 +420,7 @@ class ProjectCreate(BaseModel):
         if len(v) < 10:
             raise ValueError("Tên bài học quá ngắn — vui lòng nhập ít nhất 10 ký tự.")
         return v
+
     grade_level: int = Field(default=10, ge=1, le=12)
     duration_minutes: int = Field(default=45, ge=5, le=180)
     unit_topic: str = ""
@@ -407,9 +435,7 @@ class ProjectCreate(BaseModel):
     classroom_context: ClassroomContext = Field(default_factory=ClassroomContext)
     available_materials: list[str] = Field(default_factory=list)
     safety_constraints: str = ""
-    output_options: list[str] = Field(
-        default_factory=lambda: ["lesson_plan", "worksheet", "quick_quiz", "answer_key"]
-    )
+    output_options: list[str] = Field(default_factory=lambda: ["lesson_plan", "worksheet", "quick_quiz", "answer_key"])
 
 
 class ProjectUpdate(BaseModel):
@@ -518,7 +544,9 @@ class GroupOut(BaseModel):
     description: str = ""
     subject: str = "chemistry"
     my_role: str
+    my_status: str = "active"  # active = đã vào tổ; pending = đang chờ tổ trưởng duyệt
     member_count: int = 0
+    pending_count: int = 0  # số yêu cầu chờ duyệt (hiển thị cho tổ trưởng)
     lesson_count: int = 0
     created_at: datetime
 
@@ -558,6 +586,8 @@ class GroupDetailOut(BaseModel):
     my_role: str
     created_at: datetime
     members: list[GroupMemberRow] = Field(default_factory=list)
+    # Yêu cầu tham gia chờ duyệt — chỉ điền cho tổ trưởng (rỗng với thành viên thường).
+    pending_members: list[GroupMemberRow] = Field(default_factory=list)
     lessons: list[GroupLessonRow] = Field(default_factory=list)
 
 
@@ -645,6 +675,20 @@ class IngestOut(BaseModel):
     status: str  # embedded khi thành công, failed khi lỗi
 
 
+class ContentCheck(BaseModel):
+    """Kết quả LLM kiểm nội dung PDF sau OCR: có phải Hóa học + nhận diện là bài nào.
+
+    Minh bạch để GV tự soi (không phải cổng chặn cứng). `degraded=True` khi LLM lỗi/tắt và
+    verdict lấy từ keyword/regex — FE hiện dạng "chưa chắc".
+    """
+
+    is_chemistry: bool = True
+    confidence: str = "medium"  # high | medium | low
+    detected_lesson: str = ""  # "Bài N: <tên>" nếu nhận ra, "" nếu không rõ
+    reason: str = ""
+    degraded: bool = False
+
+
 class PdfExtractOut(BaseModel):
     """FR-02 — kết quả trích text PDF (chưa lưu; giáo viên rà rồi mới lưu nguồn)."""
 
@@ -653,6 +697,7 @@ class PdfExtractOut(BaseModel):
     num_pages: int
     low_confidence: bool
     used_ocr: bool = False
+    content_check: ContentCheck | None = None
 
 
 class SourceChunk(BaseModel):
@@ -673,9 +718,9 @@ class PracticeLevels(BaseModel):
 
     model_config = ConfigDict(extra="allow")
 
-    ho_tro: str = ""        # Mức hỗ trợ: câu hỏi cơ bản, có gợi ý, bảng điền khuyết, ví dụ mẫu
-    dat_yeu_cau: str = ""   # Mức đạt yêu cầu: bài tập chuẩn phần lớn HS cần hoàn thành
-    mo_rong: str = ""       # Mức mở rộng/thử thách: giải thích sâu, liên hệ, xử lý tình huống mới
+    ho_tro: str = ""  # Mức hỗ trợ: câu hỏi cơ bản, có gợi ý, bảng điền khuyết, ví dụ mẫu
+    dat_yeu_cau: str = ""  # Mức đạt yêu cầu: bài tập chuẩn phần lớn HS cần hoàn thành
+    mo_rong: str = ""  # Mức mở rộng/thử thách: giải thích sâu, liên hệ, xử lý tình huống mới
 
 
 class ProcedureStep(BaseModel):
@@ -688,11 +733,11 @@ class ProcedureStep(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     phase: str = ""
-    phase_id: str = ""           # id ổn định để proposals/selections/materials khớp HĐ
+    phase_id: str = ""  # id ổn định để proposals/selections/materials khớp HĐ
     duration_minutes: int = 0
-    muc_tieu: str = ""            # a) Mục tiêu
-    noi_dung: str = ""           # b) Nội dung
-    san_pham: str = ""           # c) Sản phẩm
+    muc_tieu: str = ""  # a) Mục tiêu
+    noi_dung: str = ""  # b) Nội dung
+    san_pham: str = ""  # c) Sản phẩm
     to_chuc_thuc_hien: str = ""  # d) Tổ chức thực hiện
     phieu_hoc_tap: list[str] = Field(default_factory=list)  # Phiếu học tập của HĐ (nếu có)
     # Phân cấp 3 mức cho hoạt động Luyện tập (rỗng ở hoạt động khác).
@@ -749,8 +794,17 @@ class Differentiation(BaseModel):
 # Field kiểu list trong draft. Frontend (ô trống) hoặc LLM đôi khi gửi "" thay vì [];
 # pydantic v2 KHÔNG tự ép "" -> [] nên validate response ném 500 (vd draft.safety_notes="").
 _DRAFT_LIST_FIELDS = (
-    "key_concepts", "chemical_equations", "procedure", "materials", "safety_notes",
-    "low_confidence_sections", "worksheet", "quiz", "answer_key", "slide_outline", "appendix",
+    "key_concepts",
+    "chemical_equations",
+    "procedure",
+    "materials",
+    "safety_notes",
+    "low_confidence_sections",
+    "worksheet",
+    "quiz",
+    "answer_key",
+    "slide_outline",
+    "appendix",
 )
 # Field kiểu object; "" -> để về default (LessonObjectives / Differentiation rỗng).
 _DRAFT_OBJECT_FIELDS = ("objectives", "differentiation")
@@ -763,7 +817,7 @@ class LessonDraft(BaseModel):
 
     @model_validator(mode="before")
     @classmethod
-    def _coerce_empty_collections(cls, data):
+    def _coerce_empty_collections(cls, data: Any) -> Any:
         """Ép "" / None -> [] (list) hoặc {} (object) trước validate.
 
         Chữa cả draft CŨ đã lưu "" trong DB lẫn dữ liệu mới -> mọi response nhúng draft
@@ -996,6 +1050,13 @@ class GenerateMaterialsResponse(BaseModel):
     materials: list[GeneratedMaterial] = Field(default_factory=list)
     stage: str = "generated"
     used_mock: bool = False
+
+
+class GenerateMaterialIn(BaseModel):
+    """Streaming học liệu: sinh MỘT học liệu đã chọn (FE gọi tuần tự -> hiện dần từng card)."""
+
+    phase_id: str
+    proposal_id: str
 
 
 class ApproveMaterialRequest(BaseModel):

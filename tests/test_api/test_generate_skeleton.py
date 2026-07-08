@@ -45,6 +45,37 @@ async def test_duyet_khung_advances_stage_to_proposed(auth_client):
     assert res.json()["stage"] == "proposed"
 
 
+async def test_skeleton_outline_then_details_stream(auth_client):
+    """Nấc 2 streaming: đợt 1 outline (khung + stage) -> đợt 2 details (merge theo phase_id)."""
+    created = await auth_client.post(
+        "/api/v1/projects", json={"title": "Acid sulfuric streaming", "grade_level": 10}
+    )
+    pid = created.json()["id"]
+
+    out = await auth_client.post(f"/api/v1/projects/{pid}/skeleton/outline")
+    assert out.status_code == 200
+    body = out.json()
+    assert body["stage"] == "skeleton"
+    proc = body["draft"]["procedure"]
+    assert proc, "outline phải có tiến trình"
+    assert all(s["phase_id"] for s in proc)
+    assert body["draft"]["objectives"]["kien_thuc"]
+
+    det = await auth_client.post(f"/api/v1/projects/{pid}/skeleton/details")
+    assert det.status_code == 200
+    proc2 = det.json()["draft"]["procedure"]
+    # merge theo phase_id: KHÔNG thêm/xóa hoạt động, giữ nguyên phase_id
+    assert [s["phase_id"] for s in proc2] == [s["phase_id"] for s in proc]
+
+
+async def test_skeleton_details_requires_outline(auth_client):
+    """/skeleton/details khi chưa có draft (chưa chạy outline) -> 404."""
+    created = await auth_client.post("/api/v1/projects", json={"title": "Chưa có outline"})
+    pid = created.json()["id"]
+    res = await auth_client.post(f"/api/v1/projects/{pid}/skeleton/details")
+    assert res.status_code == 404
+
+
 async def test_stage_skip_rejected(auth_client):
     """Nhảy tiến hơn 1 bước (info -> proposed) bị chặn 409."""
     created = await auth_client.post("/api/v1/projects", json={"title": "Bài nhảy stage"})
