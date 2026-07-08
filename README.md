@@ -11,9 +11,9 @@
 
 # 🧪 EduDraft AI
 
-**Team C2-App-019** · Trợ lý soạn giáo án Hóa học THPT bằng AI — sinh nháp giáo án, học liệu, quiz theo Công văn 5512.
+**Team C2-App-019** · Trợ lý soạn giáo án Hóa học THPT bằng AI — sinh nháp giáo án, học liệu, quiz theo đúng khuôn mẫu Công văn mới nhất.
 
-> Soạn một bộ giáo án Hóa học lớp 10 đúng khung **Công văn 5512** tốn nhiều giờ gõ tay và rà soát thủ công → **agent LangGraph sinh nháp giáo án + học liệu + quiz** kèm checklist chất lượng 13 tiêu chí và RAG bám sát SGK, để **giáo viên Hóa lớp 10** ở vị trí quyết định cuối cùng trước khi xuất bản.
+> Soạn một bộ giáo án Hóa học đúng khung **Công văn 5512** tốn nhiều giờ gõ tay và rà soát thủ công → **agent LangGraph sinh nháp giáo án + học liệu + quiz** kèm checklist chất lượng 13 tiêu chí và RAG bám sát SGK, để **giáo viên** ở vị trí quyết định cuối cùng trước khi xuất bản.
 
 > 🎓 Dự án thuộc **VinUni AI20K Build Phase — Cohort 2** (`AI20K-Build-Cohort-2/C2-App-019`).
 
