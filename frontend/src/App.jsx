@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 import Shell from "./components/Shell.jsx";
+import ErrorBoundary from "./components/ErrorBoundary.jsx";
 import { GenerationProvider, GenerationPill } from "./generation.jsx";
 import { OcrDraftProvider, OcrPill } from "./ocrDraft.jsx";
 import { useAuth, isAnyAdmin } from "./auth.jsx";
@@ -85,6 +86,7 @@ export default function App() {
   return (
     <GenerationProvider>
     <OcrDraftProvider>
+    <ErrorBoundary>
     <Routes>
       {/* Public — landing + auth (no app chrome). "/" shows landing cho khách,
           redirect vào khu làm việc nếu đã đăng nhập. */}
@@ -122,6 +124,7 @@ export default function App() {
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </ErrorBoundary>
     </OcrDraftProvider>
     </GenerationProvider>
   );

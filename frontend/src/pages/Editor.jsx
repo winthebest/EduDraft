@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api.js";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import DocxPreviewPanel, { GiaoAnDoc } from "../components/DocxPreviewPanel.jsx";
@@ -113,6 +113,7 @@ const STATUS_META = {
 
 export default function Editor() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const generateInFlight = useRef(false);
   const [project, setProject] = useState(null);
   const [draft, setDraft] = useState(null);
@@ -2361,15 +2362,6 @@ function SkeletonStage({ draft, setField, onDuyet, onUpdate, returning = false, 
               ? "Cập nhật khung sẽ lưu thay đổi rồi quay lại màn Đồng bộ. Học liệu đã tạo được GIỮ NGUYÊN (không đề xuất lại) — nếu khung đổi nhiều, dùng cảnh báo phía trên để tạo lại / đồng bộ lại học liệu."
               : "Khung gồm mục tiêu, thiết bị dự kiến và tiến trình các hoạt động. Duyệt xong sẽ sang bước đề xuất học liệu."}
           </p>
-          {draft.khung_sources?.length > 0 && (
-            <div className="skel-khung-src">
-              <SourceCite sources={draft.khung_sources} label="Nguồn của khung" />
-              <p className="muted small">
-                Các đoạn tài liệu (SGK/PDF) đã đưa vào để AI sinh khung. Mỗi hoạt động phía trái
-                có thể có chip <b>Nguồn</b> riêng chỉ ra đoạn bám nhất.
-              </p>
-            </div>
-          )}
           <div className="side-actions">
             {returning ? (
               <button className="btn btn-primary block" data-tour="primary-action" onClick={handleUpdate} disabled={Boolean(busy)}>
@@ -3061,6 +3053,9 @@ const MV_LABELS = {
   image_url: "Hình minh họa", image: "Hình minh họa",
   video_url: "Liên kết video", video_link: "Liên kết video", video: "Liên kết video",
   huong_dan: "Hướng dẫn", huongdan: "Hướng dẫn", guide: "Hướng dẫn",
+  // Định hướng đáp án bản GV (LLM hay sinh key không dấu -> tránh hiện "Dinh huong dap an")
+  dinh_huong_dap_an: "Định hướng đáp án", dinh_huong_tra_loi: "Định hướng trả lời",
+  dinh_huong: "Định hướng",
   // Phân hóa (key tiếng Anh do LLM sinh ra)
   for_struggling_students: "Học sinh cần hỗ trợ", struggling_students: "Học sinh cần hỗ trợ",
   struggling: "Học sinh cần hỗ trợ", basic: "Học sinh cần hỗ trợ", ho_tro: "Học sinh cần hỗ trợ",

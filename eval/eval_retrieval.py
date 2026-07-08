@@ -5,7 +5,7 @@ và kho có cách ly theo project_id không. Test pytest đang monkeypatch retri
 nên RAG trả [] -> không đo được chất lượng thật. Script này nạp 2 bài SGK Hóa 10 đã OCR,
 embed thật bằng Voyage, rồi in chunk lấy được theo bucket để CHẤM TAY (recall@k).
 
-Chạy:  python -m evidences.eval_retrieval
+Chạy:  python -m eval.eval_retrieval
 Cần:   VOYAGE_API_KEY trong .env (tốn vài call Voyage nhỏ + ghi ./data/chroma).
 """
 from __future__ import annotations

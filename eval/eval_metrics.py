@@ -2,14 +2,14 @@
 """Đo Evaluation Metrics (Gate 3) cho EduDraft AI.
 
 Chạy N lượt sinh giáo án (`POST /generate`) trên một môi trường (local hoặc production),
-đo các chỉ số rồi IN bảng markdown + GHI ra `evidences/results/metrics_report.md`.
+đo các chỉ số rồi IN bảng markdown + GHI ra `eval/results/metrics_report.md`.
 
 Chỉ số đo:
   • Vận hành: latency end-to-end (avg/p50/p95), success rate, cost/generation, mock rate.
   • Chất lượng: checklist pass rate (% tiêu chí 'pass' trên giáo án sinh ra).
 
 Cách dùng:
-    python evidences/eval_metrics.py \
+    python eval/eval_metrics.py \
         --base-url https://<app>.vercel.app \
         --email demo@edudraft.ai --password demo123 --runs 20
 
@@ -89,7 +89,7 @@ def build_report(base: str, n: int, n_ok: int, latencies, server_elapsed,
 
     return f"""# Evaluation Metrics — EduDraft AI
 
-> Tự sinh bởi `evidences/eval_metrics.py`. Môi trường: `{base}` · Số lượt: **{n_ok}/{n}** thành công.
+> Tự sinh bởi `eval/eval_metrics.py`. Môi trường: `{base}` · Số lượt: **{n_ok}/{n}** thành công.
 
 ## 1. Vận hành (operational)
 
@@ -119,7 +119,7 @@ def main() -> None:
     ap.add_argument("--password", default="demo123")
     ap.add_argument("--runs", type=int, default=20)
     ap.add_argument("--timeout", type=float, default=180.0)
-    ap.add_argument("--out", default="evidences/results/metrics_report.md")
+    ap.add_argument("--out", default="eval/results/metrics_report.md")
     args = ap.parse_args()
 
     base = args.base_url.rstrip("/")

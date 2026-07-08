@@ -26,6 +26,9 @@ const VIEW_LABELS = {
   image_url: "Hình minh họa", image: "Hình minh họa",
   video_url: "Liên kết video", video_link: "Liên kết video", video: "Liên kết video",
   huong_dan: "Hướng dẫn", huongdan: "Hướng dẫn", guide: "Hướng dẫn",
+  // Định hướng đáp án bản GV (LLM hay sinh key không dấu -> tránh hiện "Dinh huong dap an")
+  dinh_huong_dap_an: "Định hướng đáp án", dinh_huong_tra_loi: "Định hướng trả lời",
+  dinh_huong: "Định hướng",
   // Phân hóa (key tiếng Anh do LLM sinh ra)
   for_struggling_students: "Học sinh cần hỗ trợ", struggling_students: "Học sinh cần hỗ trợ",
   struggling: "Học sinh cần hỗ trợ", basic: "Học sinh cần hỗ trợ", ho_tro: "Học sinh cần hỗ trợ",
@@ -383,11 +386,6 @@ export function GiaoAnDoc({
         Môn học/Hoạt động giáo dục: {subjectVi(project?.subject)}; Lớp: {project?.grade_level || ""}
         <br />
         Thời gian thực hiện: {periods(project)} tiết
-      </p>
-
-      <p className="gv-p gv-warn">
-        ⚠ Bản nháp do AI tạo. Giáo viên cần kiểm tra phương trình, đáp án và an toàn thí nghiệm
-        trước khi sử dụng.
       </p>
 
       {showSec.has("overview") && (d.lesson_overview || editable) ? (

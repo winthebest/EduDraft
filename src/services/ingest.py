@@ -27,6 +27,35 @@ logger = logging.getLogger(__name__)
 MAX_PDF_BYTES = 10 * 1024 * 1024  # 10 MB
 # Dưới ngưỡng này coi như trích được quá ít text (PDF scan/ảnh) -> low_confidence
 MIN_CHARS_PER_PAGE = 40
+
+# --- Phát hiện text-layer HỎNG (font subset thiếu ToUnicode) ---------------------
+# Một số SGK có lớp text nhúng nhưng ánh xạ ký tự sai: pypdf trả ra tên glyph "/uniXXXX"
+# và mã bị xáo thành chữ Cyrillic (ứng -> "/uni1EE9ng", "Tính chất" -> "7tQKFKҩW"). Char
+# count vẫn CAO nên không bị bắt bởi ngưỡng MIN_CHARS_PER_PAGE -> phải nhận diện riêng để
+# rơi xuống OCR (giống PDF scan) thay vì đưa rác vào RAG.
+_UNI_GLYPH_RE = re.compile(r"/uni[0-9A-Fa-f]{4}")
+_CYRILLIC_RE = re.compile(r"[Ѐ-ӿ]")  # tiếng Việt không dùng Cyrillic
+_GARBLE_CYRILLIC_RATIO = 0.02  # >2% ký tự Cyrillic = lớp text hỏng
+
+
+def _decode_uni_glyphs(text: str) -> str:
+    """Đổi tên glyph '/uniXXXX' thành ký tự Unicode thật (cứu phần chữ có dấu đọc được)."""
+    return _UNI_GLYPH_RE.sub(lambda m: chr(int(m.group(0)[4:], 16)), text)
+
+
+def _looks_garbled(text: str) -> bool:
+    """True nếu lớp text bị mã hoá hỏng (nhiều '/uniXXXX' hoặc lẫn Cyrillic bất thường).
+
+    Vietnamese/Hóa hợp lệ: ~0 Cyrillic, không có '/uni'. Ký hiệu Hy Lạp (α, Δ) là U+03xx,
+    KHÁC dải Cyrillic nên không dính nhầm."""
+    if not text:
+        return False
+    if len(_UNI_GLYPH_RE.findall(text)) >= 8:
+        return True
+    letters = sum(1 for c in text if c.isalpha())
+    if letters and len(_CYRILLIC_RE.findall(text)) / letters > _GARBLE_CYRILLIC_RATIO:
+        return True
+    return False
 # Số trang tối đa đẩy qua vision OCR (chặn chi phí/độ trễ với file dày)
 MAX_OCR_PAGES = 15
 # DPI render trang PDF -> ảnh cho vision
@@ -166,9 +195,13 @@ def extract_pdf_text(data: bytes) -> PdfExtractResult:
     num_pages = len(pages)
     # Nối các trang, phân tách rõ để giáo viên dễ rà
     text = "\n\n".join(p for p in pages if p).strip()
+    # Cứu phần chữ có dấu bị pypdf trả dạng tên glyph '/uniXXXX' (font subset thiếu ToUnicode).
+    text = _decode_uni_glyphs(text)
 
     avg_chars = (len(text) / num_pages) if num_pages else 0
-    low_confidence = num_pages == 0 or avg_chars < MIN_CHARS_PER_PAGE
+    # low_confidence khi: 0 trang · quá ít text (scan ảnh) · HOẶC lớp text bị mã hoá hỏng
+    # (font sai) -> extract_pdf_smart sẽ rơi xuống OCR cho ra chữ sạch thay vì rác.
+    low_confidence = num_pages == 0 or avg_chars < MIN_CHARS_PER_PAGE or _looks_garbled(text)
 
     return PdfExtractResult(text=text, num_pages=num_pages, low_confidence=low_confidence)
 

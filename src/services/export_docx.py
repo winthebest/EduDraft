@@ -332,6 +332,10 @@ _MV_LABELS = {
     "huong_dan": "Hướng dẫn",
     "huongdan": "Hướng dẫn",
     "guide": "Hướng dẫn",
+    # Định hướng đáp án bản GV (LLM hay sinh key không dấu -> nếu thiếu sẽ hiện "Dinh huong dap an")
+    "dinh_huong_dap_an": "Định hướng đáp án",
+    "dinh_huong_tra_loi": "Định hướng trả lời",
+    "dinh_huong": "Định hướng",
     # Phân hóa (key tiếng Anh do LLM sinh ra)
     "for_struggling_students": "Học sinh cần hỗ trợ",
     "struggling_students": "Học sinh cần hỗ trợ",
@@ -462,11 +466,6 @@ def build_docx(project: dict[str, Any], draft: dict[str, Any], _checklist: list[
         f"Lớp: {project.get('grade_level', '')}\n"
         f"Thời gian thực hiện: {_periods(project)} tiết"
     )
-
-    warn = doc.add_paragraph()
-    warn.add_run(
-        "⚠ Bản nháp do AI tạo. Giáo viên cần kiểm tra phương trình, đáp án và an toàn thí nghiệm trước khi sử dụng."
-    ).bold = True
 
     if draft.get("lesson_overview"):
         if is_rich(draft["lesson_overview"]):

@@ -1,8 +1,8 @@
 # Eval RAG retrieval — đo THẬT (Voyage-4 + Chroma)
 
-> Ngày: 2026-06-23 · Nhánh: `feature/eval-retrieval` · Script: `evidences/eval_retrieval.py`
+> Ngày: 2026-06-23 · Nhánh: `feature/eval-retrieval` · Script: `eval/eval_retrieval.py`
 > Mục đích: kiểm chứng retrieve thật (không monkeypatch) trước khi đầu tư ingest endpoint / pgvector.
-> Cách chạy: `python -m evidences.eval_retrieval` (cần `VOYAGE_API_KEY`).
+> Cách chạy: `python -m eval.eval_retrieval` (cần `VOYAGE_API_KEY`).
 
 ## Thiết lập
 
