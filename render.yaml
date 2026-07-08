@@ -28,10 +28,10 @@ services:
         sync: false          # Supabase Postgres connection string
       - key: VECTOR_BACKEND
         value: pgvector      # kho RAG trong Supabase Postgres -> cache sống qua restart
+      # Embedding text-embedding-v4 qua CHÍNH OPENAI_API_KEY (free 1M token, không cần key riêng).
+      # Đổi sang "voyage" + thêm VOYAGE_API_KEY (sync:false) nếu muốn dùng Voyage trả phí.
       - key: EMBEDDING_PROVIDER
-        value: voyage
-      - key: VOYAGE_API_KEY
-        sync: false
+        value: dashscope
       - key: OPENAI_API_KEY
         sync: false
       - key: OPENAI_BASE_URL
@@ -56,3 +56,9 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
+      # Self-ping chống cold-start Render free (chạy song song cron .github/workflows/keepalive.yml).
+      # SELF_PING_URL: đổi <app> thành tên service thật sau khi tạo (…onrender.com/health).
+      - key: SELF_PING_ENABLED
+        value: "true"
+      - key: SELF_PING_URL
+        sync: false          # https://<app>.onrender.com/health

@@ -92,3 +92,8 @@ memory/
 /e2e_test_report_for_vibe_coding/
 .ai-log/quarantine/
 .agents/skills/
+
+# Example/ = bộ giáo trình/sách hướng dẫn ngoài, KHÔNG thuộc sản phẩm EduDraft (giữ local)
+/Example/
+# chapter-08.md = bản lẻ cùng nguồn với Example/docs/guide/, không thuộc repo
+/chapter-08.md
