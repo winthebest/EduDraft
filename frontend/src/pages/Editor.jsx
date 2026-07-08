@@ -2092,17 +2092,7 @@ function badText(value, min) {
   return null;
 }
 
-// Ngưỡng "gần giống" giữa 2 ô:
-//  - JACCARD ≥ ngưỡng: bắt khi cả 2 ô bị sửa nhẹ THEO 2 HƯỚNG khác nhau.
-//  - OVERLAP (hệ số chứa) ≥ ngưỡng: bắt khi 1 ô là "bản con" của ô kia (copy rồi XÓA/THÊM
-//    vài dòng) — Jaccard đối xứng không bắt được ca này.
-// NỚI LỎNG (2026-07): khung do AI sinh từ SGK có a/b/c cùng hoạt động dùng chung nhiều từ
-// chuyên môn -> hay bị báo "gần giống" nhầm. Nâng ngưỡng + min-words để chỉ báo khi thực sự
-// copy-paste, giảm báo nhầm. (exact match vẫn giữ — 2 ô y hệt là lỗi thật.)
-const SKEL_DUP_JACCARD = 0.85;
-const SKEL_DUP_OVERLAP = 0.95;
-const SKEL_DUP_MIN_WORDS = 8; // tối thiểu số TỪ KHÁC NHAU để xét (tránh báo nhầm cụm/ô ngắn)
-// Chuẩn hóa để SO TRÙNG giữa các ô: thường hóa, bỏ dấu câu, gộp khoảng trắng.
+// Chuẩn hóa để SO TRÙNG KHÍT giữa các ô: thường hóa, bỏ dấu câu, gộp khoảng trắng.
 function normForDup(s) {
   return String(s || "")
     .toLowerCase()
@@ -2110,25 +2100,13 @@ function normForDup(s) {
     .replace(/\s+/g, " ")
     .trim();
 }
-// So 2 đoạn -> { exact, jaccard, overlap, minWords } hoặc null nếu có ô trống.
-//  jaccard = |giao| / |hợp|        (đối xứng — sửa nhẹ 2 phía)
-//  overlap = |giao| / |tập nhỏ|    (=1 khi 1 bên là tập con của bên kia — bớt/thêm dòng)
+// So 2 đoạn -> { exact } hoặc null nếu có ô trống. CHỈ xét trùng KHÍT (bỏ "gần giống" vì khung
+// AI sinh từ SGK hay chia sẻ từ chuyên môn -> báo nhầm). exact=true khi 2 ô hệt nhau sau chuẩn hóa.
 function dupStats(a, b) {
   const na = normForDup(a);
   const nb = normForDup(b);
   if (!na || !nb) return null;
-  if (na === nb) return { exact: true, jaccard: 1, overlap: 1, minWords: Infinity };
-  const sa = new Set(na.split(" "));
-  const sb = new Set(nb.split(" "));
-  let inter = 0;
-  sa.forEach((w) => { if (sb.has(w)) inter += 1; });
-  const union = sa.size + sb.size - inter;
-  return {
-    exact: false,
-    jaccard: inter / union,
-    overlap: inter / Math.min(sa.size, sb.size),
-    minWords: Math.min(sa.size, sb.size),
-  };
+  return { exact: na === nb };
 }
 
 // Lỗi theo TỪNG ô của khung (null = hợp lệ) — nguồn chung cho cả inline lẫn toast.
@@ -2205,16 +2183,10 @@ function skeletonFieldErrors(draft, lessonTotal) {
       if (b.get()) continue; // ô sau đã có lỗi khác -> giữ nguyên
       const st = dupStats(a.text, b.text);
       if (!st) continue; // có ô trống
-      if (st.exact) {
-        b.set(`trùng nội dung với "${a.label}"`);
-        continue;
-      }
-      // "gần giống" chỉ xét khi 2 ô đủ dài (tránh báo nhầm cụm ngắn). Bắt CẢ 2 ca:
-      // sửa nhẹ 2 phía (jaccard) HOẶC 1 ô là bản con của ô kia (overlap — bớt/thêm dòng).
-      if (st.minWords < SKEL_DUP_MIN_WORDS) continue;
-      if (st.jaccard >= SKEL_DUP_JACCARD || st.overlap >= SKEL_DUP_OVERLAP) {
-        b.set(`gần giống "${a.label}"`);
-      }
+      // CHỈ bắt 2 ô TRÙNG KHÍT (copy-paste y nguyên) — đây mới là lỗi thật. Bỏ vế "gần giống"
+      // (Jaccard/Overlap): khung AI sinh từ SGK có a/b/c cùng hoạt động chia sẻ nhiều từ
+      // chuyên môn -> hay bị báo nhầm.
+      if (st.exact) b.set(`trùng nội dung với "${a.label}"`);
     }
   }
   return fe;
