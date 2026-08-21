@@ -6,11 +6,6 @@ name: keep-alive (ping /health)
 #   - Workflow scheduled tự TẮT sau 60 ngày repo không hoạt động — push lại để bật.
 #   - Chỉ chạy theo lịch trên nhánh mặc định của repo.
 on:
-#
-  schedule:
-    - cron: "*/10 * * * *"
-  workflow_dispatch: {}   # cho phép bấm chạy tay trong tab Actions
-#
 jobs:
   ping:
     runs-on: ubuntu-latest
