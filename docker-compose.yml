@@ -28,9 +28,11 @@ services:
       - "8000:8000"
     env_file:
       - .env
-    # Trong mạng compose, host của DB là `db` (override DATABASE_URL của .env vốn dùng localhost).
+    # Trong compose, backend dùng Postgres service `db` + pgvector (ghi đè DATABASE_URL/VECTOR_BACKEND
+    # của .env, vốn mặc định SQLite + Chroma cho local).
     environment:
       DATABASE_URL: postgresql://edudraft:edudraft@db:5432/edudraft
+      VECTOR_BACKEND: pgvector
     depends_on:
       db:
         condition: service_healthy
