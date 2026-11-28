@@ -162,18 +162,21 @@ graph TB
 ### 1. Clone & môi trường
 
 ```bash
-git clone https://github.com/AI20K-Build-Cohort-2/C2-App-019.git
-cd C2-App-019
+git clone https://github.com/winthebest/EduDraft.git
+cd EduDraft
 
 cp .env.example .env             # macOS/Linux/Git Bash
 copy .env.example .env           # Windows cmd/PowerShell
 ```
 
-Điền `OPENAI_API_KEY` + `OPENAI_BASE_URL` (Qwen/DashScope) để có output thật — bỏ trống thì app chạy **mock fallback** (không cần key). Xem mục **Environment Variables** bên dưới.
+Điền `OPENAI_API_KEY` + `OPENAI_BASE_URL` (Qwen/DashScope) để có output thật — bỏ trống thì app chạy **mock fallback** (không cần key). `.env.example` mặc định dùng **SQLite + Chroma** nên chạy được ngay, không cần Docker. Giá trị trong `.env` **ghi đè** biến môi trường của shell (`load_dotenv(override=True)` trong `src/config.py`), nên muốn đổi cấu hình thì sửa `.env`. Xem mục **Environment Variables** bên dưới.
 
 ### 2. Backend — Python (port 8000)
 
+Cần Python ≥ 3.11.
+
 ```bash
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 uvicorn src.main:app --reload
 ```
@@ -183,7 +186,7 @@ uvicorn src.main:app --reload
 - App **tự tạo bảng + seed tài khoản demo** khi khởi động. **Tài khoản demo:** `demo@edudraft.ai` / `demo123`.
 
 <details>
-<summary><strong>(Tuỳ chọn) Chạy Postgres + pgvector qua Docker</strong> — mặc định fallback SQLite, không bắt buộc</summary>
+<summary><strong>(Tuỳ chọn) Chạy Postgres + pgvector qua Docker</strong> — mặc định SQLite, không bắt buộc</summary>
 
 <br>
 
@@ -191,10 +194,9 @@ Dev/prod dùng Postgres + pgvector; SQLite chỉ là fallback zero-config + DB c
 
 ```bash
 docker compose up -d db          # Postgres + pgvector tại :5432
-# rồi giữ DATABASE_URL=postgresql://edudraft:edudraft@localhost:5432/edudraft trong .env
 ```
 
-Muốn zero-config, đặt `DATABASE_URL=sqlite:///./data/edudraft.db` — RAG khi đó nên để `VECTOR_BACKEND=chroma`.
+Rồi trong `.env` đổi sang `DATABASE_URL=postgresql://edudraft:edudraft@localhost:5432/edudraft` và `VECTOR_BACKEND=pgvector` (dòng mẫu có sẵn trong `.env.example`). `docker compose up` (cả backend) tự dùng Postgres + pgvector, không cần sửa `.env`.
 
 </details>
 
@@ -224,8 +226,8 @@ Biến **bắt buộc** để chạy flow end-to-end với LLM thật: `OPENAI_A
 | `VOYAGE_API_KEY` | — | Chỉ khi `EMBEDDING_PROVIDER=voyage` |
 | `OCR_ENGINE` / `VISION_MODEL` | `qwen` / `qwen-vl-plus` | OCR PDF scan (FR-02) — Qwen vision chính |
 | `AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT` / `_KEY` | — | OCR fallback (Azure Document Intelligence) |
-| `VECTOR_BACKEND` | `pgvector` | `pgvector` (Postgres) \| `chroma` (đĩa local) |
-| `DATABASE_URL` | Postgres local | Postgres/pgvector; fallback `sqlite:///./data/edudraft.db` |
+| `VECTOR_BACKEND` | `chroma` | `chroma` (đĩa local) \| `pgvector` (Postgres — dùng ở compose/deploy) |
+| `DATABASE_URL` | `sqlite:///./data/edudraft.db` | SQLite zero-config; Postgres: `postgresql://edudraft:edudraft@localhost:5432/edudraft` |
 | `JWT_SECRET_KEY` | dev secret | **Đổi khi deploy.** `openssl rand -base64 32` |
 | `GOOGLE_CLIENT_ID` | — | Bật nút "Đăng nhập với Google" (trống = ẩn) |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | dev local | Admin chính — **production bắt buộc** (init_db fail-fast) |

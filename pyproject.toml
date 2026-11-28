@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "edudraft"
 version = "1.0.0"
 description = "EduDraft AI — trợ lý sinh nháp giáo án Hóa học THPT lớp 10 có căn cứ, xây với FastAPI + LangGraph"
-readme = "README_boilerplate.md"
+readme = "README.md"
 requires-python = ">=3.11"
 authors = [{ name = "Team 019" }]
 
